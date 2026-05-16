@@ -20,7 +20,6 @@ function createWindow() {
   const store = new SessionStore();
   const slm = new StreamlinkManager();
   const wcm = new WebContentsManager(win);
-  const twitch = new TwitchClient(store, win);
 
   const uiShell = new WebContentsView({
     webPreferences: {
@@ -39,11 +38,8 @@ function createWindow() {
     uiShell.setBounds({ x: 0, y: 0, width: w, height: h });
   });
 
-  // Redirect win.webContents to the UI shell so IPC handlers reach the renderer
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  Object.defineProperty(win, 'webContents', { get: () => uiShell.webContents });
-
-  registerIpcHandlers(win, wcm, slm, store, twitch);
+  const twitch = new TwitchClient(store, uiShell.webContents);
+  registerIpcHandlers(uiShell.webContents, wcm, slm, store, twitch);
 
   uiShell.webContents.once('did-finish-load', () => {
     win!.show();

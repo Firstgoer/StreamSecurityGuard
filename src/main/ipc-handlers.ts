@@ -1,4 +1,4 @@
-import { ipcMain, BrowserWindow } from 'electron';
+import { ipcMain, WebContents } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import { WebContentsManager } from './webcontents-manager';
 import { StreamlinkManager } from './streamlink-manager';
@@ -7,7 +7,7 @@ import { TwitchClient } from './twitch-client';
 import { SlotBounds, Quality } from '../shared/types';
 
 export function registerIpcHandlers(
-  win: BrowserWindow,
+  ui: WebContents,
   wcm: WebContentsManager,
   slm: StreamlinkManager,
   store: SessionStore,
@@ -21,7 +21,7 @@ export function registerIpcHandlers(
     slm.killSlot(slotIndex);
     wcm.destroyView(slotIndex);
     const view = wcm.createView(slotIndex);
-    win.webContents.send(IPC.STREAM_STATUS, slotIndex, 'loading');
+    ui.send(IPC.STREAM_STATUS, slotIndex, 'loading');
     try {
       const auth = store.getAuth();
       const token = auth?.twitchToken ?? '';
@@ -33,7 +33,7 @@ export function registerIpcHandlers(
         send();
       }
     } catch {
-      win.webContents.send(IPC.STREAM_STATUS, slotIndex, 'error');
+      ui.send(IPC.STREAM_STATUS, slotIndex, 'error');
     }
   }
 
@@ -43,7 +43,7 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.REMOVE_STREAM, (_e, slotIndex: number) => {
     slm.killSlot(slotIndex);
     wcm.destroyView(slotIndex);
-    win.webContents.send(IPC.STREAM_STATUS, slotIndex, 'empty');
+    ui.send(IPC.STREAM_STATUS, slotIndex, 'empty');
   });
 
   ipcMain.handle(IPC.REFRESH_STREAM, (_e, slotIndex: number, channel: string, quality: Quality) =>
@@ -82,18 +82,18 @@ export function registerIpcHandlers(
 
   ipcMain.on(IPC.PLAYER_DELAY_REPORT, (event, delay: number) => {
     const slotIndex = wcm.getSlotByWebContentsId(event.sender.id);
-    if (slotIndex !== null) win.webContents.send(IPC.STREAM_DELAY, slotIndex, delay);
+    if (slotIndex !== null) ui.send(IPC.STREAM_DELAY, slotIndex, delay);
   });
 
   ipcMain.on(IPC.PLAYER_STATUS_REPORT, (event, status: string) => {
     const slotIndex = wcm.getSlotByWebContentsId(event.sender.id);
-    if (slotIndex !== null) win.webContents.send(IPC.STREAM_STATUS, slotIndex, status);
+    if (slotIndex !== null) ui.send(IPC.STREAM_STATUS, slotIndex, status);
   });
 
   ipcMain.handle(IPC.AUTH_LOGIN, () => twitch.startLoginFlow());
   ipcMain.handle(IPC.AUTH_LOGOUT, () => {
     store.setAuth(null);
-    win.webContents.send(IPC.AUTH_CHANGED, null);
+    ui.send(IPC.AUTH_CHANGED, null);
   });
   ipcMain.handle(IPC.GET_FOLLOWING, () => twitch.getFollowingLive());
 }

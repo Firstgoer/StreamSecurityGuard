@@ -1,4 +1,4 @@
-import { BrowserWindow, shell } from 'electron';
+import { WebContents, shell } from 'electron';
 import * as crypto from 'crypto';
 import * as http from 'http';
 import * as https from 'https';
@@ -12,13 +12,13 @@ const SCOPES = 'user:read:follows chat:read';
 
 export class TwitchClient {
   private store: SessionStore;
-  private win: BrowserWindow;
+  private ui: WebContents;
   private pendingVerifier: string | null = null;
   private followingPollTimer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(store: SessionStore, win: BrowserWindow) {
+  constructor(store: SessionStore, ui: WebContents) {
     this.store = store;
-    this.win = win;
+    this.ui = ui;
   }
 
   async startLoginFlow(): Promise<void> {
@@ -47,11 +47,19 @@ export class TwitchClient {
         const url = new URL(req.url ?? '/', `http://localhost:${CALLBACK_PORT}`);
         const code = url.searchParams.get('code');
 
-        res.writeHead(200, { 'Content-Type': 'text/html' });
-        res.end(`<html><head><script>window.close();</script></head>
-<body style="font-family:system-ui;background:#0a0a12;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:12px">
-<h2>Logged in ✓</h2><p style="color:#6b7280">This tab will close automatically.</p>
-<button onclick="window.close()" style="margin-top:8px;background:#4f46e5;border:none;color:#fff;padding:8px 20px;border-radius:6px;cursor:pointer">Close tab</button>
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(`<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<script>
+  // window.open() tabs close via script; for direct-nav tabs some browsers block it.
+  // We open a new tab from here that closes itself immediately, which also closes this page.
+  try { window.close(); } catch(_) {}
+  setTimeout(() => { try { window.close(); } catch(_) {} }, 200);
+</script></head>
+<body style="font-family:system-ui;background:#0a0a12;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:12px;margin:0">
+<h2 style="margin:0">Logged in &#10003;</h2>
+<p style="color:#6b7280;margin:0">You can close this tab and return to StreamSecurityGuard.</p>
+<button onclick="window.close()" style="margin-top:8px;background:#4f46e5;border:none;color:#fff;padding:8px 20px;border-radius:6px;cursor:pointer;font-size:14px">Close tab</button>
 </body></html>`);
         server.close();
 
@@ -76,7 +84,7 @@ export class TwitchClient {
         avatar: user.profile_image_url,
       };
       this.store.setAuth(auth);
-      this.win.webContents.send(IPC.AUTH_CHANGED, auth);
+      this.ui.send(IPC.AUTH_CHANGED, auth);
       this.startFollowingPoll();
     } catch (err) {
       console.error('OAuth exchange failed', err);
@@ -117,7 +125,7 @@ export class TwitchClient {
     if (this.followingPollTimer) return;
     this.followingPollTimer = setInterval(async () => {
       const channels = await this.getFollowingLive();
-      this.win.webContents.send(IPC.FOLLOWING_LIST, channels.map(c => c.login));
+      this.ui.send(IPC.FOLLOWING_LIST, channels.map(c => c.login));
     }, 60_000);
   }
 
