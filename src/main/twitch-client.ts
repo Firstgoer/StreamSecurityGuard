@@ -1,11 +1,13 @@
-import { BrowserWindow, shell, app } from 'electron';
+import { BrowserWindow, shell } from 'electron';
 import * as crypto from 'crypto';
+import * as http from 'http';
 import * as https from 'https';
 import { SessionStore } from './session-store';
 import { IPC } from '../shared/ipc-channels';
 
-const CLIENT_ID = process.env.TWITCH_CLIENT_ID ?? 'YOUR_TWITCH_CLIENT_ID';
-const REDIRECT_URI = 'streamguard://auth/callback';
+const CLIENT_ID = process.env.TWITCH_CLIENT_ID ?? 'TWITCH_CLIENT_ID';
+const CALLBACK_PORT = 7878;
+const REDIRECT_URI = `http://localhost:${CALLBACK_PORT}/`;
 const SCOPES = 'user:read:follows chat:read';
 
 export class TwitchClient {
@@ -17,17 +19,15 @@ export class TwitchClient {
   constructor(store: SessionStore, win: BrowserWindow) {
     this.store = store;
     this.win = win;
-    app.on('open-url', (_event, url) => this.handleCallback(url));
-    app.on('second-instance', (_e, argv) => {
-      const url = argv.find(a => a.startsWith('streamguard://'));
-      if (url) this.handleCallback(url);
-    });
   }
 
   async startLoginFlow(): Promise<void> {
     const verifier = crypto.randomBytes(32).toString('base64url');
     const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
     this.pendingVerifier = verifier;
+
+    // Start a one-shot local server to receive the OAuth callback
+    await this.startCallbackServer();
 
     const params = new URLSearchParams({
       client_id: CLIENT_ID,
@@ -40,13 +40,30 @@ export class TwitchClient {
     await shell.openExternal(`https://id.twitch.tv/oauth2/authorize?${params}`);
   }
 
-  private async handleCallback(url: string): Promise<void> {
-    const parsed = new URL(url);
-    const code = parsed.searchParams.get('code');
-    if (!code || !this.pendingVerifier) return;
+  private startCallbackServer(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const server = http.createServer(async (req, res) => {
+        const url = new URL(req.url ?? '/', `http://localhost:${CALLBACK_PORT}`);
+        const code = url.searchParams.get('code');
 
+        // Respond to browser so the tab can close itself
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end('<html><body style="font-family:system-ui;background:#0a0a12;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh"><h2>Logged in — you can close this tab.</h2></body></html>');
+        server.close();
+
+        if (code && this.pendingVerifier) {
+          await this.handleCode(code, this.pendingVerifier);
+        }
+      });
+
+      server.on('error', reject);
+      server.listen(CALLBACK_PORT, '127.0.0.1', () => resolve());
+    });
+  }
+
+  private async handleCode(code: string, verifier: string): Promise<void> {
     try {
-      const tokens = await this.exchangeCode(code, this.pendingVerifier);
+      const tokens = await this.exchangeCode(code, verifier);
       this.pendingVerifier = null;
       const user = await this.fetchUser(tokens.access_token);
       const auth = {
