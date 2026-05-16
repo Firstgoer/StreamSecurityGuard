@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Skill(superpowers:brainstorming)",
+      "Bash(bash *)",
+      "Skill(superpowers:writing-plans)",
+      "Skill(superpowers:executing-plans)",
+      "Bash(mkdir -p /tmp/ssg-scaffold)",
+      "Read(//tmp/**)",
+      "Bash(npx create-electron-app@latest . --template=webpack-typescript)",
+      "Bash(rsync -a --exclude='node_modules' --exclude='.git' /tmp/ssg-scaffold/ /Users/firstgoer/WebstormProjects/StreamSecurityGuard/)",
+      "Bash(npm install *)",
+      "Bash(node *)",
+      "Bash(git init *)",
+      "Bash(git add *)",
+      "Bash(git commit *)"
+    ]
+  }
+}
