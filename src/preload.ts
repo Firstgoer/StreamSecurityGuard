@@ -1,2 +1,57 @@
-// See the Electron documentation for details on how to use preload scripts:
-// https://www.electronjs.org/docs/latest/tutorial/process-model#preload-scripts
+import { contextBridge, ipcRenderer } from 'electron';
+import { IPC } from './shared/ipc-channels';
+import { SlotBounds, Quality, AudioMode, Session, Preset } from './shared/types';
+
+contextBridge.exposeInMainWorld('electronAPI', {
+  // Stream control
+  addStream:     (slotIndex: number, channel: string, quality: Quality) =>
+    ipcRenderer.invoke(IPC.ADD_STREAM, slotIndex, channel, quality),
+  removeStream:  (slotIndex: number) =>
+    ipcRenderer.invoke(IPC.REMOVE_STREAM, slotIndex),
+  refreshStream: (slotIndex: number, channel: string, quality: Quality) =>
+    ipcRenderer.invoke(IPC.REFRESH_STREAM, slotIndex, channel, quality),
+  setQuality:    (slotIndex: number, channel: string, quality: Quality) =>
+    ipcRenderer.invoke(IPC.SET_QUALITY, slotIndex, channel, quality),
+  setMute:       (slotIndex: number, muted: boolean) =>
+    ipcRenderer.invoke(IPC.SET_MUTE, slotIndex, muted),
+  swapStreams:   (boundsMap: Record<number, SlotBounds>) =>
+    ipcRenderer.invoke(IPC.SWAP_STREAMS, boundsMap),
+  updateBounds:  (boundsMap: Record<number, SlotBounds>) =>
+    ipcRenderer.invoke(IPC.UPDATE_BOUNDS, boundsMap),
+
+  // Slot count / edit mode
+  setSlotCount:   (boundsMap: Record<number, SlotBounds>, removedSlots: number[]) =>
+    ipcRenderer.invoke(IPC.SET_SLOT_COUNT, boundsMap, removedSlots),
+  enterEditMode:  () => ipcRenderer.invoke(IPC.ENTER_EDIT_MODE),
+  exitEditMode:   () => ipcRenderer.invoke(IPC.EXIT_EDIT_MODE),
+
+  // Preferences
+  setDefaultQuality: (q: Quality) => ipcRenderer.invoke(IPC.SET_DEFAULT_QUALITY, q),
+  setAudioMode:      (mode: AudioMode) => ipcRenderer.invoke(IPC.SET_AUDIO_MODE, mode),
+
+  // Session + presets
+  saveSession:   (session: Session) => ipcRenderer.invoke(IPC.SAVE_SESSION, session),
+  loadSession:   () => ipcRenderer.invoke(IPC.LOAD_SESSION),
+  savePreset:    (preset: Preset) => ipcRenderer.invoke(IPC.SAVE_PRESET, preset),
+  loadPreset:    (name: string) => ipcRenderer.invoke(IPC.LOAD_PRESET, name),
+  deletePreset:  (name: string) => ipcRenderer.invoke(IPC.DELETE_PRESET, name),
+
+  // Auth
+  login:        () => ipcRenderer.invoke(IPC.AUTH_LOGIN),
+  logout:       () => ipcRenderer.invoke(IPC.AUTH_LOGOUT),
+  getFollowing: () => ipcRenderer.invoke(IPC.GET_FOLLOWING),
+
+  // Push events: main → renderer
+  onStreamStatus:   (cb: (slotIndex: number, status: string) => void) =>
+    ipcRenderer.on(IPC.STREAM_STATUS, (_e, idx, status) => cb(idx, status)),
+  onStreamDelay:    (cb: (slotIndex: number, delay: number) => void) =>
+    ipcRenderer.on(IPC.STREAM_DELAY, (_e, idx, delay) => cb(idx, delay)),
+  onAuthChanged:    (cb: (auth: unknown) => void) =>
+    ipcRenderer.on(IPC.AUTH_CHANGED, (_e, auth) => cb(auth)),
+  onFollowingList:  (cb: (channels: string[]) => void) =>
+    ipcRenderer.on(IPC.FOLLOWING_LIST, (_e, channels) => cb(channels)),
+  onSessionRestore: (cb: (session: Session) => void) =>
+    ipcRenderer.on('session:restore', (_e, session) => cb(session)),
+  onPrefsInit:      (cb: (prefs: unknown, presets: Preset[]) => void) =>
+    ipcRenderer.on('prefs:init', (_e, prefs, presets) => cb(prefs, presets)),
+});
