@@ -9,14 +9,12 @@ import { QUALITIES, Quality, AudioMode } from '../../shared/types';
 declare const window: Window & { electronAPI: any };
 
 export default function SettingsPanel() {
-  const { setSettingsOpen } = uiStore();
+  const { setSettingsOpen, auth, setAuth } = uiStore();
   const { mode, setMode } = audioStore();
   const { slotCount } = layoutStore();
   const slots = streamsStore(s => s.slots);
   const [presetName, setPresetName] = useState('');
   const [defaultQuality, setDefaultQualityState] = useState<Quality>('best');
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [auth, setAuth] = useState<any>(null);
 
   async function handleSavePreset() {
     if (!presetName.trim()) return;

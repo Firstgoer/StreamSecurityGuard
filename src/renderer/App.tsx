@@ -55,6 +55,11 @@ export default function App() {
     });
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    window.electronAPI.onAuthChanged((auth: any) => {
+      uiStore.getState().setAuth(auth);
+    });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     window.electronAPI.onPrefsInit((prefs: any) => {
       audioStore.getState().setMode(prefs.audioMode);
       uiStore.getState().setChatOpen(prefs.chatPanelOpen);

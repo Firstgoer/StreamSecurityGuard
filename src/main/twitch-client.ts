@@ -48,7 +48,11 @@ export class TwitchClient {
         const code = url.searchParams.get('code');
 
         res.writeHead(200, { 'Content-Type': 'text/html' });
-        res.end('<html><body style="font-family:system-ui;background:#0a0a12;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh"><h2>Logged in - you can close this tab.</h2></body></html>');
+        res.end(`<html><head><script>window.close();</script></head>
+<body style="font-family:system-ui;background:#0a0a12;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:12px">
+<h2>Logged in ✓</h2><p style="color:#6b7280">This tab will close automatically.</p>
+<button onclick="window.close()" style="margin-top:8px;background:#4f46e5;border:none;color:#fff;padding:8px 20px;border-radius:6px;cursor:pointer">Close tab</button>
+</body></html>`);
         server.close();
 
         if (code && this.pendingVerifier) {
