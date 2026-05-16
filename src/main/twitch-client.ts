@@ -42,20 +42,19 @@ export class TwitchClient {
 
   private startCallbackServer(): Promise<void> {
     return new Promise((resolve, reject) => {
-      const server = http.createServer(async (req, res) => {
+      const server = http.createServer();
+      server.on('request', (req: http.IncomingMessage, res: http.ServerResponse) => {
         const url = new URL(req.url ?? '/', `http://localhost:${CALLBACK_PORT}`);
         const code = url.searchParams.get('code');
 
-        // Respond to browser so the tab can close itself
         res.writeHead(200, { 'Content-Type': 'text/html' });
-        res.end('<html><body style="font-family:system-ui;background:#0a0a12;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh"><h2>Logged in — you can close this tab.</h2></body></html>');
+        res.end('<html><body style="font-family:system-ui;background:#0a0a12;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh"><h2>Logged in - you can close this tab.</h2></body></html>');
         server.close();
 
         if (code && this.pendingVerifier) {
-          await this.handleCode(code, this.pendingVerifier);
+          this.handleCode(code, this.pendingVerifier).catch(err => console.error('OAuth callback error', err));
         }
       });
-
       server.on('error', reject);
       server.listen(CALLBACK_PORT, '127.0.0.1', () => resolve());
     });

@@ -1,4 +1,4 @@
-import { create, StoreApi } from 'zustand';
+import { create } from 'zustand';
 import { AudioMode } from '../../shared/types';
 
 interface AudioState {
@@ -13,7 +13,7 @@ interface AudioState {
   setMainSlot:  (idx: number) => void;
 }
 
-export function createAudioStore(mode: AudioMode = 'multi', mainSlot = 0): StoreApi<AudioState> {
+export function createAudioStore(mode: AudioMode = 'multi', mainSlot = 0) {
   return create<AudioState>((set, get) => ({
     mode,
     mainSlot,

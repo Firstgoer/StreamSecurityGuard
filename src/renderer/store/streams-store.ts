@@ -1,4 +1,4 @@
-import { create, StoreApi } from 'zustand';
+import { create } from 'zustand';
 import { StreamSlotState, Quality, StreamStatus, DEFAULT_SLOT_COUNT } from '../../shared/types';
 
 function emptySlot(index: number): StreamSlotState {
@@ -15,7 +15,7 @@ interface StreamsState {
   setSlotCount: (count: number) => void;
 }
 
-export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT): StoreApi<StreamsState> {
+export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT) {
   return create<StreamsState>((set) => ({
     slots: Array.from({ length: slotCount }, (_, i) => emptySlot(i)),
     setChannel: (idx, channel, quality) =>
