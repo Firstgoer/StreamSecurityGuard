@@ -1,0 +1,56 @@
+export type Quality = 'best' | '1080p60' | '720p60' | '720p' | '480p' | '360p' | 'worst';
+export type AudioMode = 'multi' | 'single';
+export type StreamStatus = 'empty' | 'loading' | 'playing' | 'offline' | 'paused' | 'error';
+
+export interface SlotBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface StreamSlotState {
+  index: number;
+  channel: string | null;
+  quality: Quality;
+  muted: boolean;
+  delay: number | null;
+  status: StreamStatus;
+}
+
+export interface Session {
+  slotCount: number;
+  streams: (string | null)[];
+  mainSlot: number | null;
+  audioSlot: number;
+  mutedSlots: number[];
+}
+
+export interface Preset {
+  name: string;
+  streams: (string | null)[];
+  slotCount: number;
+}
+
+export interface Preferences {
+  chatPanelOpen: boolean;
+  defaultQuality: Quality;
+  audioMode: AudioMode;
+}
+
+export interface StoredData {
+  auth: {
+    twitchToken: string;
+    refreshToken: string;
+    username: string;
+    avatar: string;
+  } | null;
+  lastSession: Session | null;
+  presets: Preset[];
+  preferences: Preferences;
+}
+
+export const QUALITIES: Quality[] = ['best', '1080p60', '720p60', '720p', '480p', '360p', 'worst'];
+export const DEFAULT_SLOT_COUNT = 4;
+export const CHAT_PANEL_WIDTH = 320;
+export const MAX_SLOTS = 20;
