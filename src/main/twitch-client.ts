@@ -6,7 +6,7 @@ import { SessionStore } from './session-store';
 import { IPC } from '../shared/ipc-channels';
 
 const CLIENT_ID = process.env.TWITCH_CLIENT_ID ?? 'TWITCH_CLIENT_ID';
-const CALLBACK_PORT = 7878;
+const CALLBACK_PORT = 17817;
 const REDIRECT_URI = `http://localhost:${CALLBACK_PORT}/`;
 const SCOPES = 'user:read:follows chat:read';
 
