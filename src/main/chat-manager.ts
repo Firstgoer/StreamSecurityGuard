@@ -84,7 +84,7 @@ export class ChatManager {
   private async loadExtension(extPath: string): Promise<void> {
     try {
       const chatSession = session.fromPartition(CHAT_PARTITION);
-      await chatSession.loadExtension(extPath, { allowFileAccess: true });
+      await chatSession.extensions.loadExtension(extPath, { allowFileAccess: true });
       console.log('[chat] 7TV extension loaded from', extPath);
     } catch (err) {
       console.warn('[chat] Failed to load 7TV extension:', err);
@@ -106,20 +106,9 @@ export class ChatManager {
   }
 
   private async download7TV(): Promise<void> {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const release: any = await this.fetchJson('https://api.github.com/repos/SevenTV/Extension/releases/latest');
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const assets: Array<{ name: string; browser_download_url: string }> = release.assets ?? [];
-    const asset =
-      assets.find(a => /chrome.*\.zip$/i.test(a.name)) ??
-      assets.find(a => /7tv.*\.zip$/i.test(a.name)) ??
-      assets.find(a => a.name.endsWith('.zip'));
-
-    if (!asset) throw new Error('No zip asset found in 7TV release');
-
     fs.mkdirSync(this.extensionDir, { recursive: true });
     const zipPath = path.join(this.extensionDir, '7tv.zip');
-    await this.downloadFile(asset.browser_download_url, zipPath);
+    await this.downloadFile("https://codeload.github.com/SevenTV/Extension/zip/refs/heads/master", zipPath);
     await this.extractZip(zipPath, this.extensionDir);
     try { fs.unlinkSync(zipPath); } catch { /* ignore */ }
     console.log('[chat] 7TV extension downloaded and extracted');
