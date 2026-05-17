@@ -1,8 +1,9 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { layoutStore } from './store/layout-store';
 import { streamsStore } from './store/streams-store';
 import { audioStore } from './store/audio-store';
 import { uiStore } from './store/ui-store';
+import { QUALITIES, Quality } from '../shared/types';
 import { computeLayout } from './layout/compute-layout';
 import StreamSlot from './components/StreamSlot';
 import TopBar from './components/TopBar';
@@ -10,7 +11,6 @@ import ChatPanel from './components/ChatPanel';
 import EditMode from './components/EditMode';
 import SettingsPanel from './components/SettingsPanel';
 import HelpOverlay from './components/HelpOverlay';
-import FullscreenOverlay from './components/FullscreenOverlay';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const window: Window & { electronAPI: any };
@@ -18,7 +18,9 @@ declare const window: Window & { electronAPI: any };
 export default function App() {
   const { slotCount, mainSlot, windowWidth, windowHeight, setWindowSize } = layoutStore();
   const { slots } = streamsStore();
-  const { chatOpen, editMode, settingsOpen, fullscreenSlot, helpOpen } = uiStore();
+  const { chatOpen, editMode, settingsOpen, helpOpen, magnifiedSlot } = uiStore();
+  const [sessionReady, setSessionReady] = useState(false);
+  const pausedOnRestoreRef = useRef<Set<number>>(new Set());
 
   const layout = computeLayout({ slotCount, mainSlot, windowWidth, windowHeight, chatOpen });
 
@@ -29,26 +31,59 @@ export default function App() {
   }, [setWindowSize]);
 
   useEffect(() => {
-    let sessionRestored = false;
+    window.electronAPI.getAuth().then((auth: any) => {
+      if (auth) {
+        uiStore.getState().setAuth(auth);
+      }
+    });
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    window.electronAPI.onSessionRestore((session: any) => {
-      sessionRestored = true;
-      layoutStore.getState().setSlotCount(session.slotCount);
-      layoutStore.getState().setMainSlot(session.mainSlot);
-      streamsStore.getState().setSlotCount(session.slotCount);
-      session.streams.forEach((ch: string | null, i: number) => {
-        if (ch) {
-          streamsStore.getState().setChannel(i, ch, 'best');
-          window.electronAPI.addStream(i, ch, 'best');
+    // Pull session instead of waiting for push event (avoids timing race)
+    window.electronAPI.loadSession().then((session: any) => {
+      if (session) {
+        layoutStore.getState().setSlotCount(session.slotCount);
+        layoutStore.getState().setMainSlot(session.mainSlot);
+        streamsStore.getState().setSlotCount(session.slotCount);
+        if (Array.isArray(session.pausedSlots) && uiStore.getState().savePauseState) {
+          session.pausedSlots.forEach((i: number) => pausedOnRestoreRef.current.add(i));
         }
-      });
+        session.streams.forEach((ch: string | null, i: number) => {
+          if (ch) {
+            const q = uiStore.getState().getSavedQuality(ch);
+            streamsStore.getState().setChannel(i, ch, q);
+            window.electronAPI.addStream(i, ch, q);
+          }
+        });
+      }
+      setSessionReady(true);
     });
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     window.electronAPI.onStreamStatus((idx: number, status: string) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       streamsStore.getState().setStatus(idx, status as any);
+      if (status === 'playing') {
+        // Restore correct mute state (player always starts muted for autoplay).
+        window.electronAPI.setMute(idx, audioStore.getState().isSlotMuted(idx));
+        // Restore paused state from previous session.
+        if (pausedOnRestoreRef.current.has(idx)) {
+          pausedOnRestoreRef.current.delete(idx);
+          window.electronAPI.setPaused(idx, true);
+          streamsStore.getState().setStatus(idx, 'paused');
+        }
+        // Fetch available qualities once per channel (cache survives quality switches).
+        const slot = streamsStore.getState().slots[idx];
+        if (slot?.channel && slot.availableQualities === null) {
+          window.electronAPI.getAvailableQualities(slot.channel).then((raw: string[]) => {
+            if (raw.length > 0) {
+              const available = QUALITIES.filter((q: Quality) =>
+                q === 'best' || q === 'worst' ||
+                raw.some((r: string) => r.replace(/\s*\([^)]*\)/g, '').trim() === q)
+              );
+              if (available.length > 0) streamsStore.getState().setAvailableQualities(idx, available);
+            }
+          }).catch(() => {});
+        }
+      }
     });
     window.electronAPI.onStreamDelay((idx: number, delay: number) => {
       streamsStore.getState().setDelay(idx, delay);
@@ -59,23 +94,43 @@ export default function App() {
       uiStore.getState().setAuth(auth);
     });
 
+    window.electronAPI.onTokenRefreshed(() => {
+      const slots = streamsStore.getState().slots;
+      slots.forEach((slot, i) => {
+        if (slot.channel) {
+          streamsStore.getState().setChannel(i, slot.channel, slot.quality);
+          window.electronAPI.refreshStream(i, slot.channel, slot.quality);
+        }
+      });
+    });
+
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    window.electronAPI.onPrefsInit((prefs: any) => {
+    window.electronAPI.onPrefsInit((prefs: any, presets: any, streamQualities: any) => {
       audioStore.getState().setMode(prefs.audioMode);
       uiStore.getState().setChatOpen(prefs.chatPanelOpen);
-      setTimeout(() => {
-        if (!sessionRestored) {
-          // First launch: 4 empty slots already set by store defaults
-          // Open settings to prompt login if desired
-        }
-      }, 300);
+      uiStore.getState().setLowLatency(prefs.lowLatency ?? false);
+      uiStore.getState().setSavePauseState(prefs.savePauseState ?? true);
+      uiStore.getState().setSaveQualityState(prefs.saveQualityState ?? true);
+      uiStore.getState().setPresets(presets ?? []);
+      uiStore.getState().setStreamQualities(streamQualities ?? {});
+      uiStore.getState().setLocale(prefs.locale ?? 'en');
+    });
+
+    // Release magnifier on middle-button up anywhere in the window
+    window.addEventListener('mouseup', (e: MouseEvent) => {
+      if (e.button !== 2) return;
+      const idx = uiStore.getState().magnifiedSlot;
+      if (idx !== null) {
+        uiStore.getState().setMagnifiedSlot(null);
+        window.electronAPI.demagnifySlot(idx);
+      }
     });
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (e: KeyboardEvent) => {
       const {
-        editMode, settingsOpen, helpOpen, fullscreenSlot,
-        setHelpOpen, setEditMode, setChatOpen, setFullscreenSlot, setSettingsOpen,
+        editMode, settingsOpen, helpOpen,
+        setHelpOpen, setEditMode, setChatOpen, setSettingsOpen,
       } = uiStore.getState();
       const { mainSlot, setMainSlot } = layoutStore.getState();
       const slots = streamsStore.getState().slots;
@@ -84,7 +139,6 @@ export default function App() {
       if (e.key === '?') { setHelpOpen(!helpOpen); return; }
       if (e.key === 'Escape') {
         if (helpOpen) { setHelpOpen(false); return; }
-        if (fullscreenSlot !== null) { setFullscreenSlot(null); return; }
         if (settingsOpen) { setSettingsOpen(false); return; }
       }
       if (helpOpen || editMode || settingsOpen) return;
@@ -96,20 +150,19 @@ export default function App() {
           break;
         case 'C': setChatOpen(!uiStore.getState().chatOpen); break;
         case 'D': setMainSlot(null); break;
-        case 'F':
-          if (fullscreenSlot !== null) setFullscreenSlot(null);
-          else if (mainSlot !== null) setFullscreenSlot(mainSlot);
-          break;
         case 'R':
           if (mainSlot !== null && mainChannel)
             window.electronAPI.refreshStream(mainSlot, mainChannel, slots[mainSlot]!.quality);
           break;
         case 'M':
           if (mainSlot !== null) {
-            const { mode, toggleMute, setAudioSlot } = audioStore.getState();
+            const { mode, toggleMute, audioSlot, singleMuted, setSingleMuted, setAudioSlot } = audioStore.getState();
             if (mode === 'multi') {
               toggleMute(mainSlot);
               window.electronAPI.setMute(mainSlot, audioStore.getState().isSlotMuted(mainSlot));
+            } else if (mainSlot === audioSlot) {
+              setSingleMuted(!singleMuted);
+              window.electronAPI.setMute(mainSlot, !singleMuted);
             } else {
               setAudioSlot(mainSlot);
               for (let i = 0; i < slots.length; i++) window.electronAPI.setMute(i, i !== mainSlot);
@@ -133,9 +186,30 @@ export default function App() {
         mainSlot,
         audioSlot,
         mutedSlots: Array.from(unmutedSlots),
+        pausedSlots: uiStore.getState().savePauseState
+          ? slots.map((s, i) => s.status === 'paused' ? i : -1).filter(i => i >= 0)
+          : [],
       });
     });
   }, []);
+
+  // Auto-save session whenever streams change — but not before session is restored
+  useEffect(() => {
+    if (!sessionReady) return;
+    const { slotCount, mainSlot } = layoutStore.getState();
+    const { audioSlot } = audioStore.getState();
+    const savePauseState = uiStore.getState().savePauseState;
+    window.electronAPI.saveSession({
+      slotCount,
+      streams: slots.map(s => s.channel),
+      mainSlot,
+      audioSlot,
+      mutedSlots: [],
+      pausedSlots: savePauseState
+        ? slots.map((s, i) => s.status === 'paused' ? i : -1).filter(i => i >= 0)
+        : [],
+    });
+  }, [slots, sessionReady]);
 
   const prevBoundsRef = useRef<string>('');
   useEffect(() => {
@@ -149,14 +223,41 @@ export default function App() {
     }
   }, [layout]);
 
+  const magnW = Math.round(windowWidth * 0.6);
+  const magnH = Math.round(magnW * 9 / 16);
+  const magnX = Math.round((windowWidth - magnW) / 2);
+  const magnY = Math.round((windowHeight - magnH) / 2);
+
   return (
-    <div style={{ position: 'relative', width: windowWidth, height: windowHeight, background: 'transparent' }}>
-      <TopBar />
+    <div style={{ position: 'relative', width: windowWidth, height: windowHeight, background: 'transparent', userSelect: 'none' }}>
+      <TopBar mainBounds={mainSlot !== null ? layout.slots[mainSlot] : undefined} />
       {slots.map((slot, i) => (
         <StreamSlot key={i} slotIndex={i} bounds={layout.slots[i]} isMain={mainSlot === i} />
       ))}
+      {magnifiedSlot !== null && (
+        <>
+          {slots[magnifiedSlot]?.channel && (
+            <div style={{
+              position: 'absolute', left: magnX, top: magnY - 34, width: magnW,
+              display: 'flex', justifyContent: 'center',
+              pointerEvents: 'none', zIndex: 50,
+            }}>
+              <span style={{
+                color: '#fff', fontSize: 14, fontFamily: 'system-ui', fontWeight: 500,
+                background: 'rgba(0,0,0,0.65)', borderRadius: 4, padding: '4px 12px',
+              }}>
+                {slots[magnifiedSlot]!.channel}
+              </span>
+            </div>
+          )}
+          <div style={{
+            position: 'absolute', left: magnX, top: magnY, width: magnW, height: magnH,
+            border: '2px solid rgba(255,255,255,0.25)', borderRadius: 4,
+            pointerEvents: 'none', zIndex: 50,
+          }} />
+        </>
+      )}
       {chatOpen && <ChatPanel mainChannel={mainSlot !== null ? slots[mainSlot]?.channel : null} />}
-      {fullscreenSlot !== null && <FullscreenOverlay slotIndex={fullscreenSlot} />}
       {editMode && <EditMode />}
       {settingsOpen && <SettingsPanel />}
       {helpOpen && <HelpOverlay />}
