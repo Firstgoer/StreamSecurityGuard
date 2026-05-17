@@ -24,6 +24,7 @@ const config: ForgeConfig = {
     new MakerSquirrel({
       name: 'StreamSecurityGuard',
       exe: 'StreamSecurityGuard.exe',
+      setupIcon: './assets/icon.ico',
       noMsi: true,
     }),
     new MakerDMG({

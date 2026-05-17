@@ -77,10 +77,15 @@ export class StreamlinkResolver {
       const release = await this.fetchJson<GithubRelease>('https://api.github.com/repos/streamlink/streamlink/releases/latest');
       const assets = release.assets ?? [];
       const asset =
-        assets.find(a => /streamlink-.*windows.*x86_64.*\.zip$/i.test(a.name) && !a.name.includes('onedir')) ??
-        assets.find(a => /streamlink-.*windows.*\.zip$/i.test(a.name));
+        assets.find(a => /streamlink-.*windows.*x86_64.*\.zip$/i.test(a.name)) ??
+        assets.find(a => /streamlink-.*x86_64.*\.zip$/i.test(a.name)) ??
+        assets.find(a => /streamlink-.*windows.*\.zip$/i.test(a.name)) ??
+        assets.find(a => /streamlink-.*\.zip$/i.test(a.name) && !a.name.toLowerCase().includes('source'));
 
-      if (!asset) throw new Error('No Windows asset found in release');
+      if (!asset) {
+        console.error('[streamlink-resolver] available assets:', assets.map(a => a.name));
+        throw new Error('No Windows zip asset found in release');
+      }
 
       fs.mkdirSync(this.cacheDir, { recursive: true });
       const zipPath = path.join(this.cacheDir, 'streamlink.zip');

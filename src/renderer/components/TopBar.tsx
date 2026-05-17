@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { HelpCircle, Pin, Settings, X } from 'lucide-react';
+import { ArrowUp, HelpCircle, Pin, Settings, X } from 'lucide-react';
 import { uiStore } from '../store/ui-store';
 import { streamsStore } from '../store/streams-store';
 import { SlotBounds } from '../../shared/types';
@@ -21,18 +21,21 @@ export default function TopBar({ mainBounds }: Props) {
   const paused = slots.filter(s => s.status === 'paused').length;
   const hasStreams = live + paused > 0;
 
+  const mbX = mainBounds?.x;
+  const mbW = mainBounds?.width;
+
   useEffect(() => {
-    if (!mainBounds) {
+    if (mbX === undefined || mbW === undefined) {
       setVisible(true);
       return;
     }
-    const { x, y, width } = mainBounds;
+    setVisible(false);
     const onMove = (e: MouseEvent) => {
-      setVisible(e.clientY < y + 60 && e.clientX >= x && e.clientX <= x + width);
+      setVisible(e.clientY < 60 && e.clientX >= mbX && e.clientX <= mbX + mbW);
     };
     window.addEventListener('mousemove', onMove);
     return () => window.removeEventListener('mousemove', onMove);
-  }, [mainBounds]);
+  }, [mbX, mbW]);
 
   const showMissing = streamlinkStatus !== null && !streamlinkStatus?.available && !streamlinkStatus?.downloading;
   const showDownloading = !!streamlinkStatus?.downloading;
@@ -42,7 +45,7 @@ export default function TopBar({ mainBounds }: Props) {
   const barStyle: React.CSSProperties = mainBounds
     ? {
         position: 'absolute',
-        left: mainBounds.x, top: mainBounds.y,
+        left: mainBounds.x, top: 0,
         width: mainBounds.width,
         display: 'flex', flexDirection: 'column',
         background: 'rgba(10,10,18,0.92)',
@@ -64,13 +67,37 @@ export default function TopBar({ mainBounds }: Props) {
       <div style={styles.controlRow}>
         <div style={styles.left}>
           {appVersion && (
-            <span style={styles.versionText}>v{appVersion}</span>
+            <span style={styles.versionGroup}>
+              <span style={styles.versionText}>v{appVersion}</span>
+              {showAppUpdate && (
+                <>
+                  <button
+                    style={styles.updateBtn}
+                    title={`v${updateInfo?.app?.latestVersion} available`}
+                    onClick={() => window.electronAPI.openExternal(updateInfo?.app?.releaseUrl ?? '')}
+                  ><ArrowUp size={11} /></button>
+                  <button style={styles.dismissUpdateBtn} onClick={() => dismissUpdate('app', updateInfo?.app?.latestVersion ?? '')}><X size={9} /></button>
+                </>
+              )}
+            </span>
           )}
           {appVersion && streamlinkStatus?.version && (
             <span style={styles.separator}>·</span>
           )}
           {streamlinkStatus?.version && (
-            <span style={styles.versionText}>streamlink {streamlinkStatus.version}</span>
+            <span style={styles.versionGroup}>
+              <span style={styles.versionText}>streamlink {streamlinkStatus.version}</span>
+              {showSlUpdate && (
+                <>
+                  <button
+                    style={styles.updateBtn}
+                    title={`streamlink ${updateInfo?.streamlink?.latestVersion} available`}
+                    onClick={() => window.electronAPI.openExternal(updateInfo?.streamlink?.releaseUrl ?? '')}
+                  ><ArrowUp size={11} /></button>
+                  <button style={styles.dismissUpdateBtn} onClick={() => dismissUpdate('streamlink', updateInfo?.streamlink?.latestVersion ?? '')}><X size={9} /></button>
+                </>
+              )}
+            </span>
           )}
           {hasStreams && (appVersion || streamlinkStatus?.version) && (
             <span style={styles.separator}>·</span>
@@ -113,32 +140,6 @@ export default function TopBar({ mainBounds }: Props) {
           </span>
         </div>
       )}
-      {showAppUpdate && (
-        <div style={{ ...styles.banner, background: '#451a03', borderTop: '1px solid #92400e' }}>
-          <span style={styles.bannerText}>
-            {t('topbar_appUpdate').replace('{version}', updateInfo?.app?.latestVersion ?? '')}
-          </span>
-          <button style={styles.linkBtn} onClick={() => window.electronAPI.openExternal(updateInfo?.app?.releaseUrl ?? '')}>
-            {t('topbar_viewRelease')}
-          </button>
-          <button style={styles.dismissBtn} onClick={() => dismissUpdate('app', updateInfo?.app?.latestVersion ?? '')}>
-            <X size={13} />
-          </button>
-        </div>
-      )}
-      {showSlUpdate && (
-        <div style={{ ...styles.banner, background: '#451a03', borderTop: '1px solid #92400e' }}>
-          <span style={styles.bannerText}>
-            {t('topbar_streamlinkUpdate').replace('{version}', updateInfo?.streamlink?.latestVersion ?? '')}
-          </span>
-          <button style={styles.linkBtn} onClick={() => window.electronAPI.openExternal(updateInfo?.streamlink?.releaseUrl ?? '')}>
-            {t('topbar_viewRelease')}
-          </button>
-          <button style={styles.dismissBtn} onClick={() => dismissUpdate('streamlink', updateInfo?.streamlink?.latestVersion ?? '')}>
-            <X size={13} />
-          </button>
-        </div>
-      )}
     </div>
   );
 }
@@ -150,8 +151,18 @@ const styles: Record<string, React.CSSProperties> = {
   },
   left: { display: 'flex', alignItems: 'center', gap: 8 },
   right: { display: 'flex', alignItems: 'center', gap: 4 },
+  versionGroup: { display: 'flex', alignItems: 'center', gap: 3 },
   versionText: { color: '#4b5563', fontSize: 15, fontFamily: 'system-ui' },
   separator: { color: '#374151', fontSize: 15 },
+  updateBtn: {
+    background: 'none', border: 'none', color: '#f59e0b',
+    cursor: 'pointer', padding: '0 1px',
+    display: 'flex', alignItems: 'center',
+  },
+  dismissUpdateBtn: {
+    background: 'none', border: 'none', color: '#4b5563',
+    cursor: 'pointer', padding: '0 1px', display: 'flex', alignItems: 'center',
+  },
   btn: {
     background: 'none', border: 'none', color: '#9ca3af',
     cursor: 'pointer', padding: '0 4px',
@@ -163,14 +174,5 @@ const styles: Record<string, React.CSSProperties> = {
   },
   bannerText: {
     color: '#f3f4f6', fontSize: 13, flex: 1, fontFamily: 'system-ui',
-  },
-  linkBtn: {
-    background: 'none', border: '1px solid rgba(255,255,255,0.25)',
-    color: '#fbbf24', borderRadius: 4, padding: '2px 8px',
-    cursor: 'pointer', fontSize: 12, flexShrink: 0,
-  },
-  dismissBtn: {
-    background: 'none', border: 'none', color: '#6b7280',
-    cursor: 'pointer', padding: '2px', display: 'flex', alignItems: 'center', flexShrink: 0,
   },
 };
