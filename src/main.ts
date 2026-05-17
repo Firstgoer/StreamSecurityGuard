@@ -16,9 +16,11 @@ if (require('electron-squirrel-startup')) {
 
 app.setName('StreamSecurityGuard');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-// Hardware video decode uses CoreAnimation/Metal overlays that don't composite
-// correctly into secondary WebContentsViews on macOS — force software decode.
-app.commandLine.appendSwitch('disable-features', 'HardwareVideoDecoding');
+
+app.commandLine.appendSwitch('ignore-gpu-blacklist');
+app.commandLine.appendSwitch('enable-features', 'VaapiVideoDecoder'); // For Linux
+app.commandLine.appendSwitch('enable-gpu-rasterization');
+app.commandLine.appendSwitch('enable-accelerated-video-decode');
 
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
 declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
@@ -30,6 +32,9 @@ function createWindow() {
   win = new BrowserWindow({
     title: 'StreamSecurityGuard', width: 1920, height: 1080, backgroundColor: '#0a0a12', show: false,
     icon: app.isPackaged ? undefined : iconPath,
+    webPreferences: {
+      zoomFactor: 1.0
+    }
   });
 
   if (!app.isPackaged && process.platform === 'darwin') {
