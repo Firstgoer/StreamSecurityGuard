@@ -3,11 +3,10 @@ import { layoutStore } from './store/layout-store';
 import { streamsStore } from './store/streams-store';
 import { audioStore } from './store/audio-store';
 import { uiStore } from './store/ui-store';
-import { QUALITIES, Quality } from '../shared/types';
+import { QUALITIES, Quality, StreamStatus, SlotBounds, CHAT_PANEL_WIDTH } from '../shared/types';
 import { computeLayout } from './layout/compute-layout';
 import StreamSlot from './components/StreamSlot';
 import TopBar from './components/TopBar';
-import ChatPanel from './components/ChatPanel';
 import EditMode from './components/EditMode';
 import SettingsPanel from './components/SettingsPanel';
 import HelpOverlay from './components/HelpOverlay';
@@ -31,14 +30,14 @@ export default function App() {
   }, [setWindowSize]);
 
   useEffect(() => {
-    window.electronAPI.getAuth().then((auth: any) => {
+    window.electronAPI.getAuth().then((auth) => {
       if (auth) {
         uiStore.getState().setAuth(auth);
       }
     });
 
     // Pull session instead of waiting for push event (avoids timing race)
-    window.electronAPI.loadSession().then((session: any) => {
+    window.electronAPI.loadSession().then((session) => {
       if (session) {
         layoutStore.getState().setSlotCount(session.slotCount);
         layoutStore.getState().setMainSlot(session.mainSlot);
@@ -57,10 +56,8 @@ export default function App() {
       setSessionReady(true);
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     window.electronAPI.onStreamStatus((idx: number, status: string) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      streamsStore.getState().setStatus(idx, status as any);
+      streamsStore.getState().setStatus(idx, status as StreamStatus);
       if (status === 'playing') {
         // Restore correct mute state (player always starts muted for autoplay).
         window.electronAPI.setMute(idx, audioStore.getState().isSlotMuted(idx));
@@ -81,7 +78,7 @@ export default function App() {
               );
               if (available.length > 0) streamsStore.getState().setAvailableQualities(idx, available);
             }
-          }).catch(() => {});
+          }).catch((err: unknown) => { console.error('[qualities] fetch failed:', err); });
         }
       }
     });
@@ -89,8 +86,7 @@ export default function App() {
       streamsStore.getState().setDelay(idx, delay);
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    window.electronAPI.onAuthChanged((auth: any) => {
+    window.electronAPI.onAuthChanged((auth) => {
       uiStore.getState().setAuth(auth);
     });
 
@@ -104,8 +100,16 @@ export default function App() {
       });
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    window.electronAPI.onPrefsInit((prefs: any, presets: any, streamQualities: any) => {
+    window.electronAPI.onStreamlinkStatus((status) => {
+      uiStore.getState().setStreamlinkStatus(status);
+    });
+
+    window.electronAPI.onUpdateAvailable((info) => {
+      uiStore.getState().setUpdateInfo(info);
+    });
+
+    window.electronAPI.onPrefsInit((prefs, presets, streamQualities, appVersion: string) => {
+      if (appVersion) uiStore.getState().setAppVersion(appVersion);
       audioStore.getState().setMode(prefs.audioMode);
       uiStore.getState().setChatOpen(prefs.chatPanelOpen);
       uiStore.getState().setLowLatency(prefs.lowLatency ?? false);
@@ -152,7 +156,7 @@ export default function App() {
         case 'D': setMainSlot(null); break;
         case 'R':
           if (mainSlot !== null && mainChannel)
-            window.electronAPI.refreshStream(mainSlot, mainChannel, slots[mainSlot]!.quality);
+            window.electronAPI.refreshStream(mainSlot, mainChannel, slots[mainSlot]?.quality);
           break;
         case 'M':
           if (mainSlot !== null) {
@@ -213,8 +217,7 @@ export default function App() {
 
   const prevBoundsRef = useRef<string>('');
   useEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const boundsMap: Record<number, any> = {};
+    const boundsMap: Record<number, SlotBounds> = {};
     layout.slots.forEach((b, i) => { boundsMap[i] = b; });
     const key = JSON.stringify(boundsMap);
     if (key !== prevBoundsRef.current) {
@@ -222,6 +225,18 @@ export default function App() {
       window.electronAPI.updateBounds(boundsMap);
     }
   }, [layout]);
+
+  useEffect(() => {
+    const channel = mainSlot !== null ? (slots[mainSlot]?.channel ?? null) : null;
+    window.electronAPI.chatUpdate({
+      open: chatOpen,
+      channel,
+      x: windowWidth - CHAT_PANEL_WIDTH,
+      y: 48,
+      width: CHAT_PANEL_WIDTH,
+      height: windowHeight - 48,
+    });
+  }, [chatOpen, mainSlot, slots, windowWidth, windowHeight]);
 
   const magnW = Math.round(windowWidth * 0.6);
   const magnH = Math.round(magnW * 9 / 16);
@@ -246,7 +261,7 @@ export default function App() {
                 color: '#fff', fontSize: 14, fontFamily: 'system-ui', fontWeight: 500,
                 background: 'rgba(0,0,0,0.65)', borderRadius: 4, padding: '4px 12px',
               }}>
-                {slots[magnifiedSlot]!.channel}
+                {slots[magnifiedSlot]?.channel}
               </span>
             </div>
           )}
@@ -257,7 +272,6 @@ export default function App() {
           }} />
         </>
       )}
-      {chatOpen && <ChatPanel mainChannel={mainSlot !== null ? slots[mainSlot]?.channel : null} />}
       {editMode && <EditMode />}
       {settingsOpen && <SettingsPanel />}
       {helpOpen && <HelpOverlay />}

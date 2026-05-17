@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setSaveQualityState:      (enabled: boolean) => ipcRenderer.invoke(IPC.SET_SAVE_QUALITY_STATE, enabled),
   setLocale:                (locale: 'en' | 'ru') => ipcRenderer.invoke(IPC.SET_LOCALE, locale),
   getAvailableQualities:    (channel: string) => ipcRenderer.invoke(IPC.GET_AVAILABLE_QUALITIES, channel),
+  getStreamInfo:            (channel: string) => ipcRenderer.invoke(IPC.GET_STREAM_INFO, channel),
 
   // Session + presets
   saveSession:   (session: Session) => ipcRenderer.invoke(IPC.SAVE_SESSION, session),
@@ -66,6 +67,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on(IPC.TOKEN_REFRESHED, () => cb()),
   onFollowingList:  (cb: (channels: string[]) => void) =>
     ipcRenderer.on(IPC.FOLLOWING_LIST, (_e, channels) => cb(channels)),
-  onPrefsInit:      (cb: (prefs: unknown, presets: Preset[], streamQualities: Record<string, string>) => void) =>
-    ipcRenderer.on('prefs:init', (_e, prefs, presets, streamQualities) => cb(prefs, presets, streamQualities)),
+  onPrefsInit:      (cb: (prefs: unknown, presets: Preset[], streamQualities: Record<string, string>, appVersion: string) => void) =>
+    ipcRenderer.on('prefs:init', (_e, prefs, presets, streamQualities, appVersion) => cb(prefs, presets, streamQualities, appVersion)),
+  onStreamlinkStatus: (cb: (status: unknown) => void) =>
+    ipcRenderer.on(IPC.STREAMLINK_STATUS, (_e, status) => cb(status)),
+  onUpdateAvailable: (cb: (info: unknown) => void) =>
+    ipcRenderer.on(IPC.UPDATE_AVAILABLE, (_e, info) => cb(info)),
+
+  openExternal: (url: string) => ipcRenderer.invoke(IPC.OPEN_EXTERNAL, url),
+  chatUpdate: (args: { open: boolean; channel: string | null; x: number; y: number; width: number; height: number }) =>
+    ipcRenderer.invoke(IPC.CHAT_UPDATE, args),
 });

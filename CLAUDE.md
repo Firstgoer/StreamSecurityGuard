@@ -7,12 +7,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 npm run start      # Start the Electron app (full restart required for main-process changes)
 npm run lint       # ESLint on all .ts/.tsx files
+npm run ts-lint    # Type-check (filters node_modules noise)
 npm test           # Run all Jest tests
 npm test -- --testPathPattern=tests/layout   # Run a subset of tests
 npm run make       # Package the app for distribution
 ```
-
-**Type-check:** `npx tsc --noEmit 2>&1 | grep -v node_modules` — raw output is dominated by pre-existing `@sinclair/typebox` errors in node_modules.
 
 **Important:** Hot reload only covers the renderer. Any change to `src/main.ts` or `src/main/` requires quitting (Cmd+Q) and running `npm run start` again.
 
@@ -118,9 +117,20 @@ To translate a component: `import { useTranslation } from '../hooks/useTranslati
 
 Any place that renders a raw `Quality` value must translate `'best'` → `t('quality_best')` and `'worst'` → `t('quality_worst')`; other quality strings (e.g. `'720p60'`) pass through unchanged.
 
+## ESLint
+
+- `argsIgnorePattern: '^_'` is configured — prefix unused params with `_` (e.g. `_key`, `_e`).
+- `window.electronAPI` is typed as `any` with eslint-disable — remove explicit `: any` from `.then()` callbacks and event handlers; let TypeScript infer implicitly from the `any` source.
+- hls.js: import only `Hls` as default plus types; access `Events`/`isSupported` via `Hls.Events` / `Hls.isSupported()`. The package's `.mjs` exports them but webpack here resolves the CJS `main`, where named imports come through as `undefined` at runtime (silent failure). Keep `// eslint-disable-next-line import/no-named-as-default` on the `import Hls` line.
+- `ElectronStore<StoredData>` — no `as any` needed in `.set()` calls; all our types satisfy `StoredData[key]` directly.
+
+## Type checking
+
+`npm run ts-lint` runs `scripts/ts-lint.js`, which uses TypeScript's compiler API to report **only semantic (type) errors** from files outside `node_modules` — same strategy fork-ts-checker-webpack-plugin uses. Plain `tsc --noEmit` is unusable: our pinned TS 4.5 can't parse declarations from modern packages like `@types/node@25` and `@sinclair/typebox`, and those 1200+ parse errors block all semantic checking of our own code. The webpack dev server's fork-ts-checker output already surfaces these errors during `npm start`; the script gives you the same view standalone.
+
 ## Tests
 
-Tests live in `tests/` and use `ts-jest`. `tests/__mocks__/` provides manual mocks for `electron` and `electron-store`. Tests cover layout algorithms (`tests/layout/`) and store logic (`tests/main/`, `tests/renderer/`).
+Tests live in `tests/` and use `ts-jest` with `isolatedModules: true` (no type-checking during test runs — use `npm run ts-lint` for that). `tests/__mocks__/` provides manual mocks for `electron` and `electron-store`. Tests cover layout algorithms (`tests/layout/`) and store logic (`tests/main/`, `tests/renderer/`).
 
 ## External dependency
 

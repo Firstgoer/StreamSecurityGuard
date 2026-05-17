@@ -6,11 +6,13 @@ interface AudioState {
   mainSlot: number;
   audioSlot: number;
   unmutedSlots: Set<number>;
-  isSlotMuted:  (idx: number) => boolean;
-  toggleMute:   (idx: number) => void;
-  setAudioSlot: (idx: number) => void;
-  setMode:      (mode: AudioMode) => void;
-  setMainSlot:  (idx: number) => void;
+  singleMuted: boolean;
+  isSlotMuted:   (idx: number) => boolean;
+  toggleMute:    (idx: number) => void;
+  setAudioSlot:  (idx: number) => void;
+  setSingleMuted:(v: boolean) => void;
+  setMode:       (mode: AudioMode) => void;
+  setMainSlot:   (idx: number) => void;
 }
 
 export function createAudioStore(mode: AudioMode = 'multi', mainSlot = 0) {
@@ -18,11 +20,12 @@ export function createAudioStore(mode: AudioMode = 'multi', mainSlot = 0) {
     mode,
     mainSlot,
     audioSlot: mainSlot,
-    unmutedSlots: new Set<number>(),
+    unmutedSlots: new Set<number>([mainSlot]),
+    singleMuted: false,
     isSlotMuted: (idx) => {
-      const { mode, mainSlot, audioSlot, unmutedSlots } = get();
-      if (mode === 'multi') return idx !== mainSlot && !unmutedSlots.has(idx);
-      return idx !== audioSlot;
+      const { mode, audioSlot, unmutedSlots, singleMuted } = get();
+      if (mode === 'multi') return !unmutedSlots.has(idx);
+      return idx !== audioSlot || singleMuted;
     },
     toggleMute: (idx) =>
       set(s => {
@@ -32,11 +35,13 @@ export function createAudioStore(mode: AudioMode = 'multi', mainSlot = 0) {
         else unmutedSlots.add(idx);
         return { unmutedSlots };
       }),
-    setAudioSlot: (idx) => set({ audioSlot: idx }),
-    setMode:      (mode) => set({ mode }),
-    setMainSlot:  (idx) => set(s => {
+    setAudioSlot:  (idx) => set({ audioSlot: idx, singleMuted: false }),
+    setSingleMuted:(v) => set({ singleMuted: v }),
+    setMode:       (mode) => set({ mode }),
+    setMainSlot:   (idx) => set(s => {
       const unmutedSlots = new Set(s.unmutedSlots);
-      unmutedSlots.delete(idx);
+      unmutedSlots.delete(s.mainSlot);
+      unmutedSlots.add(idx);
       return { mainSlot: idx, unmutedSlots };
     }),
   }));

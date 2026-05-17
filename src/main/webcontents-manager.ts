@@ -7,10 +7,13 @@ declare const STREAM_VIEW_PRELOAD_WEBPACK_ENTRY: string;
 
 export class WebContentsManager {
   private views = new Map<number, WebContentsView>();
+  private knownBounds = new Map<number, { x: number; y: number; width: number; height: number }>();
   private win: BrowserWindow;
+  private uiShell: WebContentsView;
 
-  constructor(win: BrowserWindow) {
+  constructor(win: BrowserWindow, uiShell: WebContentsView) {
     this.win = win;
+    this.uiShell = uiShell;
   }
 
   createView(slotIndex: number): WebContentsView {
@@ -19,12 +22,22 @@ export class WebContentsManager {
         preload: STREAM_VIEW_PRELOAD_WEBPACK_ENTRY,
         nodeIntegration: false,
         contextIsolation: true,
+        webSecurity: false,
       },
     });
     // Insert before the last child (UI shell is always last, highest z-order)
     const children = this.win.contentView.children;
     this.win.contentView.addChildView(view, Math.max(0, children.length - 1));
+    view.setBackgroundColor('#000000');
+    const known = this.knownBounds.get(slotIndex);
+    if (known) view.setBounds(known);
+    view.webContents.on('console-message', (_e, _level, message) => {
+      if (message.startsWith('[player]')) console.log(`[slot:${slotIndex}]`, message);
+    });
+    // Stream views must never hold keyboard focus — redirect it to the UI shell.
+    view.webContents.on('focus', () => { this.uiShell.webContents.focus(); });
     view.webContents.loadURL(STREAM_VIEW_WEBPACK_ENTRY);
+    this.uiShell.webContents.focus();
     this.views.set(slotIndex, view);
     return view;
   }
@@ -37,14 +50,16 @@ export class WebContentsManager {
   }
 
   setBounds(slotIndex: number, bounds: SlotBounds): void {
-    const view = this.views.get(slotIndex);
-    if (!view) return;
-    view.setBounds({
+    const b = {
       x: Math.round(bounds.x),
       y: Math.round(bounds.y),
       width: Math.round(bounds.width),
       height: Math.round(bounds.height),
-    });
+    };
+    this.knownBounds.set(slotIndex, b);
+    const view = this.views.get(slotIndex);
+    if (!view) return;
+    view.setBounds(b);
   }
 
   updateAllBounds(boundsMap: Record<number, SlotBounds>): void {
@@ -77,6 +92,23 @@ export class WebContentsManager {
       if (view.webContents.id === id) return idx;
     }
     return null;
+  }
+
+  magnify(slotIndex: number, bounds: { x: number; y: number; width: number; height: number }): void {
+    const view = this.views.get(slotIndex);
+    if (!view) return;
+    // Move view to highest z-order among stream views (just before uiShell).
+    this.win.contentView.removeChildView(view);
+    const count = this.win.contentView.children.length;
+    this.win.contentView.addChildView(view, Math.max(0, count - 1));
+    view.setBounds(bounds);
+  }
+
+  demagnify(slotIndex: number): void {
+    const view = this.views.get(slotIndex);
+    if (!view) return;
+    const known = this.knownBounds.get(slotIndex);
+    if (known) view.setBounds(known);
   }
 
   destroyAll(): void {

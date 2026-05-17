@@ -1,6 +1,6 @@
 {
-  "name": "ssg-scaffold",
-  "productName": "ssg-scaffold",
+  "name": "stream-security-guard",
+  "productName": "StreamSecurityGuard",
   "version": "1.0.0",
   "description": "My Electron application description",
   "main": ".webpack/main",
@@ -11,15 +11,23 @@
     "make": "electron-forge make",
     "publish": "electron-forge publish",
     "lint": "eslint --ext .ts,.tsx .",
+    "ts-lint": "node scripts/ts-lint.js",
     "test": "jest"
   },
   "jest": {
     "preset": "ts-jest",
     "testEnvironment": "node",
-    "testMatch": ["**/tests/**/*.test.ts"],
+    "testMatch": [
+      "**/tests/**/*.test.ts"
+    ],
     "moduleNameMapper": {
       "^electron$": "<rootDir>/tests/__mocks__/electron.ts",
       "^electron-store$": "<rootDir>/tests/__mocks__/electron-store.ts"
+    },
+    "globals": {
+      "ts-jest": {
+        "isolatedModules": true
+      }
     }
   },
   "keywords": [],
@@ -45,6 +53,7 @@
     "@typescript-eslint/parser": "^5.62.0",
     "@vercel/webpack-asset-relocator-loader": "^1.7.3",
     "css-loader": "^6.11.0",
+    "dotenv": "^17.4.2",
     "electron": "42.1.0",
     "eslint": "^8.57.1",
     "eslint-plugin-import": "^2.32.0",
@@ -60,6 +69,7 @@
     "electron-squirrel-startup": "^1.0.1",
     "electron-store": "^11.0.2",
     "hls.js": "^1.6.16",
+    "lucide-react": "^1.16.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "zustand": "^5.0.13"

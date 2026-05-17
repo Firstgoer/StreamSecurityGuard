@@ -1,4 +1,4 @@
-import type { Translations } from './index';
+import type { Translations } from './en';
 
 export const ru: Translations = {
   // AddStreamPanel
@@ -17,7 +17,7 @@ export const ru: Translations = {
   edit_slotLabel: 'Слот {n}',
   edit_activeStatus: '{active} активных / {total} настроено',
 
-  // HelpOverlay — keyboard descriptions
+  // HelpOverlay - keyboard descriptions
   help_title: 'Управление',
   help_colKeyboard: 'Клавиатура',
   help_colMouse: 'Мышь',
@@ -28,9 +28,9 @@ export const ru: Translations = {
   help_keyMMulti: 'Выкл./вкл. звук (главный стрим)',
   help_keyMSingle: 'Выбрать источник звука (главный стрим)',
   help_keyR: 'Перезагрузить главный стрим',
-  help_keyD: 'Снять выбор главного — равная сетка',
+  help_keyD: 'Снять выбор главного - равная сетка',
 
-  // HelpOverlay — mouse actions
+  // HelpOverlay - mouse actions
   help_mouseClickSecondary: 'Клик по второстепенному',
   help_mouseDblMain: 'Двойной клик по главному',
   help_mouseRightHold: 'Удерживать ПКМ на второстепенном',
@@ -39,14 +39,14 @@ export const ru: Translations = {
   help_mouseHoverMain: 'Наведение на главный',
   help_mouseHoverSecondary: 'Наведение на второстепенный',
 
-  // HelpOverlay — mouse descriptions
+  // HelpOverlay - mouse descriptions
   help_mouseClickSecondaryDesc: 'Сделать главным',
-  help_mouseDblMainDesc: 'Снять выбор — равная сетка',
+  help_mouseDblMainDesc: 'Снять выбор - равная сетка',
   help_mouseRightHoldDesc: 'Увеличить для просмотра (отпустить для закрытия)',
   help_mouseHoverMainDesc: 'Показать: Сетка, Звук, Чат, Пауза, Обновить, Качество',
   help_mouseHoverSecondaryDesc: 'Показать: Звук, Пауза, Обновить, Качество',
 
-  // HelpOverlay — mode-dependent
+  // HelpOverlay - mode-dependent
   help_muteMulti: 'Выкл./вкл. звук',
   help_muteSingle: 'Выбрать источник звука',
 
@@ -55,19 +55,22 @@ export const ru: Translations = {
   settings_language: 'Язык',
   settings_streams: 'Стримы',
   settings_editStreams: 'Редактировать стримы',
+  settings_playback: 'Воспроизведение',
   settings_defaultQuality: 'Качество по умолчанию',
   settings_streamQualityMemory: 'Память качества стримов',
+  settings_qualityMemory: 'Память качества',
   settings_saved: '{n} сохранено',
   settings_clearAll: 'Очистить всё',
   settings_audioMode: 'Режим звука',
-  settings_audioMulti: 'Мультиисточник',
-  settings_audioSingle: 'Один источник',
-  settings_lowLatency: 'Режим низкой задержки',
+  settings_audioMulti: 'Мульти',
+  settings_audioSingle: 'Один',
+  settings_lowLatency: 'Низкая задержка',
   settings_lowLatencyHint: 'Перезапустите стримы для применения',
   settings_on: 'Вкл',
   settings_off: 'Выкл',
-  settings_savePause: 'Запоминать паузы при перезапуске',
-  settings_saveQuality: 'Запоминать качество при перезапуске',
+  settings_onRestart: 'При перезапуске',
+  settings_savePause: 'Запоминать паузы',
+  settings_saveQuality: 'Запоминать качество',
   settings_presets: 'Пресеты',
   settings_noPresets: 'Нет сохранённых пресетов',
   settings_loadConfirm: 'Загрузить "{name}"?',
@@ -75,19 +78,21 @@ export const ru: Translations = {
   settings_presetNamePlaceholder: 'Название пресета...',
   settings_save: 'Сохранить',
   settings_import: 'Импорт',
-  settings_account: 'Аккаунт',
+  settings_account: 'Аккаунт Twitch',
   settings_logout: 'Выйти',
   settings_connectTwitch: 'Подключить Twitch',
+  settings_connectTwitchDesc: 'Включает: список подписок, информацию о стримах и подсказки каналов.',
+  settings_addPresets: 'Добавить пресеты',
 
   // ImportPresetModal
   modal_title: 'Импорт пресета',
   modal_presetName: 'Название пресета',
   modal_presetNamePlaceholder: 'Мой пресет…',
-  modal_streamsLabel: 'Стримы — по одному на строку (имя канала или ссылка на Twitch)',
+  modal_streamsLabel: 'Стримы - по одному на строку (имя канала или ссылка на Twitch)',
   modal_noStreams: 'Стримы не введены',
   modal_streamCountOne: '1 стрим',
   modal_streamCountMany: '{n} стримов',
-  modal_tooMany: '— макс. {max}',
+  modal_tooMany: '- макс. {max}',
   modal_trimExtra: 'Удалить лишние слоты',
   modal_trimExtraHint: 'Если слотов больше, чем импортируемых стримов, уменьшить их до совпадения',
   modal_cancel: 'Отмена',
@@ -97,6 +102,20 @@ export const ru: Translations = {
   modal_errorMax: 'Максимум {max} стримов',
 
   // QualityPicker
-  quality_best: 'Лучшее',
-  quality_worst: 'Худшее',
+  quality_best: 'Макс',
+  quality_worst: 'Мин',
+
+  // StreamInfo overlay
+  info_viewers: '{count} зрителей',
+  info_live: 'Онлайн {duration}',
+  info_loading: 'Загрузка…',
+  info_unavailable: 'Информация недоступна',
+  info_statsTitle: 'Статистика стрима',
+
+  // TopBar notifications
+  topbar_streamlinkMissing: 'Streamlink не найден — стримы не будут воспроизводиться',
+  topbar_streamlinkDownloading: 'Загрузка streamlink… {progress}%',
+  topbar_appUpdate: 'Доступно обновление приложения: v{version}',
+  topbar_streamlinkUpdate: 'Доступно обновление streamlink: v{version}',
+  topbar_viewRelease: 'Смотреть релиз ↗',
 };

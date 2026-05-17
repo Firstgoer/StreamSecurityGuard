@@ -30,9 +30,14 @@ export const IPC = {
   SET_SAVE_PAUSE_STATE:   'prefs:set-save-pause-state',
   SET_SAVE_QUALITY_STATE:     'prefs:set-save-quality-state',
   GET_AVAILABLE_QUALITIES:    'stream:get-available-qualities',
+  GET_STREAM_INFO:            'stream:get-info',
   SET_LOCALE:                 'prefs:set-locale',
+  OPEN_EXTERNAL:              'shell:open-external',
+  CHAT_UPDATE:                'chat:update',
 
   // Main → Renderer (one-way push)
+  STREAMLINK_STATUS:  'streamlink:status',
+  UPDATE_AVAILABLE:   'update:available',
   STREAM_STATUS:       'stream:status',
   STREAM_DELAY:        'stream:delay',
   AUTH_CHANGED:        'auth:changed',

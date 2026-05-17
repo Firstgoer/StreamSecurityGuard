@@ -1,23 +1,16 @@
 import { StreamlinkManager } from '../../src/main/streamlink-manager';
 
-// Mock child_process and fs/promises
 jest.mock('child_process');
-jest.mock('fs/promises');
 
 import { execFile } from 'child_process';
-import * as fsPromises from 'fs/promises';
 
 const mockExecFile = execFile as jest.MockedFunction<typeof execFile>;
-const mockWriteFile = fsPromises.writeFile as jest.MockedFunction<typeof fsPromises.writeFile>;
-const mockUnlink = fsPromises.unlink as jest.MockedFunction<typeof fsPromises.unlink>;
 
 describe('StreamlinkManager', () => {
   let manager: StreamlinkManager;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockWriteFile.mockResolvedValue(undefined);
-    mockUnlink.mockResolvedValue(undefined);
     manager = new StreamlinkManager();
   });
 
@@ -26,37 +19,52 @@ describe('StreamlinkManager', () => {
   });
 
   it('getHlsUrl resolves with trimmed stdout URL', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     mockExecFile.mockImplementation((_cmd: any, _args: any, _opts: any, cb: any) => {
       cb(null, 'https://video-edge.example.com/stream.m3u8\n', '');
-      return {} as any;
+      return {} as any; // eslint-disable-line @typescript-eslint/no-explicit-any
     });
 
-    const url = await manager.getHlsUrl('twitchuser', 'best', 'oauth-token-123');
+    const url = await manager.getHlsUrl('twitchuser', 'best');
     expect(url).toBe('https://video-edge.example.com/stream.m3u8');
   });
 
-  it('getHlsUrl rejects if streamlink exits with error', async () => {
+  it('getHlsUrl rejects when streamlink exits with a generic error', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     mockExecFile.mockImplementation((_cmd: any, _args: any, _opts: any, cb: any) => {
       cb(new Error('No playable streams'), '', 'error output');
-      return {} as any;
+      return {} as any; // eslint-disable-line @typescript-eslint/no-explicit-any
     });
 
     await expect(
-      manager.getHlsUrl('offlinechannel', 'best', 'token')
+      manager.getHlsUrl('offlinechannel', 'best')
     ).rejects.toThrow('No playable streams');
   });
 
-  it('getHlsUrl writes temp config file and deletes it after', async () => {
-    mockExecFile.mockImplementation((_cmd: any, _args: any, _opts: any, cb: any) => {
+  it('passes --twitch-low-latency when lowLatency is true', async () => {
+    let capturedArgs: string[] = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    mockExecFile.mockImplementation((_cmd: any, args: any, _opts: any, cb: any) => {
+      capturedArgs = args;
       cb(null, 'https://example.com/stream.m3u8\n', '');
-      return {} as any;
+      return {} as any; // eslint-disable-line @typescript-eslint/no-explicit-any
     });
 
-    await manager.getHlsUrl('channel', 'best', 'mytoken');
-    expect(mockWriteFile).toHaveBeenCalledTimes(1);
-    const [, content] = mockWriteFile.mock.calls[0];
-    expect(content).toContain('Authorization=OAuth mytoken');
-    expect(mockUnlink).toHaveBeenCalledTimes(1);
+    await manager.getHlsUrl('channel', 'best', true);
+    expect(capturedArgs).toContain('--twitch-low-latency');
+  });
+
+  it('does not pass --twitch-low-latency when lowLatency is false', async () => {
+    let capturedArgs: string[] = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    mockExecFile.mockImplementation((_cmd: any, args: any, _opts: any, cb: any) => {
+      capturedArgs = args;
+      cb(null, 'https://example.com/stream.m3u8\n', '');
+      return {} as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    });
+
+    await manager.getHlsUrl('channel', 'best', false);
+    expect(capturedArgs).not.toContain('--twitch-low-latency');
   });
 
   it('killSlot is a no-op for unknown slot', () => {

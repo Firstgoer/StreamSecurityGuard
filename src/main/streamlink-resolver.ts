@@ -1,0 +1,170 @@
+import { execFile } from 'child_process';
+import * as https from 'https';
+import * as fs from 'fs';
+import * as path from 'path';
+import { WebContents } from 'electron';
+import { IPC } from '../shared/ipc-channels';
+
+export interface StreamlinkStatus {
+  available: boolean;
+  version?: string;
+  downloading?: boolean;
+  progress?: number;
+}
+
+const EXTENDED_ENV = {
+  ...process.env,
+  PATH: [process.env.PATH, '/opt/homebrew/bin', '/usr/local/bin'].filter(Boolean).join(':'),
+};
+
+export class StreamlinkResolver {
+  private readonly cacheDir: string;
+  private readonly ui: WebContents;
+  public streamlinkVersion: string | null = null;
+
+  constructor(userData: string, ui: WebContents) {
+    this.cacheDir = path.join(userData, 'streamlink');
+    this.ui = ui;
+  }
+
+  async resolve(): Promise<string> {
+    const version = await this.tryBinary('streamlink');
+    if (version) {
+      this.streamlinkVersion = version;
+      this.push({ available: true, version });
+      return 'streamlink';
+    }
+
+    if (process.platform !== 'win32') {
+      this.push({ available: false });
+      return 'streamlink';
+    }
+
+    // Windows: check cached binary first
+    const cachedBin = path.join(this.cacheDir, 'streamlink.exe');
+    if (fs.existsSync(cachedBin)) {
+      const cachedVersion = await this.tryBinary(cachedBin);
+      if (cachedVersion) {
+        this.streamlinkVersion = cachedVersion;
+        this.push({ available: true, version: cachedVersion });
+        return cachedBin;
+      }
+    }
+
+    return this.downloadAndCache();
+  }
+
+  private push(status: StreamlinkStatus): void {
+    try { this.ui.send(IPC.STREAMLINK_STATUS, status); } catch { /* renderer may not be ready */ }
+  }
+
+  private tryBinary(bin: string): Promise<string | null> {
+    return new Promise(resolve => {
+      execFile(bin, ['--version'], { timeout: 8000, env: EXTENDED_ENV }, (err, stdout) => {
+        if (err) return resolve(null);
+        const match = stdout.trim().match(/streamlink\s+([\d.]+)/i);
+        resolve(match ? match[1] : (stdout.trim().split('\n')[0].trim() || 'unknown'));
+      });
+    });
+  }
+
+  private async downloadAndCache(): Promise<string> {
+    try {
+      const release = await this.fetchJson('https://api.github.com/repos/streamlink/streamlink/releases/latest');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const assets: Array<{ name: string; browser_download_url: string }> = (release as any).assets ?? [];
+      const asset =
+        assets.find(a => /streamlink-.*windows.*x86_64.*\.zip$/i.test(a.name) && !a.name.includes('onedir')) ??
+        assets.find(a => /streamlink-.*windows.*\.zip$/i.test(a.name));
+
+      if (!asset) throw new Error('No Windows asset found in release');
+
+      fs.mkdirSync(this.cacheDir, { recursive: true });
+      const zipPath = path.join(this.cacheDir, 'streamlink.zip');
+
+      this.push({ available: false, downloading: true, progress: 0 });
+      await this.downloadFile(asset.browser_download_url, zipPath, progress => {
+        this.push({ available: false, downloading: true, progress });
+      });
+
+      await this.extractZip(zipPath, this.cacheDir);
+      try { fs.unlinkSync(zipPath); } catch { /* ignore */ }
+
+      const exePath = this.findExe(this.cacheDir);
+      if (!exePath) throw new Error('streamlink.exe not found after extraction');
+
+      const version = await this.tryBinary(exePath);
+      this.streamlinkVersion = version;
+      this.push({ available: true, version: version ?? undefined });
+      return exePath;
+    } catch (err) {
+      console.error('[streamlink-resolver] download failed:', err);
+      this.push({ available: false });
+      return 'streamlink';
+    }
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private fetchJson(url: string): Promise<any> {
+    return new Promise((resolve, reject) => {
+      https.get(url, { headers: { 'User-Agent': 'StreamSecurityGuard' } }, res => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => {
+          try { resolve(JSON.parse(Buffer.concat(chunks).toString())); }
+          catch (e) { reject(e); }
+        });
+      }).on('error', reject);
+    });
+  }
+
+  private downloadFile(url: string, dest: string, onProgress: (p: number) => void): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const follow = (u: string) => {
+        https.get(u, { headers: { 'User-Agent': 'StreamSecurityGuard' } }, res => {
+          if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+            return follow(res.headers.location);
+          }
+          const total = parseInt(res.headers['content-length'] ?? '0', 10);
+          let received = 0;
+          const out = fs.createWriteStream(dest);
+          res.on('data', (chunk: Buffer) => {
+            received += chunk.length;
+            if (total > 0) onProgress(Math.round((received / total) * 100));
+            out.write(chunk);
+          });
+          res.on('end', () => out.end(resolve));
+          res.on('error', reject);
+        }).on('error', reject);
+      };
+      follow(url);
+    });
+  }
+
+  private extractZip(zipPath: string, destDir: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-Command', `Expand-Archive -Path "${zipPath}" -DestinationPath "${destDir}" -Force`],
+        { timeout: 60000 },
+        err => { if (err) reject(err); else resolve(); }
+      );
+    });
+  }
+
+  private findExe(dir: string): string | null {
+    const queue = [dir];
+    while (queue.length > 0) {
+      const current = queue.shift();
+      if (current === undefined) break;
+      try {
+        for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+          const full = path.join(current, entry.name);
+          if (entry.isDirectory()) { queue.push(full); continue; }
+          if (entry.name.toLowerCase() === 'streamlink.exe') return full;
+        }
+      } catch { /* ignore unreadable dirs */ }
+    }
+    return null;
+  }
+}

@@ -3,8 +3,18 @@ jest.mock('electron-store');
 
 import { SessionStore } from '../../src/main/session-store';
 import ElectronStore from 'electron-store';
+import { StoredData } from '../../src/shared/types';
 
 const MockStore = ElectronStore as jest.MockedClass<typeof ElectronStore>;
+
+function setupStore(): SessionStore {
+  const stored: Record<string, unknown> = {};
+  MockStore.mockImplementation((({ defaults }: { defaults?: StoredData }) => ({
+    get: (key: string) => stored[key] ?? defaults?.[key as keyof StoredData],
+    set: (key: string, val: unknown) => { stored[key] = val; },
+  })) as unknown as (...args: ConstructorParameters<typeof ElectronStore>) => InstanceType<typeof ElectronStore>);
+  return new SessionStore();
+}
 
 describe('SessionStore', () => {
   beforeEach(() => {
@@ -12,13 +22,7 @@ describe('SessionStore', () => {
   });
 
   it('getPreferences returns defaults when nothing stored', () => {
-    const stored: Record<string, unknown> = {};
-    MockStore.mockImplementation(({ defaults }: any) => ({
-      get: (key: string) => stored[key] ?? (defaults as any)[key],
-      set: (key: string, val: unknown) => { stored[key] = val; },
-    }) as any);
-
-    const store = new SessionStore();
+    const store = setupStore();
     const prefs = store.getPreferences();
     expect(prefs.audioMode).toBe('multi');
     expect(prefs.defaultQuality).toBe('best');
@@ -26,13 +30,7 @@ describe('SessionStore', () => {
   });
 
   it('savePreset and getPresets round-trip', () => {
-    const stored: Record<string, unknown> = {};
-    MockStore.mockImplementation(({ defaults }: any) => ({
-      get: (key: string) => stored[key] ?? (defaults as any)[key],
-      set: (key: string, val: unknown) => { stored[key] = val; },
-    }) as any);
-
-    const store = new SessionStore();
+    const store = setupStore();
     store.savePreset({ name: 'Morning', streams: ['xqc', null], slotCount: 4 });
     const presets = store.getPresets();
     expect(presets).toHaveLength(1);
@@ -40,13 +38,7 @@ describe('SessionStore', () => {
   });
 
   it('savePreset replaces preset with same name', () => {
-    const stored: Record<string, unknown> = {};
-    MockStore.mockImplementation(({ defaults }: any) => ({
-      get: (key: string) => stored[key] ?? (defaults as any)[key],
-      set: (key: string, val: unknown) => { stored[key] = val; },
-    }) as any);
-
-    const store = new SessionStore();
+    const store = setupStore();
     store.savePreset({ name: 'A', streams: ['ch1'], slotCount: 2 });
     store.savePreset({ name: 'A', streams: ['ch2'], slotCount: 3 });
     expect(store.getPresets()).toHaveLength(1);
@@ -54,26 +46,14 @@ describe('SessionStore', () => {
   });
 
   it('deletePreset removes by name', () => {
-    const stored: Record<string, unknown> = {};
-    MockStore.mockImplementation(({ defaults }: any) => ({
-      get: (key: string) => stored[key] ?? (defaults as any)[key],
-      set: (key: string, val: unknown) => { stored[key] = val; },
-    }) as any);
-
-    const store = new SessionStore();
+    const store = setupStore();
     store.savePreset({ name: 'X', streams: [], slotCount: 1 });
     store.deletePreset('X');
     expect(store.getPresets()).toHaveLength(0);
   });
 
   it('setLocale persists locale to preferences', () => {
-    const stored: Record<string, unknown> = {};
-    MockStore.mockImplementation(({ defaults }: any) => ({
-      get: (key: string) => stored[key] ?? (defaults as any)[key],
-      set: (key: string, val: unknown) => { stored[key] = val; },
-    }) as any);
-
-    const store = new SessionStore();
+    const store = setupStore();
     store.setLocale('ru');
     expect(store.getPreferences().locale).toBe('ru');
   });

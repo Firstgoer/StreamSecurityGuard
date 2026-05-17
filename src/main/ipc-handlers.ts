@@ -1,11 +1,12 @@
-import { ipcMain, WebContents } from 'electron';
+import { ipcMain, WebContents, shell } from 'electron';
 import * as https from 'https';
 import { IPC } from '../shared/ipc-channels';
 import { WebContentsManager } from './webcontents-manager';
 import { StreamlinkManager } from './streamlink-manager';
 import { SessionStore } from './session-store';
 import { TwitchClient } from './twitch-client';
-import { SlotBounds, Quality } from '../shared/types';
+import { ChatManager, ChatUpdateArgs } from './chat-manager';
+import { SlotBounds, Quality, Session, Preset } from '../shared/types';
 
 function fetchBuffer(url: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -26,6 +27,7 @@ export function registerIpcHandlers(
   slm: StreamlinkManager,
   store: SessionStore,
   twitch: TwitchClient,
+  chat: ChatManager,
 ) {
   ipcMain.handle(IPC.UPDATE_BOUNDS, (_e, boundsMap: Record<number, SlotBounds>) => {
     wcm.updateAllBounds(boundsMap);
@@ -121,10 +123,11 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.SET_SAVE_QUALITY_STATE, (_e, enabled: boolean) => store.setSaveQualityState(enabled));
   ipcMain.handle(IPC.SET_LOCALE, (_e, locale: 'en' | 'ru') => store.setLocale(locale));
   ipcMain.handle(IPC.GET_AVAILABLE_QUALITIES, (_e, channel: string) => slm.listQualities(channel));
+  ipcMain.handle(IPC.GET_STREAM_INFO, (_e, channel: string) => twitch.getStreamInfo(channel));
 
-  ipcMain.handle(IPC.SAVE_SESSION, (_e, session) => store.saveLastSession(session));
+  ipcMain.handle(IPC.SAVE_SESSION, (_e, session: Session) => store.saveLastSession(session));
   ipcMain.handle(IPC.LOAD_SESSION, () => store.getLastSession());
-  ipcMain.handle(IPC.SAVE_PRESET, (_e, preset) => store.savePreset(preset));
+  ipcMain.handle(IPC.SAVE_PRESET, (_e, preset: Preset) => store.savePreset(preset));
   ipcMain.handle(IPC.LOAD_PRESET, (_e, name: string) => store.loadPreset(name));
   ipcMain.handle(IPC.DELETE_PRESET, (_e, name: string) => store.deletePreset(name));
 
@@ -153,4 +156,7 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.PLAYER_FETCH_HLS, async (_event, url: string) => {
     return fetchBuffer(url);
   });
+
+  ipcMain.handle(IPC.OPEN_EXTERNAL, (_e, url: string) => shell.openExternal(url));
+  ipcMain.handle(IPC.CHAT_UPDATE, (_e, args: ChatUpdateArgs) => chat.update(args));
 }

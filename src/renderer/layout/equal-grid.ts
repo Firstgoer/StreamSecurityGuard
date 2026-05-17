@@ -12,16 +12,16 @@ export interface EqualGridResult {
   slots: SlotBounds[];
 }
 
-export function computeEqualGrid(count: number, W: number, H: number): EqualGridResult {
+export function computeEqualGrid(count: number, W: number, H: number, gap = 0): EqualGridResult {
   if (count === 1) {
     return { cols: 1, slots: [{ x: 0, y: 0, width: W, height: H }] };
   }
 
-  const cols = COLS_FOR_COUNT[count] ?? bestCols(count, W, H);
+  const cols = COLS_FOR_COUNT[count] ?? bestCols(count, W, H, gap);
   const rows = Math.ceil(count / cols);
-  const cellW = W / cols;
+  const cellW = (W - gap * (cols - 1)) / cols;
   const cellH = (cellW * 9) / 16;
-  const totalH = cellH * rows;
+  const totalH = cellH * rows + gap * (rows - 1);
   const startY = (H - totalH) / 2;
 
   const slots: SlotBounds[] = [];
@@ -30,11 +30,13 @@ export function computeEqualGrid(count: number, W: number, H: number): EqualGrid
     const col = i % cols;
     const isLastRow = row === rows - 1;
     const lastRowCount = count - (rows - 1) * cols;
-    const rowOffsetX = isLastRow ? ((cols - lastRowCount) * cellW) / 2 : 0;
+    const rowOffsetX = isLastRow
+      ? (W - (lastRowCount * cellW + (lastRowCount - 1) * gap)) / 2
+      : 0;
 
     slots.push({
-      x: Math.round(rowOffsetX + col * cellW),
-      y: Math.round(startY + row * cellH),
+      x: Math.round(rowOffsetX + col * (cellW + gap)),
+      y: Math.round(startY + row * (cellH + gap)),
       width: Math.round(cellW),
       height: Math.round(cellH),
     });
@@ -43,14 +45,14 @@ export function computeEqualGrid(count: number, W: number, H: number): EqualGrid
   return { cols, slots };
 }
 
-function bestCols(count: number, W: number, H: number): number {
+function bestCols(count: number, W: number, H: number, gap = 0): number {
   let best = 1;
   let bestArea = 0;
   for (let c = 1; c <= count; c++) {
     const rows = Math.ceil(count / c);
-    const cellW = W / c;
+    const cellW = (W - gap * (c - 1)) / c;
     const cellH = (cellW * 9) / 16;
-    if (cellH * rows > H + 0.5) continue;
+    if (cellH * rows + gap * (rows - 1) > H + 0.5) continue;
     const area = cellW * cellH;
     if (area > bestArea) { bestArea = area; best = c; }
   }

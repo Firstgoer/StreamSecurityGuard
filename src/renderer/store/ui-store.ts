@@ -1,6 +1,18 @@
 import { create } from 'zustand';
 import { Preset, Quality } from '../../shared/types';
 
+export interface StreamlinkStatus {
+  available: boolean;
+  version?: string;
+  downloading?: boolean;
+  progress?: number;
+}
+
+export interface UpdateInfo {
+  latestVersion: string;
+  releaseUrl: string;
+}
+
 export interface AuthInfo {
   twitchToken: string;
   refreshToken: string;
@@ -21,6 +33,10 @@ interface UiState {
   saveQualityState: boolean;
   streamQualities:  Record<string, Quality>;
   locale:           'en' | 'ru';
+  streamlinkStatus: StreamlinkStatus | null;
+  updateInfo:       { app?: UpdateInfo; streamlink?: UpdateInfo } | null;
+  dismissedUpdates: { app?: string; streamlink?: string };
+  appVersion:       string | null;
   setChatOpen:            (v: boolean) => void;
   setEditMode:            (v: boolean) => void;
   setSettingsOpen:        (v: boolean) => void;
@@ -36,6 +52,10 @@ interface UiState {
   clearStreamQualities:   () => void;
   getSavedQuality:        (channel: string) => Quality;
   setLocale:              (locale: 'en' | 'ru') => void;
+  setStreamlinkStatus:    (status: StreamlinkStatus | null) => void;
+  setUpdateInfo:          (info: { app?: UpdateInfo; streamlink?: UpdateInfo } | null) => void;
+  dismissUpdate:          (kind: 'app' | 'streamlink', version: string) => void;
+  setAppVersion:          (v: string) => void;
 }
 
 export const uiStore = create<UiState>((set, get) => ({
@@ -51,6 +71,10 @@ export const uiStore = create<UiState>((set, get) => ({
   saveQualityState: true,
   streamQualities:  {},
   locale:           'en',
+  streamlinkStatus: null,
+  updateInfo:       null,
+  dismissedUpdates: {},
+  appVersion:       null,
   setChatOpen:            (chatOpen) => set({ chatOpen }),
   setEditMode:            (editMode) => set({ editMode }),
   setSettingsOpen:        (settingsOpen) => set({ settingsOpen }),
@@ -65,6 +89,10 @@ export const uiStore = create<UiState>((set, get) => ({
   saveStreamQuality:      (channel, quality) => set(s => ({ streamQualities: { ...s.streamQualities, [channel]: quality } })),
   clearStreamQualities:   () => set({ streamQualities: {} }),
   setLocale:              (locale) => set({ locale }),
+  setStreamlinkStatus:    (streamlinkStatus) => set({ streamlinkStatus }),
+  setUpdateInfo:          (updateInfo) => set({ updateInfo }),
+  dismissUpdate:          (kind, version) => set(s => ({ dismissedUpdates: { ...s.dismissedUpdates, [kind]: version } })),
+  setAppVersion:          (appVersion) => set({ appVersion }),
   getSavedQuality:        (channel) => {
     const { saveQualityState, streamQualities } = get();
     return saveQualityState ? (streamQualities[channel] ?? 'best') : 'best';

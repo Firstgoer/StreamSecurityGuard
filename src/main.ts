@@ -1,6 +1,9 @@
 import { app, BrowserWindow, WebContentsView } from 'electron';
 import { WebContentsManager } from './main/webcontents-manager';
 import { StreamlinkManager } from './main/streamlink-manager';
+import { StreamlinkResolver } from './main/streamlink-resolver';
+import { UpdateChecker } from './main/update-checker';
+import { ChatManager } from './main/chat-manager';
 import { SessionStore } from './main/session-store';
 import { TwitchClient } from './main/twitch-client';
 import { registerIpcHandlers } from './main/ipc-handlers';
@@ -50,18 +53,22 @@ function createWindow() {
   uiShell.webContents.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
 
   const wcm = new WebContentsManager(win, uiShell);
+  const resolver = new StreamlinkResolver(app.getPath('userData'), uiShell.webContents);
+  const chat = new ChatManager(win, app.getPath('userData'));
 
   win.on('resize', () => {
-    const [w, h] = win!.getContentSize();
+    if (!win) return;
+    const [w, h] = win.getContentSize();
     uiShell.setBounds({ x: 0, y: 0, width: w, height: h });
   });
 
   const twitch = new TwitchClient(store, uiShell.webContents);
-  registerIpcHandlers(uiShell.webContents, wcm, slm, store, twitch);
+  registerIpcHandlers(uiShell.webContents, wcm, slm, store, twitch, chat);
+  chat.init();
 
   uiShell.webContents.once('did-finish-load', () => {
-    win!.show();
-    uiShell.webContents.send('prefs:init', store.getPreferences(), store.getPresets(), store.getStreamQualities());
+    win?.show();
+    uiShell.webContents.send('prefs:init', store.getPreferences(), store.getPresets(), store.getStreamQualities(), app.getVersion());
     const auth = store.getAuth();
     if (auth) {
       uiShell.webContents.send('auth:changed', auth);
@@ -69,10 +76,17 @@ function createWindow() {
       // Validate stored token in background; refresh silently if expired.
       twitch.validateAndRefresh().then(token => slm.setToken(token));
     }
+    // Resolve streamlink binary in background; update checker starts after resolution.
+    resolver.resolve().then(binaryPath => {
+      slm.setBinaryPath(binaryPath);
+      const checker = new UpdateChecker(app.getVersion(), resolver.streamlinkVersion, uiShell.webContents);
+      checker.start();
+    }).catch((err: unknown) => { console.error('[resolver] streamlink resolution failed:', err); });
   });
 
   win.on('close', () => {
-    const b = win!.getBounds();
+    if (!win) return;
+    const b = win.getBounds();
     store.saveWindowBounds({ x: b.x, y: b.y, width: b.width, height: b.height });
   });
 

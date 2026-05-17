@@ -15,7 +15,7 @@ export const en = {
   edit_slotLabel: 'Slot {n}',
   edit_activeStatus: '{active} active / {total} configured',
 
-  // HelpOverlay — keyboard descriptions
+  // HelpOverlay - keyboard descriptions
   help_title: 'Controls',
   help_colKeyboard: 'Keyboard',
   help_colMouse: 'Mouse',
@@ -26,9 +26,9 @@ export const en = {
   help_keyMMulti: 'Toggle mute (main stream)',
   help_keyMSingle: 'Set audio source (main stream)',
   help_keyR: 'Refresh main stream',
-  help_keyD: 'Deselect main — return to equal grid',
+  help_keyD: 'Deselect main - return to equal grid',
 
-  // HelpOverlay — mouse actions (first column)
+  // HelpOverlay - mouse actions (first column)
   help_mouseClickSecondary: 'Click secondary',
   help_mouseDblMain: 'Double-click main',
   help_mouseRightHold: 'Right-hold secondary',
@@ -37,14 +37,14 @@ export const en = {
   help_mouseHoverMain: 'Hover main',
   help_mouseHoverSecondary: 'Hover secondary',
 
-  // HelpOverlay — mouse descriptions (second column)
+  // HelpOverlay - mouse descriptions (second column)
   help_mouseClickSecondaryDesc: 'Swap to main slot',
-  help_mouseDblMainDesc: 'Deselect main — equal grid',
+  help_mouseDblMainDesc: 'Deselect main - equal grid',
   help_mouseRightHoldDesc: 'Magnify for quick look (release to dismiss)',
   help_mouseHoverMainDesc: 'Show: Grid, Audio, Chat, Pause, Refresh, Quality',
   help_mouseHoverSecondaryDesc: 'Show: Audio, Pause, Refresh, Quality',
 
-  // HelpOverlay — mode-dependent mute description (mouse rows)
+  // HelpOverlay - mode-dependent mute description (mouse rows)
   help_muteMulti: 'Toggle mute',
   help_muteSingle: 'Set audio source',
 
@@ -53,19 +53,22 @@ export const en = {
   settings_language: 'Language',
   settings_streams: 'Streams',
   settings_editStreams: 'Edit Streams',
-  settings_defaultQuality: 'Default Quality',
+  settings_playback: 'Playback',
+  settings_defaultQuality: 'Default quality',
   settings_streamQualityMemory: 'Stream Quality Memory',
+  settings_qualityMemory: 'Quality memory',
   settings_saved: '{n} saved',
   settings_clearAll: 'Clear all',
-  settings_audioMode: 'Audio Mode',
-  settings_audioMulti: 'Multi-source',
-  settings_audioSingle: 'Single source',
-  settings_lowLatency: 'Low-Latency Mode',
+  settings_audioMode: 'Audio mode',
+  settings_audioMulti: 'Multi',
+  settings_audioSingle: 'Single',
+  settings_lowLatency: 'Low latency',
   settings_lowLatencyHint: 'Restart streams to apply',
   settings_on: 'On',
   settings_off: 'Off',
-  settings_savePause: 'Save Pause State on Restart',
-  settings_saveQuality: 'Save Quality State on Restart',
+  settings_onRestart: 'On Restart',
+  settings_savePause: 'Save pause state',
+  settings_saveQuality: 'Save quality state',
   settings_presets: 'Presets',
   settings_noPresets: 'No saved presets',
   settings_loadConfirm: 'Load "{name}"?',
@@ -73,19 +76,21 @@ export const en = {
   settings_presetNamePlaceholder: 'Preset name...',
   settings_save: 'Save',
   settings_import: 'Import',
-  settings_account: 'Account',
+  settings_account: 'Twitch Account',
   settings_logout: 'Logout',
   settings_connectTwitch: 'Connect Twitch',
+  settings_connectTwitchDesc: 'Enables: following list, live channel info, stream suggestions.',
+  settings_addPresets: 'Add Presets',
 
   // ImportPresetModal
   modal_title: 'Import Preset',
   modal_presetName: 'Preset name',
   modal_presetNamePlaceholder: 'My preset…',
-  modal_streamsLabel: 'Streams — one per line (channel name or Twitch URL)',
+  modal_streamsLabel: 'Streams - one per line (channel name or Twitch URL)',
   modal_noStreams: 'No streams entered',
   modal_streamCountOne: '1 stream',
   modal_streamCountMany: '{n} streams',
-  modal_tooMany: '— max {max}',
+  modal_tooMany: '- max {max}',
   modal_trimExtra: 'Remove extra slots',
   modal_trimExtraHint: 'If you have more slots configured than streams imported, shrink the count to match',
   modal_cancel: 'Cancel',
@@ -97,6 +102,22 @@ export const en = {
   // QualityPicker
   quality_best: 'Best',
   quality_worst: 'Worst',
+
+  // StreamInfo overlay
+  info_viewers: '{count} viewers',
+  info_live: 'Live {duration}',
+  info_loading: 'Loading…',
+  info_unavailable: 'Info unavailable',
+  info_statsTitle: 'Stream stats',
+
+  // TopBar notifications
+  topbar_streamlinkMissing: 'Streamlink not found — streams will not play',
+  topbar_streamlinkDownloading: 'Downloading streamlink… {progress}%',
+  topbar_appUpdate: 'App update available: v{version}',
+  topbar_streamlinkUpdate: 'Streamlink update available: v{version}',
+  topbar_viewRelease: 'View release ↗',
 } as const;
 
-export type Translations = typeof en;
+export type Translations = {
+  [key in keyof typeof en]: string;
+};

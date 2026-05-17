@@ -1,4 +1,11 @@
-import Hls from 'hls.js';
+// eslint-disable-next-line import/no-named-as-default
+import Hls, { type Loader, type LoaderContext, type LoaderCallbacks, type LoaderConfiguration, type LoaderStats } from 'hls.js';
+// hls.js exports `Events` and `isSupported` as ES named exports in its .mjs
+// build, but webpack here resolves the CJS `main` (./dist/hls.js) where they
+// are not reachable that way — they come through as `undefined`. Access them
+// via the Hls class statics, which are always defined.
+const Events = Hls.Events;
+const isSupported = () => Hls.isSupported();
 
 interface StreamAPI {
   onLoad:   (cb: (url: string) => void) => void;
@@ -8,9 +15,49 @@ interface StreamAPI {
   onStop:   (cb: () => void) => void;
   reportDelay:  (delay: number) => void;
   reportStatus: (status: string) => void;
+  fetchHls: (url: string) => Promise<ArrayBuffer>;
 }
 
 declare const window: Window & { streamAPI: StreamAPI };
+
+// Custom hls.js loader: routes all requests through main process IPC to
+// avoid CORS restrictions in the Electron renderer.
+class IpcLoader implements Loader<LoaderContext> {
+  context: LoaderContext | null = null;
+  stats: LoaderStats = {
+    aborted: false, loaded: 0, retry: 0, total: 0, chunkCount: 0,
+    bwEstimate: 0, loading: { start: 0, first: 0, end: 0 },
+    parsing: { start: 0, end: 0 }, buffering: { start: 0, first: 0, end: 0 },
+  };
+  private aborted = false;
+
+  getResponseHeader(_name: string): string | null { return null; }
+
+  load(context: LoaderContext, _config: LoaderConfiguration, callbacks: LoaderCallbacks<LoaderContext>): void {
+    this.context = context;
+    this.stats.loading.start = performance.now();
+
+    window.streamAPI.fetchHls(context.url).then((buffer: ArrayBuffer) => {
+      if (this.aborted) return;
+      const now = performance.now();
+      this.stats.loading.first = now;
+      this.stats.loading.end = now;
+      this.stats.loaded = buffer.byteLength;
+      this.stats.total = buffer.byteLength;
+      const data = context.responseType === 'arraybuffer'
+        ? buffer
+        : new TextDecoder().decode(buffer);
+      callbacks.onSuccess({ data, url: context.url }, this.stats, context, null);
+    }).catch((err: Error) => {
+      if (this.aborted) return;
+      console.warn('[player] ipc-error', err.message);
+      callbacks.onError({ code: 0, text: err.message }, context, null, this.stats);
+    });
+  }
+
+  abort(): void { this.aborted = true; this.stats.aborted = true; }
+  destroy(): void { this.aborted = true; }
+}
 
 const video = document.getElementById('video') as HTMLVideoElement;
 let hls: Hls | null = null;
@@ -18,10 +65,9 @@ let delayInterval: ReturnType<typeof setInterval> | null = null;
 
 function sampleDelay() {
   if (!hls || !video) return;
-  // hls.latency is available in low-latency mode; fall back to liveSyncPosition delta
   const liveSync = (hls as Hls & { liveSyncPosition?: number }).liveSyncPosition;
   if (liveSync == null || !isFinite(liveSync) || !isFinite(video.currentTime)) return;
-  const delay = Math.round(liveSync - video.currentTime);
+  const delay = Math.round((liveSync - video.currentTime) * 100) / 100;
   if (delay >= 0) window.streamAPI.reportDelay(delay);
 }
 
@@ -34,37 +80,50 @@ function stopHls() {
 
 function loadUrl(url: string) {
   stopHls();
+  video.style.filter = '';
   window.streamAPI.reportStatus('loading');
+  console.log('[player] loading');
 
-  if (Hls.isSupported()) {
-    hls = new Hls({ enableWorker: true });
-    hls.loadSource(url);
-    hls.attachMedia(video);
+  if (isSupported()) {
+    hls = new Hls({ enableWorker: false, loader: IpcLoader });
 
-    hls.on(Hls.Events.MANIFEST_PARSED, () => {
-      video.play().catch(() => {});
-      window.streamAPI.reportStatus('playing');
-      delayInterval = setInterval(sampleDelay, 2000);
-    });
-
-    hls.on(Hls.Events.ERROR, (_event, data) => {
+    // Register listeners BEFORE loadSource/attachMedia so we don't miss
+    // events fired during the bootstrap chain.
+    hls.on(Events.MANIFEST_PARSED, () => { video.muted = true; });
+    hls.on(Events.ERROR, (_e, data) => {
+      console.warn('[player] hls error:', data.type, data.details, 'fatal:', data.fatal);
       if (data.fatal) {
         document.body.classList.add('offline');
         window.streamAPI.reportStatus('offline');
         stopHls();
       }
     });
-  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-    // Safari native HLS fallback
-    video.src = url;
-    video.play().catch(() => {});
-    window.streamAPI.reportStatus('playing');
-    delayInterval = setInterval(sampleDelay, 2000);
+
+    // Wait for canplay (first segment buffered) rather than MANIFEST_PARSED —
+    // calling play() too early causes AbortError when MSE is still initialising.
+    video.addEventListener('canplay', () => {
+      if (!hls) return;
+      video.play()
+        .then(() => {
+          console.log('[player] playing');
+          window.streamAPI.reportStatus('playing');
+          delayInterval = setInterval(sampleDelay, 2000);
+        })
+        .catch((e: DOMException) => console.warn('[player] play rejected:', e.name, e.message));
+    }, { once: true });
+
+    hls.loadSource(url);
+    hls.attachMedia(video);
+  } else {
+    console.error('[player] no HLS support');
   }
 }
 
 window.streamAPI.onLoad(loadUrl);
 window.streamAPI.onMute((muted) => { video.muted = muted; });
-window.streamAPI.onPause(() => { video.pause(); });
-window.streamAPI.onResume(() => { if (video.src) video.play().catch(() => {}); });
+window.streamAPI.onPause(() => { video.pause(); video.style.filter = 'blur(10px)'; });
+window.streamAPI.onResume(() => {
+  video.style.filter = '';
+  if (video.src) video.play().catch((err: unknown) => { console.error('[player] resume failed:', err); });
+});
 window.streamAPI.onStop(stopHls);

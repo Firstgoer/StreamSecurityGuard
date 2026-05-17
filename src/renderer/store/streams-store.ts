@@ -2,24 +2,40 @@ import { create } from 'zustand';
 import { StreamSlotState, Quality, StreamStatus, DEFAULT_SLOT_COUNT } from '../../shared/types';
 
 function emptySlot(index: number): StreamSlotState {
-  return { index, channel: null, quality: 'best', muted: true, delay: null, status: 'empty' };
+  return { index, channel: null, quality: 'best', muted: true, delay: null, status: 'empty', availableQualities: null };
 }
 
 interface StreamsState {
   slots: StreamSlotState[];
-  setChannel:   (idx: number, channel: string, quality: Quality) => void;
-  setStatus:    (idx: number, status: StreamStatus) => void;
-  setDelay:     (idx: number, delay: number) => void;
-  setMuted:     (idx: number, muted: boolean) => void;
-  removeSlot:   (idx: number) => void;
-  setSlotCount: (count: number) => void;
+  setChannel:          (idx: number, channel: string, quality: Quality) => void;
+  setQuality:          (idx: number, quality: Quality) => void;
+  setAvailableQualities:   (idx: number, qualities: Quality[]) => void;
+  clearAvailableQualities: (idx: number) => void;
+  setStatus:           (idx: number, status: StreamStatus) => void;
+  setDelay:            (idx: number, delay: number) => void;
+  setMuted:            (idx: number, muted: boolean) => void;
+  removeSlot:          (idx: number) => void;
+  setSlotCount:        (count: number) => void;
 }
 
 export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT) {
   return create<StreamsState>((set) => ({
     slots: Array.from({ length: slotCount }, (_, i) => emptySlot(i)),
     setChannel: (idx, channel, quality) =>
-      set(s => { const slots = [...s.slots]; slots[idx] = { ...slots[idx], channel, quality, status: 'loading', delay: null }; return { slots }; }),
+      set(s => {
+        const slots = [...s.slots];
+        const prev = slots[idx];
+        // Preserve cached qualities when the channel hasn't changed (quality switch = same streamer)
+        slots[idx] = { ...prev, channel, quality, status: 'loading', delay: null,
+          availableQualities: prev.channel === channel ? prev.availableQualities : null };
+        return { slots };
+      }),
+    setQuality: (idx, quality) =>
+      set(s => { const slots = [...s.slots]; slots[idx] = { ...slots[idx], quality }; return { slots }; }),
+    setAvailableQualities: (idx, availableQualities) =>
+      set(s => { const slots = [...s.slots]; slots[idx] = { ...slots[idx], availableQualities }; return { slots }; }),
+    clearAvailableQualities: (idx) =>
+      set(s => { const slots = [...s.slots]; slots[idx] = { ...slots[idx], availableQualities: null }; return { slots }; }),
     setStatus: (idx, status) =>
       set(s => { const slots = [...s.slots]; slots[idx] = { ...slots[idx], status }; return { slots }; }),
     setDelay: (idx, delay) =>

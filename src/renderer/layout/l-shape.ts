@@ -2,39 +2,39 @@ import { SlotBounds, LShapeResult } from './types';
 
 // L-shape applies when slotCount >= 7 and mainSlot is set.
 // k = floor(secondaries / 2)
-// c = min(H*16/(9*k), W/(k+1))
-// Main: (0, 0, W-c, H-cellH) — always exactly 16:9 on a 16:9 screen.
-// Right column: k cells (c × cellH) stacked top-to-bottom at x = W-c.
-// Bottom row: k cells (c × cellH) left-to-right at y = H-cellH.
-// Corner (W-c, H-cellH): used as stream slot when secondaries is odd.
+// Cell size c satisfies both:
+//   right column: k cells + (k-1) gaps fit in H - cellH  →  c ≤ 16(H-(k-1)·GAP)/(9(k+1))
+//   bottom row:   k cells + (k-1) gaps fit in W - c - GAP →  c ≤ (W-k·GAP)/(k+1)
+// Main shrinks by GAP on its right and bottom edges to leave room for gutters.
 export function computeLShape(slotCount: number, W: number, H: number): LShapeResult {
   const secondaries = slotCount - 1;
   const k = Math.floor(secondaries / 2);
+  const GAP = slotCount >= 10 ? 4 : 8;
   const cornerIsStream = secondaries % 2 === 1;
 
   const c = Math.min(
-    Math.round((H * 16) / (9 * k)),
-    Math.round(W / (k + 1))
+    Math.round(16 * (H - (k - 1) * GAP) / (9 * (k + 1))),
+    Math.round((W - k * GAP) / (k + 1))
   );
   const cellH = Math.round((c * 9) / 16);
 
   const main: SlotBounds = {
     x: 0,
     y: 0,
-    width: W - c,
-    height: H - cellH,
+    width: W - c - GAP,
+    height: H - cellH - GAP,
   };
 
   const slots: SlotBounds[] = [];
 
-  // Right column: k cells stacked vertically at x = W-c
+  // Right column: k cells stacked vertically at x = W-c, with GAP between cells
   for (let i = 0; i < k; i++) {
-    slots.push({ x: W - c, y: i * cellH, width: c, height: cellH });
+    slots.push({ x: W - c, y: i * (cellH + GAP), width: c, height: cellH });
   }
 
-  // Bottom row: k cells left-to-right at y = H-cellH
+  // Bottom row: k cells left-to-right at y = H-cellH, with GAP between cells
   for (let i = 0; i < k; i++) {
-    slots.push({ x: i * c, y: H - cellH, width: c, height: cellH });
+    slots.push({ x: i * (c + GAP), y: H - cellH, width: c, height: cellH });
   }
 
   // Corner cell — only included when it holds a stream (odd secondary count)

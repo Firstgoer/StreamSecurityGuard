@@ -4,4 +4,6 @@ dist
 .DS_Store
 .claude
 .superpowers
+.env
 docs/superpowers
+out

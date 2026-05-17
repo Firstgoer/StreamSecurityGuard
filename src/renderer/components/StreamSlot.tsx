@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Gauge, LayoutGrid, MessageSquare, Pause, Play, Plus, RotateCcw, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
 import { SlotBounds } from '../../shared/types';
 import { layoutStore } from '../store/layout-store';
@@ -17,14 +17,44 @@ interface Props {
   isMain: boolean;
 }
 
+function TwitchIcon({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="#9146ff" style={{ flexShrink: 0 }}>
+      <path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714z" />
+    </svg>
+  );
+}
+
 export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   const t = useTranslation();
   const [hovered, setHovered] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
+  const [infoLoading, setInfoLoading] = useState(false);
+  const [streamInfo, setStreamInfo] = useState<{ viewerCount: number; startedAt: string } | null>(null);
+  const [, setTick] = useState(0);
+  const infoFetchedAtRef = useRef(0);
   const slot = streamsStore(s => s.slots[slotIndex]);
-  const { mainSlot, setMainSlot } = layoutStore();
+  const { setMainSlot } = layoutStore();
   const { mode, isSlotMuted, toggleMute, audioSlot } = audioStore();
   const { setChatOpen, chatOpen } = uiStore();
+
+  useEffect(() => {
+    if (!hovered || !isMain || !slot?.channel) return;
+    if (Date.now() - infoFetchedAtRef.current < 30_000) return;
+    infoFetchedAtRef.current = Date.now();
+    setInfoLoading(true);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    window.electronAPI.getStreamInfo(slot.channel).then((info: any) => {
+      setStreamInfo(info ?? null);
+      setInfoLoading(false);
+    });
+  }, [hovered, isMain, slot?.channel]);
+
+  useEffect(() => {
+    if (!hovered || !isMain || !streamInfo) return;
+    const id = setInterval(() => setTick(t => t + 1), 1000);
+    return () => clearInterval(id);
+  }, [hovered, isMain, streamInfo]);
 
   if (!bounds || !slot) return null;
 
@@ -149,11 +179,9 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
       )}
 
       {hasChannel && (
-        <div style={nameSt}>
+        <div style={isMain ? { ...nameSt, display: 'flex', alignItems: 'center', gap: 8 } : nameSt}>
+          {isMain && <TwitchIcon size={20} />}
           {slot.channel}
-          {isMain && slot.delay !== null && (
-            <span style={styles.delay}><Gauge size={delayIconSize} /> {slot.delay.toFixed(2)}s</span>
-          )}
           {!isMain && hovered && slot.delay !== null && (
             <span style={styles.delay}><Gauge size={delayIconSize} /> {slot.delay.toFixed(2)}s</span>
           )}
@@ -190,11 +218,30 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
         </div>
       )}
 
+      {hovered && isMain && hasChannel && (
+        <div style={styles.infoCard}>
+          <div style={styles.infoTitle}>{t('info_statsTitle')}</div>
+          {infoLoading ? (
+            <span style={styles.infoMuted}>{t('info_loading')}</span>
+          ) : streamInfo ? (
+            <>
+              <div style={styles.infoViewers}>{t('info_viewers').replace('{count}', formatViewers(streamInfo.viewerCount))}</div>
+              <div style={styles.infoMuted}>{t('info_live').replace('{duration}', formatDuration(streamInfo.startedAt))}</div>
+            </>
+          ) : (
+            <span style={styles.infoMuted}>{t('info_unavailable')}</span>
+          )}
+          {slot.delay !== null && (
+            <div style={styles.infoDelay}><Gauge size={13} />{slot.delay.toFixed(2)}s</div>
+          )}
+        </div>
+      )}
+
       {qualityOpen && (
         <QualityPicker
           slotIndex={slotIndex}
           currentQuality={slot.quality}
-          channel={slot.channel!}
+          channel={slot.channel ?? ''}
           isMain={isMain}
           slotBounds={bounds}
           onClose={() => setQualityOpen(false)}
@@ -242,6 +289,15 @@ const styles: Record<string, React.CSSProperties> = {
     pointerEvents: 'none',
   },
   delay: { color: '#9ca3af', display: 'inline-flex', alignItems: 'center', gap: 3, marginLeft: 6 },
+  infoCard: {
+    position: 'absolute', bottom: 88, right: 16,
+    background: 'rgba(0,0,0,0.82)', borderRadius: 10, padding: '10px 14px',
+    minWidth: 160, pointerEvents: 'none', fontFamily: 'system-ui',
+  },
+  infoTitle: { color: '#6b7280', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 },
+  infoViewers: { color: '#fff', fontSize: 16, fontWeight: 600, marginBottom: 4 },
+  infoMuted: { color: '#9ca3af', fontSize: 14 },
+  infoDelay: { color: '#6b7280', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4, marginTop: 6 },
   statusIcon: {
     position: 'absolute', bottom: 8, right: 8,
     background: 'rgba(0,0,0,0.6)', borderRadius: 4, padding: '4px 5px',
@@ -275,3 +331,18 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex', alignItems: 'center', justifyContent: 'center',
   },
 };
+
+function formatViewers(count: number): string {
+  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
+  if (count >= 1_000) return `${(count / 1_000).toFixed(1)}K`;
+  return count.toString();
+}
+
+function formatDuration(startedAt: string): string {
+  const secs = Math.max(0, Math.floor((Date.now() - new Date(startedAt).getTime()) / 1000));
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+  return `${m}m ${String(s).padStart(2, '0')}s`;
+}

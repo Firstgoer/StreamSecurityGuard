@@ -14,4 +14,5 @@ contextBridge.exposeInMainWorld('streamAPI', {
     ipcRenderer.on(IPC.PLAYER_STOP,   () => cb()),
   reportDelay:  (delay: number)  => ipcRenderer.send(IPC.PLAYER_DELAY_REPORT, delay),
   reportStatus: (status: string) => ipcRenderer.send(IPC.PLAYER_STATUS_REPORT, status),
+  fetchHls:     (url: string)    => ipcRenderer.invoke(IPC.PLAYER_FETCH_HLS, url),
 });
