@@ -29,10 +29,6 @@ jobs:
           TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
           TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
 
-      - name: List build output
-        run: Get-ChildItem -Recurse out\make
-        shell: pwsh
-
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -47,5 +43,5 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           URL="https://github.com/Firstgoer/StreamSecurityGuard/releases/tag/${GITHUB_REF_NAME}"
-          gh api --method PATCH "/gists/${GIST_ID}" \
+          gh api --method PATCH "https://api.github.com/gists/${GIST_ID}" \
             --raw-field "files[latest.json][content]={\"version\":\"${VERSION}\",\"url\":\"${URL}\"}"

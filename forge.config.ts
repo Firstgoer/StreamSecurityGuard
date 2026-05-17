@@ -24,7 +24,6 @@ const config: ForgeConfig = {
     new MakerSquirrel({
       name: 'StreamSecurityGuard',
       exe: 'StreamSecurityGuard.exe',
-      setupExe: 'StreamSecurityGuardSetup.exe',
       noMsi: true,
     }),
     new MakerDMG({
