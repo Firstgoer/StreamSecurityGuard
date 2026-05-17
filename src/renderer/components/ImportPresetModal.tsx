@@ -5,6 +5,7 @@ import { layoutStore } from '../store/layout-store';
 import { streamsStore } from '../store/streams-store';
 import { computeLayout } from '../layout/compute-layout';
 import { Preset, MAX_SLOTS } from '../../shared/types';
+import { useTranslation } from '../hooks/useTranslation';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const window: Window & { electronAPI: any };
@@ -19,6 +20,7 @@ function parseChannel(line: string): string {
 }
 
 export default function ImportPresetModal({ onClose }: Props) {
+  const t = useTranslation();
   const [name, setName] = useState('');
   const [text, setText] = useState('');
   const [trimExtra, setTrimExtra] = useState(false);
@@ -31,9 +33,9 @@ export default function ImportPresetModal({ onClose }: Props) {
   async function handleImport() {
     const streams = getStreams();
     const trimmedName = name.trim();
-    if (!trimmedName) { setError('Preset name is required'); return; }
-    if (streams.length < 1) { setError('Add at least 1 stream'); return; }
-    if (streams.length > MAX_SLOTS) { setError(`Maximum ${MAX_SLOTS} streams allowed`); return; }
+    if (!trimmedName) { setError(t('modal_errorName')); return; }
+    if (streams.length < 1) { setError(t('modal_errorMin')); return; }
+    if (streams.length > MAX_SLOTS) { setError(t('modal_errorMax').replace('{max}', String(MAX_SLOTS))); return; }
 
     const { slotCount: currentCount, windowWidth, windowHeight, setSlotCount: setLayoutCount, setMainSlot } = layoutStore.getState();
     const { chatOpen, presets, setPresets, setSettingsOpen } = uiStore.getState();
@@ -74,19 +76,25 @@ export default function ImportPresetModal({ onClose }: Props) {
   const tooMany = count > MAX_SLOTS;
   const canImport = name.trim().length > 0 && count >= 1 && !tooMany;
 
+  function countHint(): string {
+    if (count === 0) return t('modal_noStreams');
+    const base = count === 1 ? t('modal_streamCountOne') : t('modal_streamCountMany').replace('{n}', String(count));
+    return tooMany ? base + ' ' + t('modal_tooMany').replace('{max}', String(MAX_SLOTS)) : base;
+  }
+
   return (
     <div style={styles.backdrop} onClick={onClose}>
       <div style={styles.modal} onClick={e => e.stopPropagation()}>
         <div style={styles.header}>
-          <span style={{ color: '#f9fafb', fontWeight: 600, fontSize: 15 }}>Import Preset</span>
+          <span style={{ color: '#f9fafb', fontWeight: 600, fontSize: 15 }}>{t('modal_title')}</span>
           <button style={styles.closeBtn} onClick={onClose}><X size={16} /></button>
         </div>
 
         <div style={styles.field}>
-          <label style={styles.label}>Preset name</label>
+          <label style={styles.label}>{t('modal_presetName')}</label>
           <input
             style={styles.input}
-            placeholder="My preset..."
+            placeholder={t('modal_presetNamePlaceholder')}
             value={name}
             onChange={e => { setName(e.target.value); setError(null); }}
             autoFocus
@@ -94,16 +102,16 @@ export default function ImportPresetModal({ onClose }: Props) {
         </div>
 
         <div style={styles.field}>
-          <label style={styles.label}>Streams — one per line (channel name or Twitch URL)</label>
+          <label style={styles.label}>{t('modal_streamsLabel')}</label>
           <textarea
             style={styles.textarea}
-            placeholder={'shroud\nhttps://twitch.tv/xqc\nninja'}
+            placeholder={'nuke73\nhttps://www.twitch.tv/negativ4k\nknjazevdesu'}
             value={text}
             onChange={e => { setText(e.target.value); setError(null); }}
             rows={8}
           />
           <span style={{ ...styles.hint, ...(tooMany ? { color: '#ef4444' } : {}) }}>
-            {count === 0 ? 'No streams entered' : `${count} stream${count !== 1 ? 's' : ''}${tooMany ? ` — max ${MAX_SLOTS}` : ''}`}
+            {countHint()}
           </span>
         </div>
 
@@ -115,21 +123,21 @@ export default function ImportPresetModal({ onClose }: Props) {
             style={{ accentColor: '#4f46e5', cursor: 'pointer', flexShrink: 0 }}
           />
           <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={styles.checkLabel}>Remove extra slots</span>
-            <span style={styles.checkHint}>If you have more slots configured than streams imported, shrink the count to match</span>
+            <span style={styles.checkLabel}>{t('modal_trimExtra')}</span>
+            <span style={styles.checkHint}>{t('modal_trimExtraHint')}</span>
           </span>
         </label>
 
         {error && <div style={styles.error}>{error}</div>}
 
         <div style={styles.footer}>
-          <button style={styles.cancelBtn} onClick={onClose}>Cancel</button>
+          <button style={styles.cancelBtn} onClick={onClose}>{t('modal_cancel')}</button>
           <button
             style={{ ...styles.importBtn, ...(!canImport ? styles.disabled : {}) }}
             onClick={handleImport}
             disabled={!canImport}
           >
-            Import &amp; Load
+            {t('modal_importLoad')}
           </button>
         </div>
       </div>
