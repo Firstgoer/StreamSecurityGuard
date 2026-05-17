@@ -38,3 +38,14 @@ jobs:
         with:
           generate_release_notes: true
           files: out/make/**/*.exe
+
+      - name: Update version manifest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GIST_PAT }}
+          GIST_ID: ${{ vars.GIST_ID }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          URL="https://github.com/Firstgoer/StreamSecurityGuard/releases/tag/${GITHUB_REF_NAME}"
+          gh api --method PATCH "/gists/${GIST_ID}" \
+            --raw-field "files[latest.json][content]={\"version\":\"${VERSION}\",\"url\":\"${URL}\"}"
