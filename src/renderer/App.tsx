@@ -10,9 +10,9 @@ import TopBar from './components/TopBar';
 import EditMode from './components/EditMode';
 import SettingsPanel from './components/SettingsPanel';
 import HelpOverlay from './components/HelpOverlay';
+import type {ElectronAPI} from "../preload";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-declare const window: Window & { electronAPI: any };
+declare const window: Window & { electronAPI: ElectronAPI };
 
 export default function App() {
   const { slotCount, mainSlot, windowWidth, windowHeight, setWindowSize } = layoutStore();

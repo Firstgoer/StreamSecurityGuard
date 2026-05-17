@@ -10,14 +10,19 @@ const DEFAULTS: StoredData = {
   windowBounds: null,
 };
 
+type ElectronStoreFix = {
+  get<Key extends keyof StoredData>(key: Key): StoredData[Key];
+  set<Key extends keyof StoredData>(key: Key, value?: StoredData[Key]): void;
+}
+
 export class SessionStore {
-  private store: ElectronStore<StoredData>;
+  private store: ElectronStore<StoredData> & ElectronStoreFix;
 
   constructor() {
     this.store = new ElectronStore<StoredData>({
       defaults: DEFAULTS,
       encryptionKey: 'ssg-v1',
-    });
+    }) as ElectronStore<StoredData> & ElectronStoreFix;
   }
 
   getAuth(): StoredData['auth'] { return this.store.get('auth') as StoredData['auth']; }
