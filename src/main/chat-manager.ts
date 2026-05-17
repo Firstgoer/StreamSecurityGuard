@@ -114,20 +114,6 @@ export class ChatManager {
     console.log('[chat] 7TV extension downloaded and extracted');
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private fetchJson(url: string): Promise<any> {
-    return new Promise((resolve, reject) => {
-      https.get(url, { headers: { 'User-Agent': 'StreamSecurityGuard' } }, res => {
-        const chunks: Buffer[] = [];
-        res.on('data', (c: Buffer) => chunks.push(c));
-        res.on('end', () => {
-          try { resolve(JSON.parse(Buffer.concat(chunks).toString())); }
-          catch (e) { reject(e); }
-        });
-      }).on('error', reject);
-    });
-  }
-
   private downloadFile(url: string, dest: string): Promise<void> {
     return new Promise((resolve, reject) => {
       const follow = (u: string) => {
