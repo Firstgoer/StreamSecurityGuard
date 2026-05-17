@@ -74,7 +74,7 @@ export class StreamlinkResolver {
 
   private async downloadAndCache(): Promise<string> {
     try {
-      const release = await this.fetchJson<GithubRelease>('https://api.github.com/repos/streamlink/streamlink/releases/latest');
+      const release = await this.fetchJson<GithubRelease>('https://api.github.com/repos/streamlink/windows-builds/releases/latest');
       const assets = release.assets ?? [];
       const asset =
         assets.find(a => /streamlink-.*windows.*x86_64.*\.zip$/i.test(a.name)) ??
