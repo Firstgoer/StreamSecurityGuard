@@ -65,4 +65,16 @@ describe('SessionStore', () => {
     store.deletePreset('X');
     expect(store.getPresets()).toHaveLength(0);
   });
+
+  it('setLocale persists locale to preferences', () => {
+    const stored: Record<string, unknown> = {};
+    MockStore.mockImplementation(({ defaults }: any) => ({
+      get: (key: string) => stored[key] ?? (defaults as any)[key],
+      set: (key: string, val: unknown) => { stored[key] = val; },
+    }) as any);
+
+    const store = new SessionStore();
+    store.setLocale('ru');
+    expect(store.getPreferences().locale).toBe('ru');
+  });
 });

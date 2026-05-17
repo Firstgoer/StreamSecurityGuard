@@ -16,6 +16,7 @@ export interface StreamSlotState {
   muted: boolean;
   delay: number | null;
   status: StreamStatus;
+  availableQualities: Quality[] | null;
 }
 
 export interface Session {
@@ -24,6 +25,7 @@ export interface Session {
   mainSlot: number | null;
   audioSlot: number;
   mutedSlots: number[];
+  pausedSlots?: number[];
 }
 
 export interface Preset {
@@ -36,6 +38,17 @@ export interface Preferences {
   chatPanelOpen: boolean;
   defaultQuality: Quality;
   audioMode: AudioMode;
+  lowLatency: boolean;
+  savePauseState: boolean;
+  saveQualityState: boolean;
+  locale?: 'en' | 'ru';
+}
+
+export interface WindowBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface StoredData {
@@ -48,6 +61,8 @@ export interface StoredData {
   lastSession: Session | null;
   presets: Preset[];
   preferences: Preferences;
+  streamQualities: Record<string, Quality>;
+  windowBounds: WindowBounds | null;
 }
 
 export const QUALITIES: Quality[] = ['best', '1080p60', '720p60', '720p', '480p', '360p', 'worst'];
