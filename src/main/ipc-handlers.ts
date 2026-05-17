@@ -1,10 +1,24 @@
 import { ipcMain, WebContents } from 'electron';
+import * as https from 'https';
 import { IPC } from '../shared/ipc-channels';
 import { WebContentsManager } from './webcontents-manager';
 import { StreamlinkManager } from './streamlink-manager';
 import { SessionStore } from './session-store';
 import { TwitchClient } from './twitch-client';
 import { SlotBounds, Quality } from '../shared/types';
+
+function fetchBuffer(url: string): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    https.get(url, { headers: { 'User-Agent': 'Mozilla/5.0' } }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => {
+        if (res.statusCode && res.statusCode >= 400) return reject(new Error(`HTTP ${res.statusCode}`));
+        resolve(Buffer.concat(chunks));
+      });
+    }).on('error', reject);
+  });
+}
 
 export function registerIpcHandlers(
   ui: WebContents,
@@ -17,23 +31,38 @@ export function registerIpcHandlers(
     wcm.updateAllBounds(boundsMap);
   });
 
-  async function startStream(slotIndex: number, channel: string, quality: Quality) {
+  async function startStream(slotIndex: number, channel: string, quality: Quality, retried = false) {
     slm.killSlot(slotIndex);
     wcm.destroyView(slotIndex);
     const view = wcm.createView(slotIndex);
     ui.send(IPC.STREAM_STATUS, slotIndex, 'loading');
     try {
-      const auth = store.getAuth();
-      const token = auth?.twitchToken ?? '';
-      const url = await slm.getHlsUrl(channel, quality, token);
+      const { lowLatency } = store.getPreferences();
+      const url = await slm.getHlsUrl(channel, quality, lowLatency);
       const send = () => wcm.sendToView(slotIndex, IPC.PLAYER_LOAD, url);
       if (view.webContents.isLoading()) {
         view.webContents.once('did-finish-load', send);
       } else {
         send();
       }
-    } catch {
-      ui.send(IPC.STREAM_STATUS, slotIndex, 'error');
+    } catch (err) {
+      const msg = (err as Error).message;
+      if (msg === 'UNAUTHORIZED' && !retried) {
+        console.warn(`[stream:${slotIndex}] unauthorized — refreshing token and retrying`);
+        const newToken = await twitch.validateAndRefresh();
+        slm.setToken(newToken);
+        if (newToken) {
+          ui.send(IPC.TOKEN_REFRESHED);
+          return startStream(slotIndex, channel, quality, true);
+        }
+        ui.send(IPC.STREAM_STATUS, slotIndex, 'error');
+      } else if (msg === 'STREAM_OFFLINE') {
+        console.warn(`[stream:${slotIndex}] ${channel} is offline`);
+        ui.send(IPC.STREAM_STATUS, slotIndex, 'offline');
+      } else {
+        console.error(`[stream:${slotIndex}] failed to start ${channel}:`, err);
+        ui.send(IPC.STREAM_STATUS, slotIndex, 'error');
+      }
     }
   }
 
@@ -56,6 +85,18 @@ export function registerIpcHandlers(
     wcm.sendToView(slotIndex, IPC.PLAYER_MUTE, muted);
   });
 
+  ipcMain.handle(IPC.SET_PAUSED, (_e, slotIndex: number, paused: boolean) => {
+    wcm.sendToView(slotIndex, paused ? IPC.PLAYER_PAUSE : IPC.PLAYER_RESUME);
+  });
+
+  ipcMain.handle(IPC.MAGNIFY_SLOT, (_e, slotIndex: number, bounds: SlotBounds) => {
+    wcm.magnify(slotIndex, bounds);
+  });
+
+  ipcMain.handle(IPC.DEMAGNIFY_SLOT, (_e, slotIndex: number) => {
+    wcm.demagnify(slotIndex);
+  });
+
   ipcMain.handle(IPC.SWAP_STREAMS, (_e, boundsMap: Record<number, SlotBounds>) => {
     wcm.updateAllBounds(boundsMap);
   });
@@ -73,6 +114,13 @@ export function registerIpcHandlers(
 
   ipcMain.handle(IPC.SET_DEFAULT_QUALITY, (_e, q: Quality) => store.setDefaultQuality(q));
   ipcMain.handle(IPC.SET_AUDIO_MODE, (_e, mode: 'multi' | 'single') => store.setAudioMode(mode));
+  ipcMain.handle(IPC.SET_LOW_LATENCY, (_e, enabled: boolean) => store.setLowLatency(enabled));
+  ipcMain.handle(IPC.SET_STREAM_QUALITY, (_e, channel: string, quality: Quality) => store.setStreamQuality(channel, quality));
+  ipcMain.handle(IPC.CLEAR_STREAM_QUALITIES, () => store.clearStreamQualities());
+  ipcMain.handle(IPC.SET_SAVE_PAUSE_STATE, (_e, enabled: boolean) => store.setSavePauseState(enabled));
+  ipcMain.handle(IPC.SET_SAVE_QUALITY_STATE, (_e, enabled: boolean) => store.setSaveQualityState(enabled));
+  ipcMain.handle(IPC.SET_LOCALE, (_e, locale: 'en' | 'ru') => store.setLocale(locale));
+  ipcMain.handle(IPC.GET_AVAILABLE_QUALITIES, (_e, channel: string) => slm.listQualities(channel));
 
   ipcMain.handle(IPC.SAVE_SESSION, (_e, session) => store.saveLastSession(session));
   ipcMain.handle(IPC.LOAD_SESSION, () => store.getLastSession());
@@ -90,10 +138,19 @@ export function registerIpcHandlers(
     if (slotIndex !== null) ui.send(IPC.STREAM_STATUS, slotIndex, status);
   });
 
-  ipcMain.handle(IPC.AUTH_LOGIN, () => twitch.startLoginFlow());
+  ipcMain.handle(IPC.AUTH_GET, () => store.getAuth());
+  ipcMain.handle(IPC.AUTH_LOGIN, async () => {
+    await twitch.startLoginFlow();
+    slm.setToken(store.getAuth()?.twitchToken ?? '');
+  });
   ipcMain.handle(IPC.AUTH_LOGOUT, () => {
     store.setAuth(null);
+    slm.setToken('');
     ui.send(IPC.AUTH_CHANGED, null);
   });
-  ipcMain.handle(IPC.GET_FOLLOWING, () => twitch.getFollowingLive());
+  ipcMain.handle(IPC.GET_FOLLOWING, () => twitch.getFollowingAll());
+
+  ipcMain.handle(IPC.PLAYER_FETCH_HLS, async (_event, url: string) => {
+    return fetchBuffer(url);
+  });
 }

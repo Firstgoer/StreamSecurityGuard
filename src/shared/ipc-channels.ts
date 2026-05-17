@@ -5,6 +5,9 @@ export const IPC = {
   REFRESH_STREAM:      'stream:refresh',
   SET_QUALITY:         'stream:set-quality',
   SET_MUTE:            'stream:set-mute',
+  SET_PAUSED:          'stream:set-paused',
+  MAGNIFY_SLOT:        'stream:magnify',
+  DEMAGNIFY_SLOT:      'stream:demagnify',
   SWAP_STREAMS:        'stream:swap',
   SET_SLOT_COUNT:      'slot:set-count',
   UPDATE_BOUNDS:       'layout:update-bounds',
@@ -12,19 +15,28 @@ export const IPC = {
   EXIT_EDIT_MODE:      'edit:exit',
   AUTH_LOGIN:          'auth:login',
   AUTH_LOGOUT:         'auth:logout',
+  AUTH_GET:            'auth:get',
   GET_FOLLOWING:       'twitch:get-following',
   SAVE_SESSION:        'session:save',
   LOAD_SESSION:        'session:load',
   SAVE_PRESET:         'session:save-preset',
   LOAD_PRESET:         'session:load-preset',
   DELETE_PRESET:       'session:delete-preset',
-  SET_DEFAULT_QUALITY: 'prefs:set-default-quality',
-  SET_AUDIO_MODE:      'prefs:set-audio-mode',
+  SET_DEFAULT_QUALITY:    'prefs:set-default-quality',
+  SET_AUDIO_MODE:         'prefs:set-audio-mode',
+  SET_LOW_LATENCY:        'prefs:set-low-latency',
+  SET_STREAM_QUALITY:     'prefs:set-stream-quality',
+  CLEAR_STREAM_QUALITIES: 'prefs:clear-stream-qualities',
+  SET_SAVE_PAUSE_STATE:   'prefs:set-save-pause-state',
+  SET_SAVE_QUALITY_STATE:     'prefs:set-save-quality-state',
+  GET_AVAILABLE_QUALITIES:    'stream:get-available-qualities',
+  SET_LOCALE:                 'prefs:set-locale',
 
   // Main → Renderer (one-way push)
   STREAM_STATUS:       'stream:status',
   STREAM_DELAY:        'stream:delay',
   AUTH_CHANGED:        'auth:changed',
+  TOKEN_REFRESHED:     'auth:token-refreshed',
   FOLLOWING_LIST:      'twitch:following-list',
 
   // Main → Stream view WebContentsView
@@ -37,4 +49,5 @@ export const IPC = {
   // Stream view → Main
   PLAYER_DELAY_REPORT:  'player:delay-report',
   PLAYER_STATUS_REPORT: 'player:status-report',
+  PLAYER_FETCH_HLS:     'player:fetch-hls',
 } as const;
