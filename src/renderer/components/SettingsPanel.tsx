@@ -186,7 +186,7 @@ export default function SettingsPanel() {
         <section style={styles.section}>
           <div style={styles.sectionTitle}>{t('settings_defaultQuality')}</div>
           <select style={styles.select} value={defaultQuality} onChange={e => handleSetDefaultQuality(e.target.value as Quality)}>
-            {QUALITIES.map(q => <option key={q} value={q}>{q}</option>)}
+            {QUALITIES.map(q => <option key={q} value={q}>{q === 'best' ? t('quality_best') : q === 'worst' ? t('quality_worst') : q}</option>)}
           </select>
         </section>
 
