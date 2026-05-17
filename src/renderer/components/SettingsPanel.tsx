@@ -6,11 +6,11 @@ import { audioStore } from '../store/audio-store';
 import { layoutStore } from '../store/layout-store';
 import { streamsStore } from '../store/streams-store';
 import { computeLayout } from '../layout/compute-layout';
-import { QUALITIES, Quality, AudioMode, Preset } from '../../shared/types';
+import { QUALITIES, Quality, AudioMode, Preset, SlotBounds } from '../../shared/types';
 import { useTranslation } from '../hooks/useTranslation';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-declare const window: Window & { electronAPI: any };
+import type { ElectronAPI } from '../../preload';
+declare const window: Window & { electronAPI: ElectronAPI };
 
 function Switch({ checked, onChange }: { checked: boolean; onChange: () => void }) {
   return (
@@ -69,8 +69,7 @@ export default function SettingsPanel() {
     const removedSlots: number[] = [];
     for (let i = newCount; i < slotCount; i++) removedSlots.push(i);
     const layout = computeLayout({ slotCount: newCount, mainSlot: null, windowWidth, windowHeight, chatOpen });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const boundsMap: Record<number, any> = {};
+    const boundsMap: Record<number, SlotBounds> = {};
     layout.slots.forEach((b, i) => { boundsMap[i] = b; });
     await window.electronAPI.setSlotCount(boundsMap, removedSlots);
     layoutStore.getState().setSlotCount(newCount);
@@ -80,6 +79,7 @@ export default function SettingsPanel() {
       if (ch && i < newCount) {
         const q = uiStore.getState().getSavedQuality(ch);
         streamsStore.getState().setChannel(i, ch, q);
+        audioStore.getState().unmuteSlot(i);
         window.electronAPI.addStream(i, ch, q);
       }
     });

@@ -5,6 +5,8 @@ export const en = {
   addStream_button: 'Add',
   addStream_followingLive: 'Following (live)',
   addStream_followingOffline: 'Following (offline)',
+  addStream_freeSlots: '{free} of {total} slots free',
+  addStream_addSelected: 'Add selected ({n})',
 
   // StreamSlot
   slot_offline: 'offline',
@@ -110,12 +112,17 @@ export const en = {
   info_unavailable: 'Info unavailable',
   info_statsTitle: 'Stream stats',
 
+  // Playback stats overlay
+  stats_title: 'Playback stats',
+  stats_dropped: 'Dropped: {n}',
+
   // TopBar notifications
   topbar_streamlinkMissing: 'Streamlink not found — streams will not play',
   topbar_streamlinkDownloading: 'Downloading streamlink… {progress}%',
   topbar_appUpdate: 'App update available: v{version}',
   topbar_streamlinkUpdate: 'Streamlink update available: v{version}',
   topbar_viewRelease: 'View release ↗',
+  topbar_alwaysOnTop: 'Always on top',
 } as const;
 
 export type Translations = {

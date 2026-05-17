@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Gauge, LayoutGrid, MessageSquare, Pause, Play, Plus, RotateCcw, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
+import { BarChart2, Gauge, LayoutGrid, MessageSquare, Pause, Play, Plus, RotateCcw, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
 import { SlotBounds } from '../../shared/types';
 import { layoutStore } from '../store/layout-store';
 import { streamsStore } from '../store/streams-store';
@@ -8,8 +8,8 @@ import { uiStore } from '../store/ui-store';
 import QualityPicker from './QualityPicker';
 import { useTranslation } from '../hooks/useTranslation';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-declare const window: Window & { electronAPI: any };
+import type { ElectronAPI } from '../../preload';
+declare const window: Window & { electronAPI: ElectronAPI };
 
 interface Props {
   slotIndex: number;
@@ -29,6 +29,9 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   const t = useTranslation();
   const [hovered, setHovered] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
+  const [volumeHovered, setVolumeHovered] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [streamStats, setStreamStats] = useState<{ width: number; height: number; droppedFrames: number } | null>(null);
   const [infoLoading, setInfoLoading] = useState(false);
   const [streamInfo, setStreamInfo] = useState<{ viewerCount: number; startedAt: string } | null>(null);
   const [, setTick] = useState(0);
@@ -43,8 +46,7 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
     if (Date.now() - infoFetchedAtRef.current < 30_000) return;
     infoFetchedAtRef.current = Date.now();
     setInfoLoading(true);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    window.electronAPI.getStreamInfo(slot.channel).then((info: any) => {
+    window.electronAPI.getStreamInfo(slot.channel).then((info) => {
       setStreamInfo(info ?? null);
       setInfoLoading(false);
     });
@@ -55,6 +57,19 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
     const id = setInterval(() => setTick(t => t + 1), 1000);
     return () => clearInterval(id);
   }, [hovered, isMain, streamInfo]);
+
+  useEffect(() => {
+    window.electronAPI.onStreamStats((idx: number, stats: { width: number; height: number; droppedFrames: number }) => {
+      if (idx === slotIndex) setStreamStats(stats);
+    });
+  }, [slotIndex]);
+
+  const slotVolume = slot?.volume ?? 1;
+
+  function handleVolumeChange(v: number) {
+    streamsStore.getState().setVolume(slotIndex, v);
+    window.electronAPI.setVolume(slotIndex, v);
+  }
 
   if (!bounds || !slot) return null;
 
@@ -122,6 +137,12 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
     window.electronAPI.refreshStream(slotIndex, slot.channel, slot.quality);
   }
 
+  function handleStatsToggle() {
+    const next = !statsOpen;
+    setStatsOpen(next);
+    window.electronAPI.setStatsEnabled(slotIndex, next);
+  }
+
   function handleTogglePause() {
     const next = !isPaused;
     streamsStore.getState().setStatus(slotIndex, next ? 'paused' : 'playing');
@@ -165,7 +186,7 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
       onContextMenu={handleRightClick}
       onMouseDown={handleMouseDown}
       onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => { setHovered(false); setQualityOpen(false); }}
+      onMouseLeave={() => { setHovered(false); setQualityOpen(false); setVolumeHovered(false); }}
     >
       {!hasChannel && (
         <div style={styles.emptySlot}><Plus size={28} color="#374151" /></div>
@@ -203,18 +224,73 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
           {isMain && (
             <>
               <button style={btnSt} onClick={e => { e.stopPropagation(); setMainSlot(null); }}><LayoutGrid size={S} /></button>
-              <button style={btnSt} onClick={e => { e.stopPropagation(); doMuteToggle(); }}>{isMainMuted ? <VolumeX size={S} /> : <Volume2 size={S} />}</button>
+              <div
+                style={{ position: 'relative' }}
+                onMouseEnter={() => setVolumeHovered(true)}
+                onMouseLeave={() => setVolumeHovered(false)}
+              >
+                <button style={btnSt} onClick={e => { e.stopPropagation(); doMuteToggle(); }}>{isMainMuted ? <VolumeX size={S} /> : <Volume2 size={S} />}</button>
+                {volumeHovered && (
+                  <div style={styles.volumePopup} onClick={e => e.stopPropagation()}>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={slotVolume}
+                      onChange={e => handleVolumeChange(parseFloat(e.target.value))}
+                      style={{
+                        writingMode: 'vertical-lr' as const,
+                        direction: 'rtl' as const,
+                        width: 28,
+                        height: 80,
+                        cursor: 'pointer',
+                        accentColor: '#818cf8',
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
               <button style={btnSt} onClick={e => { e.stopPropagation(); setChatOpen(!chatOpen); }}><MessageSquare size={S} /></button>
             </>
           )}
           {!isMain && (
-            <button style={btnSt} onClick={e => { e.stopPropagation(); doMuteToggle(); }}>{isSlotMuted(slotIndex) ? <VolumeX size={S} /> : <Volume2 size={S} />}</button>
+            <div
+              style={{ position: 'relative' }}
+              onMouseEnter={() => setVolumeHovered(true)}
+              onMouseLeave={() => setVolumeHovered(false)}
+            >
+              <button style={btnSt} onClick={e => { e.stopPropagation(); doMuteToggle(); }}>{isSlotMuted(slotIndex) ? <VolumeX size={S} /> : <Volume2 size={S} />}</button>
+              {volumeHovered && (
+                <div style={styles.volumePopup} onClick={e => e.stopPropagation()}>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={slotVolume}
+                    onChange={e => handleVolumeChange(parseFloat(e.target.value))}
+                    style={{
+                      writingMode: 'vertical-lr' as const,
+                      direction: 'rtl' as const,
+                      width: 28,
+                      height: 80,
+                      cursor: 'pointer',
+                      accentColor: '#818cf8',
+                    }}
+                  />
+                </div>
+              )}
+            </div>
           )}
           {canPause && (
             <button style={btnSt} onClick={e => { e.stopPropagation(); handleTogglePause(); }}>{isPaused ? <Play size={S} /> : <Pause size={S} />}</button>
           )}
           <button style={btnSt} onClick={e => { e.stopPropagation(); handleRefresh(); }}><RotateCcw size={S} /></button>
           <button style={btnSt} onClick={e => { e.stopPropagation(); setQualityOpen(v => !v); }}><SlidersHorizontal size={S} /></button>
+          {isMain && (
+            <button style={{ ...btnSt, color: statsOpen ? '#818cf8' : 'inherit' }} onClick={e => { e.stopPropagation(); handleStatsToggle(); }}><BarChart2 size={S} /></button>
+          )}
         </div>
       )}
 
@@ -234,6 +310,14 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
           {slot.delay !== null && (
             <div style={styles.infoDelay}><Gauge size={13} />{slot.delay.toFixed(2)}s</div>
           )}
+        </div>
+      )}
+
+      {statsOpen && streamStats && isMain && (
+        <div style={styles.statsCard}>
+          <div style={styles.statsTitle}>{t('stats_title')}</div>
+          <div style={styles.statRow}>{streamStats.width}×{streamStats.height}</div>
+          <div style={styles.statRow}>{t('stats_dropped').replace('{n}', String(streamStats.droppedFrames))}</div>
         </div>
       )}
 
@@ -320,6 +404,20 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex', gap: 8,
     background: 'rgba(0,0,0,0.4)', borderRadius: 10, padding: 5,
   },
+  volumePopup: {
+    position: 'absolute',
+    bottom: '100%',
+    left: '50%',
+    transform: 'translateX(-50%)',
+    background: 'rgba(0,0,0,0.8)',
+    borderRadius: 6,
+    padding: '8px 4px',
+    display: 'flex',
+    flexDirection: 'column' as const,
+    alignItems: 'center',
+    gap: 4,
+    zIndex: 200,
+  },
   btn: {
     background: 'rgba(0,0,0,0.65)', border: 'none', color: '#fff',
     borderRadius: 4, padding: '5px 7px', cursor: 'pointer',
@@ -330,6 +428,13 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: 8, padding: '10px 14px', cursor: 'pointer',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
   },
+  statsCard: {
+    position: 'absolute', top: 70, right: 16,
+    background: 'rgba(0,0,0,0.82)', borderRadius: 8, padding: '8px 12px',
+    minWidth: 140, pointerEvents: 'none', fontFamily: 'system-ui', zIndex: 10,
+  },
+  statsTitle: { color: '#6b7280', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 },
+  statRow: { color: '#f9fafb', fontSize: 14, fontWeight: 500, marginTop: 2 },
 };
 
 function formatViewers(count: number): string {

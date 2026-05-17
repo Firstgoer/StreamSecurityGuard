@@ -1,4 +1,4 @@
-import { ipcMain, WebContents, shell } from 'electron';
+import { ipcMain, WebContents, BrowserWindow, shell } from 'electron';
 import * as https from 'https';
 import { IPC } from '../shared/ipc-channels';
 import { WebContentsManager } from './webcontents-manager';
@@ -87,6 +87,10 @@ export function registerIpcHandlers(
     wcm.sendToView(slotIndex, IPC.PLAYER_MUTE, muted);
   });
 
+  ipcMain.handle(IPC.SET_VOLUME, (_e, slotIndex: number, volume: number) => {
+    wcm.sendToView(slotIndex, IPC.PLAYER_VOLUME, volume);
+  });
+
   ipcMain.handle(IPC.SET_PAUSED, (_e, slotIndex: number, paused: boolean) => {
     wcm.sendToView(slotIndex, paused ? IPC.PLAYER_PAUSE : IPC.PLAYER_RESUME);
   });
@@ -121,6 +125,7 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.CLEAR_STREAM_QUALITIES, () => store.clearStreamQualities());
   ipcMain.handle(IPC.SET_SAVE_PAUSE_STATE, (_e, enabled: boolean) => store.setSavePauseState(enabled));
   ipcMain.handle(IPC.SET_SAVE_QUALITY_STATE, (_e, enabled: boolean) => store.setSaveQualityState(enabled));
+  ipcMain.handle(IPC.SET_CHAT_PANEL_OPEN, (_e, v: boolean) => store.setChatPanelOpen(v));
   ipcMain.handle(IPC.SET_LOCALE, (_e, locale: 'en' | 'ru') => store.setLocale(locale));
   ipcMain.handle(IPC.GET_AVAILABLE_QUALITIES, (_e, channel: string) => slm.listQualities(channel));
   ipcMain.handle(IPC.GET_STREAM_INFO, (_e, channel: string) => twitch.getStreamInfo(channel));
@@ -131,9 +136,18 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.LOAD_PRESET, (_e, name: string) => store.loadPreset(name));
   ipcMain.handle(IPC.DELETE_PRESET, (_e, name: string) => store.deletePreset(name));
 
+  ipcMain.handle(IPC.SET_STATS_ENABLED, (_e, slotIndex: number, enabled: boolean) => {
+    wcm.sendToView(slotIndex, IPC.PLAYER_STATS_TOGGLE, enabled);
+  });
+
   ipcMain.on(IPC.PLAYER_DELAY_REPORT, (event, delay: number) => {
     const slotIndex = wcm.getSlotByWebContentsId(event.sender.id);
     if (slotIndex !== null) ui.send(IPC.STREAM_DELAY, slotIndex, delay);
+  });
+
+  ipcMain.on(IPC.PLAYER_STATS_REPORT, (event, stats: { width: number; height: number; droppedFrames: number }) => {
+    const slotIndex = wcm.getSlotByWebContentsId(event.sender.id);
+    if (slotIndex !== null) ui.send(IPC.STREAM_STATS, slotIndex, stats);
   });
 
   ipcMain.on(IPC.PLAYER_STATUS_REPORT, (event, status: string) => {
@@ -159,4 +173,8 @@ export function registerIpcHandlers(
 
   ipcMain.handle(IPC.OPEN_EXTERNAL, (_e, url: string) => shell.openExternal(url));
   ipcMain.handle(IPC.CHAT_UPDATE, (_e, args: ChatUpdateArgs) => chat.update(args));
+
+  ipcMain.handle(IPC.SET_ALWAYS_ON_TOP, (_e, value: boolean) => {
+    BrowserWindow.fromWebContents(ui)?.setAlwaysOnTop(value, 'floating');
+  });
 }

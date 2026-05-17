@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { HelpCircle, Settings, X } from 'lucide-react';
+import { HelpCircle, Pin, Settings, X } from 'lucide-react';
 import { uiStore } from '../store/ui-store';
 import { streamsStore } from '../store/streams-store';
 import { SlotBounds } from '../../shared/types';
 import { useTranslation } from '../hooks/useTranslation';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-declare const window: Window & { electronAPI: any };
+import type { ElectronAPI } from '../../preload';
+declare const window: Window & { electronAPI: ElectronAPI };
 
 interface Props { mainBounds?: SlotBounds; }
 
@@ -15,6 +15,7 @@ export default function TopBar({ mainBounds }: Props) {
   const { setSettingsOpen, setHelpOpen, streamlinkStatus, updateInfo, dismissedUpdates, dismissUpdate, appVersion } = uiStore();
   const slots = streamsStore(s => s.slots);
   const [visible, setVisible] = useState(true);
+  const [alwaysOnTop, setAlwaysOnTop] = useState(false);
 
   const live = slots.filter(s => s.status === 'playing').length;
   const paused = slots.filter(s => s.status === 'paused').length;
@@ -83,6 +84,17 @@ export default function TopBar({ mainBounds }: Props) {
           )}
         </div>
         <div style={styles.right}>
+          <button
+            style={{ ...styles.btn, color: alwaysOnTop ? '#818cf8' : '#9ca3af' }}
+            onClick={() => {
+              const next = !alwaysOnTop;
+              setAlwaysOnTop(next);
+              window.electronAPI.setAlwaysOnTop(next);
+            }}
+            title={t('topbar_alwaysOnTop')}
+          >
+            <Pin size={18} />
+          </button>
           <button style={styles.btn} onClick={() => setHelpOpen(true)}><HelpCircle size={18} /></button>
           <button style={styles.btn} onClick={() => setSettingsOpen(true)}><Settings size={18} /></button>
         </div>

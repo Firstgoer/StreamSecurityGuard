@@ -4,11 +4,11 @@ import { uiStore } from '../store/ui-store';
 import { layoutStore } from '../store/layout-store';
 import { streamsStore } from '../store/streams-store';
 import { computeLayout } from '../layout/compute-layout';
-import { Preset, MAX_SLOTS } from '../../shared/types';
+import { Preset, MAX_SLOTS, SlotBounds } from '../../shared/types';
 import { useTranslation } from '../hooks/useTranslation';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-declare const window: Window & { electronAPI: any };
+import type { ElectronAPI } from '../../preload';
+declare const window: Window & { electronAPI: ElectronAPI };
 
 interface Props { onClose: () => void; }
 
@@ -50,8 +50,7 @@ export default function ImportPresetModal({ onClose }: Props) {
     for (let i = newCount; i < currentCount; i++) removedSlots.push(i);
 
     const layout = computeLayout({ slotCount: newCount, mainSlot: null, windowWidth, windowHeight, chatOpen });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const boundsMap: Record<number, any> = {};
+    const boundsMap: Record<number, SlotBounds> = {};
     layout.slots.forEach((b, i) => { boundsMap[i] = b; });
 
     await window.electronAPI.setSlotCount(boundsMap, removedSlots);

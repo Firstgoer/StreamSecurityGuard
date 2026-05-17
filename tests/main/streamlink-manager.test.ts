@@ -2,7 +2,7 @@ import { StreamlinkManager } from '../../src/main/streamlink-manager';
 
 jest.mock('child_process');
 
-import { execFile } from 'child_process';
+import {ChildProcess, execFile} from 'child_process';
 
 const mockExecFile = execFile as jest.MockedFunction<typeof execFile>;
 
@@ -19,10 +19,12 @@ describe('StreamlinkManager', () => {
   });
 
   it('getHlsUrl resolves with trimmed stdout URL', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    mockExecFile.mockImplementation((_cmd: any, _args: any, _opts: any, cb: any) => {
+    mockExecFile.mockImplementation((_cmd, _args, _opts, cb) => {
+      if (!cb) {
+        return {} as ChildProcess;
+      }
       cb(null, 'https://video-edge.example.com/stream.m3u8\n', '');
-      return {} as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+      return {} as ChildProcess;
     });
 
     const url = await manager.getHlsUrl('twitchuser', 'best');
@@ -30,10 +32,12 @@ describe('StreamlinkManager', () => {
   });
 
   it('getHlsUrl rejects when streamlink exits with a generic error', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    mockExecFile.mockImplementation((_cmd: any, _args: any, _opts: any, cb: any) => {
+    mockExecFile.mockImplementation((_cmd, _args, _opts, cb) => {
+      if (!cb) {
+        return {} as ChildProcess;
+      }
       cb(new Error('No playable streams'), '', 'error output');
-      return {} as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+      return {} as ChildProcess
     });
 
     await expect(
@@ -43,11 +47,14 @@ describe('StreamlinkManager', () => {
 
   it('passes --twitch-low-latency when lowLatency is true', async () => {
     let capturedArgs: string[] = [];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    mockExecFile.mockImplementation((_cmd: any, args: any, _opts: any, cb: any) => {
-      capturedArgs = args;
+    
+    mockExecFile.mockImplementation((_cmd, args, _opts, cb) => {
+      capturedArgs = args as string[];
+      if (!cb) {
+        return {} as ChildProcess;
+      }
       cb(null, 'https://example.com/stream.m3u8\n', '');
-      return {} as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+      return {} as ChildProcess
     });
 
     await manager.getHlsUrl('channel', 'best', true);
@@ -56,11 +63,14 @@ describe('StreamlinkManager', () => {
 
   it('does not pass --twitch-low-latency when lowLatency is false', async () => {
     let capturedArgs: string[] = [];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    mockExecFile.mockImplementation((_cmd: any, args: any, _opts: any, cb: any) => {
-      capturedArgs = args;
+    
+    mockExecFile.mockImplementation((_cmd, args, _opts, cb) => {
+      capturedArgs = args as string[];
+      if (!cb) {
+        return {} as ChildProcess;
+      }
       cb(null, 'https://example.com/stream.m3u8\n', '');
-      return {} as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+      return {}  as ChildProcess
     });
 
     await manager.getHlsUrl('channel', 'best', false);

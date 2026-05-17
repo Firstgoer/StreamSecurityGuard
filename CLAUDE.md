@@ -121,7 +121,7 @@ Any place that renders a raw `Quality` value must translate `'best'` → `t('qua
 
 - `argsIgnorePattern: '^_'` is configured — prefix unused params with `_` (e.g. `_key`, `_e`).
 - `window.electronAPI` is typed as `any` with eslint-disable — remove explicit `: any` from `.then()` callbacks and event handlers; let TypeScript infer implicitly from the `any` source.
-- hls.js: import only `Hls` as default plus types; access `Events`/`isSupported` via `Hls.Events` / `Hls.isSupported()`. The package's `.mjs` exports them but webpack here resolves the CJS `main`, where named imports come through as `undefined` at runtime (silent failure). Keep `// eslint-disable-next-line import/no-named-as-default` on the `import Hls` line.
+- hls.js: import only `Hls` as default plus types; access `Events`/`isSupported` via `Hls.Events` / `Hls.isSupported()`. The package's `.mjs` exports them but webpack here resolves the CJS `main`, where named imports come through as `undefined` at runtime (silent failure). Keep `// eslint-disable-next-line import/no-named-as-default` on the `import Hls`  line and `// eslint-disable-next-line import/no-named-as-default-member` on the `const Events = Hls.Events;` and `const isSupported = () => Hls.isSupported();` lines.
 - `ElectronStore<StoredData>` — no `as any` needed in `.set()` calls; all our types satisfy `StoredData[key]` directly.
 
 ## Type checking

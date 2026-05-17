@@ -14,6 +14,7 @@ export interface StreamSlotState {
   channel: string | null;
   quality: Quality;
   muted: boolean;
+  volume: number;
   delay: number | null;
   status: StreamStatus;
   availableQualities: Quality[] | null;
@@ -26,6 +27,7 @@ export interface Session {
   audioSlot: number;
   mutedSlots: number[];
   pausedSlots?: number[];
+  volumes?: number[];
 }
 
 export interface Preset {

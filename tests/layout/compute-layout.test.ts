@@ -34,4 +34,11 @@ describe('computeLayout', () => {
     expect(r.slots).toHaveLength(4);
     expect(r.slots[0].width).toBe(r.slots[1].width);
   });
+
+  it('3 streams with main=0: main left (wider), secondaries on the right at same x', () => {
+    const r = computeLayout({ slotCount: 3, mainSlot: 0, windowWidth: W, windowHeight: H, chatOpen: false });
+    expect(r.slots[0].x).toBe(0);
+    expect(r.slots[0].width).toBeGreaterThan(r.slots[1].width);
+    expect(r.slots[1].x).toBe(r.slots[2].x);
+  });
 });

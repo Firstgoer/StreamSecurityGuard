@@ -72,13 +72,54 @@ export class ChatManager {
 
   private async ensure7TV(): Promise<void> {
     const extRoot = this.findExtensionRoot(this.extensionDir);
+
     if (extRoot) {
-      await this.loadExtension(extRoot);
-      return;
+      const [localVersion, remoteVersion] = await Promise.all([
+        Promise.resolve(this.getLocalVersion(extRoot)),
+        this.fetchRemoteVersion(),
+      ]);
+
+      if (remoteVersion === null || localVersion === remoteVersion) {
+        await this.loadExtension(extRoot);
+        return;
+      }
+
+      console.log(`[chat] 7TV update: local=${localVersion ?? 'unknown'} remote=${remoteVersion} — redownloading`);
+      fs.rmSync(this.extensionDir, { recursive: true, force: true });
     }
+
     await this.download7TV();
     const root = this.findExtensionRoot(this.extensionDir);
     if (root) await this.loadExtension(root);
+  }
+
+  private getLocalVersion(extRoot: string): string | null {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(extRoot, 'package.json'), 'utf8'));
+      return typeof pkg.version === 'string' ? pkg.version : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private fetchRemoteVersion(): Promise<string | null> {
+    return new Promise(resolve => {
+      https.get(
+        'https://raw.githubusercontent.com/SevenTV/Extension/master/package.json',
+        { headers: { 'User-Agent': 'StreamSecurityGuard' } },
+        res => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c: Buffer) => chunks.push(c));
+          res.on('end', () => {
+            try {
+              if (res.statusCode && res.statusCode >= 400) return resolve(null);
+              const pkg = JSON.parse(Buffer.concat(chunks).toString());
+              resolve(typeof pkg.version === 'string' ? pkg.version : null);
+            } catch { resolve(null); }
+          });
+        }
+      ).on('error', () => resolve(null));
+    });
   }
 
   private async loadExtension(extPath: string): Promise<void> {

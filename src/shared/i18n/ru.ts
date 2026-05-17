@@ -7,6 +7,8 @@ export const ru: Translations = {
   addStream_button: 'Добавить',
   addStream_followingLive: 'Подписки (в эфире)',
   addStream_followingOffline: 'Подписки (не в эфире)',
+  addStream_freeSlots: '{free} из {total} слотов свободно',
+  addStream_addSelected: 'Добавить выбранные ({n})',
 
   // StreamSlot
   slot_offline: 'офлайн',
@@ -112,10 +114,15 @@ export const ru: Translations = {
   info_unavailable: 'Информация недоступна',
   info_statsTitle: 'Статистика стрима',
 
+  // Playback stats overlay
+  stats_title: 'Статистика воспроизведения',
+  stats_dropped: 'Потери: {n}',
+
   // TopBar notifications
   topbar_streamlinkMissing: 'Streamlink не найден — стримы не будут воспроизводиться',
   topbar_streamlinkDownloading: 'Загрузка streamlink… {progress}%',
   topbar_appUpdate: 'Доступно обновление приложения: v{version}',
   topbar_streamlinkUpdate: 'Доступно обновление streamlink: v{version}',
   topbar_viewRelease: 'Смотреть релиз ↗',
+  topbar_alwaysOnTop: 'Поверх окон',
 };

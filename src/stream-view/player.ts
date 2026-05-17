@@ -4,7 +4,9 @@ import Hls, { type Loader, type LoaderContext, type LoaderCallbacks, type Loader
 // build, but webpack here resolves the CJS `main` (./dist/hls.js) where they
 // are not reachable that way — they come through as `undefined`. Access them
 // via the Hls class statics, which are always defined.
+// eslint-disable-next-line import/no-named-as-default-member
 const Events = Hls.Events;
+// eslint-disable-next-line import/no-named-as-default-member
 const isSupported = () => Hls.isSupported();
 
 interface StreamAPI {
@@ -13,8 +15,11 @@ interface StreamAPI {
   onPause:  (cb: () => void) => void;
   onResume: (cb: () => void) => void;
   onStop:   (cb: () => void) => void;
+  onVolume: (cb: (volume: number) => void) => void;
+  onStatsEnabled: (cb: (enabled: boolean) => void) => void;
   reportDelay:  (delay: number) => void;
   reportStatus: (status: string) => void;
+  reportStats:  (stats: { width: number; height: number; droppedFrames: number }) => void;
   fetchHls: (url: string) => Promise<ArrayBuffer>;
 }
 
@@ -62,6 +67,16 @@ class IpcLoader implements Loader<LoaderContext> {
 const video = document.getElementById('video') as HTMLVideoElement;
 let hls: Hls | null = null;
 let delayInterval: ReturnType<typeof setInterval> | null = null;
+let statsInterval: ReturnType<typeof setInterval> | null = null;
+
+function sampleStats() {
+  if (!hls || !video) return;
+  const level = hls.currentLevel;
+  if (level < 0 || !hls.levels[level]) return;
+  const { width, height } = hls.levels[level];
+  const quality = video.getVideoPlaybackQuality();
+  window.streamAPI.reportStats({ width, height, droppedFrames: quality.droppedVideoFrames });
+}
 
 function sampleDelay() {
   if (!hls || !video) return;
@@ -73,6 +88,7 @@ function sampleDelay() {
 
 function stopHls() {
   if (delayInterval) { clearInterval(delayInterval); delayInterval = null; }
+  if (statsInterval) { clearInterval(statsInterval); statsInterval = null; }
   if (hls) { hls.destroy(); hls = null; }
   video.src = '';
   document.body.classList.remove('offline');
@@ -121,9 +137,17 @@ function loadUrl(url: string) {
 
 window.streamAPI.onLoad(loadUrl);
 window.streamAPI.onMute((muted) => { video.muted = muted; });
+window.streamAPI.onVolume((volume) => { video.volume = volume; });
 window.streamAPI.onPause(() => { video.pause(); video.style.filter = 'blur(10px)'; });
 window.streamAPI.onResume(() => {
   video.style.filter = '';
   if (video.src) video.play().catch((err: unknown) => { console.error('[player] resume failed:', err); });
 });
 window.streamAPI.onStop(stopHls);
+window.streamAPI.onStatsEnabled((enabled) => {
+  if (enabled) {
+    if (!statsInterval) statsInterval = setInterval(sampleStats, 2000);
+  } else {
+    if (statsInterval) { clearInterval(statsInterval); statsInterval = null; }
+  }
+});

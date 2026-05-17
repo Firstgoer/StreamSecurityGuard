@@ -4,6 +4,12 @@ import * as https from 'https';
 import { SessionStore } from './session-store';
 import { IPC } from '../shared/ipc-channels';
 
+interface HelixResponse<T> { data: T[] }
+interface HelixFollowEntry { broadcaster_id: string; broadcaster_login: string }
+interface HelixStreamEntry { user_login: string; title: string; viewer_count: number; started_at: string }
+interface HelixUserEntry { id: string; login: string; profile_image_url: string }
+interface TokenResponse { access_token?: string; refresh_token?: string }
+
 const CLIENT_ID = process.env.TWITCH_CLIENT_ID ?? 'TWITCH_CLIENT_ID';
 const CLIENT_SECRET = process.env.TWITCH_CLIENT_SECRET ?? 'TWITCH_CLIENT_SECRET';
 const REDIRECT_URI = 'http://localhost:17817/';
@@ -29,7 +35,7 @@ export class TwitchClient {
 
     console.log('[twitch] token invalid, attempting refresh...');
     try {
-      const tokens = await this.post('https://id.twitch.tv/oauth2/token', {
+      const tokens = await this.post<TokenResponse>('https://id.twitch.tv/oauth2/token', {
         client_id: CLIENT_ID,
         client_secret: CLIENT_SECRET,
         grant_type: 'refresh_token',
@@ -38,8 +44,8 @@ export class TwitchClient {
       if (!tokens.access_token) throw new Error('no access_token in refresh response');
       const newAuth = {
         ...auth,
-        twitchToken: tokens.access_token as string,
-        refreshToken: (tokens.refresh_token as string | undefined) ?? auth.refreshToken,
+        twitchToken: tokens.access_token,
+        refreshToken: tokens.refresh_token ?? auth.refreshToken,
       };
       this.store.setAuth(newAuth);
       this.ui.send(IPC.AUTH_CHANGED, newAuth);
@@ -137,16 +143,14 @@ export class TwitchClient {
     if (!auth) return [];
     try {
       const user = await this.fetchUser(auth.twitchToken);
-      const followed = await this.helixGet(
+      const followed = await this.helixGet<HelixFollowEntry>(
         `/helix/channels/followed?user_id=${user.id}&first=100`,
         auth.twitchToken,
       );
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const ids = followed.data.map((c: any) => c.broadcaster_id).join('&user_id=');
+      const ids = followed.data.map((c) => c.broadcaster_id).join('&user_id=');
       if (!ids) return [];
-      const live = await this.helixGet(`/helix/streams?user_id=${ids}`, auth.twitchToken);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return live.data.map((s: any) => ({ login: s.user_login, title: s.title }));
+      const live = await this.helixGet<HelixStreamEntry>(`/helix/streams?user_id=${ids}`, auth.twitchToken);
+      return live.data.map((s) => ({ login: s.user_login, title: s.title }));
     } catch {
       return [];
     }
@@ -157,18 +161,15 @@ export class TwitchClient {
     if (!auth) return { live: [], offline: [] };
     try {
       const user = await this.fetchUser(auth.twitchToken);
-      const followed = await this.helixGet(
+      const followed = await this.helixGet<HelixFollowEntry>(
         `/helix/channels/followed?user_id=${user.id}&first=100`,
         auth.twitchToken,
       );
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const allLogins: string[] = followed.data.map((c: any) => c.broadcaster_login as string);
+      const allLogins: string[] = followed.data.map((c) => c.broadcaster_login);
       if (allLogins.length === 0) return { live: [], offline: [] };
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const ids = followed.data.map((c: any) => c.broadcaster_id).join('&user_id=');
-      const liveRes = await this.helixGet(`/helix/streams?user_id=${ids}`, auth.twitchToken);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const live: { login: string; title: string }[] = liveRes.data.map((s: any) => ({ login: s.user_login as string, title: s.title as string }));
+      const ids = followed.data.map((c) => c.broadcaster_id).join('&user_id=');
+      const liveRes = await this.helixGet<HelixStreamEntry>(`/helix/streams?user_id=${ids}`, auth.twitchToken);
+      const live: { login: string; title: string }[] = liveRes.data.map((s) => ({ login: s.user_login, title: s.title }));
       const liveSet = new Set(live.map(s => s.login));
       const offline = allLogins.filter(l => !liveSet.has(l)).sort();
       return { live, offline };
@@ -181,10 +182,10 @@ export class TwitchClient {
     const auth = this.store.getAuth();
     if (!auth) return null;
     try {
-      const res = await this.helixGet(`/helix/streams?user_login=${encodeURIComponent(channel.toLowerCase())}`, auth.twitchToken);
+      const res = await this.helixGet<HelixStreamEntry>(`/helix/streams?user_login=${encodeURIComponent(channel.toLowerCase())}`, auth.twitchToken);
       const stream = res.data?.[0];
       if (!stream) return null;
-      return { viewerCount: stream.viewer_count as number, startedAt: stream.started_at as string };
+      return { viewerCount: stream.viewer_count, startedAt: stream.started_at };
     } catch {
       return null;
     }
@@ -198,12 +199,11 @@ export class TwitchClient {
     }, 60_000);
   }
 
-  private fetchUser(token: string): Promise<{ id: string; login: string; profile_image_url: string }> {
-    return this.helixGet('/helix/users', token).then((r: { data: { id: string; login: string; profile_image_url: string }[] }) => r.data[0]);
+  private fetchUser(token: string): Promise<HelixUserEntry> {
+    return this.helixGet<HelixUserEntry>('/helix/users', token).then((r) => r.data[0]);
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private helixGet(path: string, token: string): Promise<any> {
+  private helixGet<T>(path: string, token: string): Promise<HelixResponse<T>> {
     return new Promise((resolve, reject) => {
       const req = https.get(
         `https://api.twitch.tv${path}`,
@@ -220,8 +220,7 @@ export class TwitchClient {
     });
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private post(url: string, body: Record<string, string>): Promise<any> {
+  private post<T>(url: string, body: Record<string, string>): Promise<T> {
     const payload = new URLSearchParams(body).toString();
     return new Promise((resolve, reject) => {
       const u = new URL(url);

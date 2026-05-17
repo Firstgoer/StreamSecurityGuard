@@ -42,6 +42,14 @@ export default function App() {
         layoutStore.getState().setSlotCount(session.slotCount);
         layoutStore.getState().setMainSlot(session.mainSlot);
         streamsStore.getState().setSlotCount(session.slotCount);
+        if (Array.isArray(session.mutedSlots)) {
+          audioStore.getState().initUnmuted(session.mutedSlots);
+        }
+        if (Array.isArray(session.volumes)) {
+          session.volumes.forEach((v: number, i: number) => {
+            streamsStore.getState().setVolume(i, v);
+          });
+        }
         if (Array.isArray(session.pausedSlots) && uiStore.getState().savePauseState) {
           session.pausedSlots.forEach((i: number) => pausedOnRestoreRef.current.add(i));
         }
@@ -59,8 +67,9 @@ export default function App() {
     window.electronAPI.onStreamStatus((idx: number, status: string) => {
       streamsStore.getState().setStatus(idx, status as StreamStatus);
       if (status === 'playing') {
-        // Restore correct mute state (player always starts muted for autoplay).
+        // Restore correct mute/volume state (player always starts muted for autoplay).
         window.electronAPI.setMute(idx, audioStore.getState().isSlotMuted(idx));
+        window.electronAPI.setVolume(idx, streamsStore.getState().slots[idx]?.volume ?? 1);
         // Restore paused state from previous session.
         if (pausedOnRestoreRef.current.has(idx)) {
           pausedOnRestoreRef.current.delete(idx);
@@ -190,12 +199,19 @@ export default function App() {
         mainSlot,
         audioSlot,
         mutedSlots: Array.from(unmutedSlots),
+        volumes: slots.map(s => s.volume),
         pausedSlots: uiStore.getState().savePauseState
           ? slots.map((s, i) => s.status === 'paused' ? i : -1).filter(i => i >= 0)
           : [],
       });
     });
   }, []);
+
+  // Persist chat panel open state whenever it changes
+  useEffect(() => {
+    if (!sessionReady) return;
+    window.electronAPI.setChatPanelOpen(chatOpen);
+  }, [chatOpen, sessionReady]);
 
   // Auto-save session whenever streams change — but not before session is restored
   useEffect(() => {
@@ -208,7 +224,8 @@ export default function App() {
       streams: slots.map(s => s.channel),
       mainSlot,
       audioSlot,
-      mutedSlots: [],
+      mutedSlots: Array.from(audioStore.getState().unmutedSlots),
+      volumes: slots.map(s => s.volume),
       pausedSlots: savePauseState
         ? slots.map((s, i) => s.status === 'paused' ? i : -1).filter(i => i >= 0)
         : [],

@@ -5,6 +5,7 @@ export const IPC = {
   REFRESH_STREAM:      'stream:refresh',
   SET_QUALITY:         'stream:set-quality',
   SET_MUTE:            'stream:set-mute',
+  SET_VOLUME:          'stream:set-volume',
   SET_PAUSED:          'stream:set-paused',
   MAGNIFY_SLOT:        'stream:magnify',
   DEMAGNIFY_SLOT:      'stream:demagnify',
@@ -29,17 +30,23 @@ export const IPC = {
   CLEAR_STREAM_QUALITIES: 'prefs:clear-stream-qualities',
   SET_SAVE_PAUSE_STATE:   'prefs:set-save-pause-state',
   SET_SAVE_QUALITY_STATE:     'prefs:set-save-quality-state',
+  SET_CHAT_PANEL_OPEN:        'prefs:set-chat-panel-open',
   GET_AVAILABLE_QUALITIES:    'stream:get-available-qualities',
   GET_STREAM_INFO:            'stream:get-info',
   SET_LOCALE:                 'prefs:set-locale',
   OPEN_EXTERNAL:              'shell:open-external',
   CHAT_UPDATE:                'chat:update',
+  SET_ALWAYS_ON_TOP:          'win:always-on-top',
+
+  // Stats
+  SET_STATS_ENABLED:   'stream:set-stats-enabled',
 
   // Main → Renderer (one-way push)
   STREAMLINK_STATUS:  'streamlink:status',
   UPDATE_AVAILABLE:   'update:available',
   STREAM_STATUS:       'stream:status',
   STREAM_DELAY:        'stream:delay',
+  STREAM_STATS:        'stream:stats',
   AUTH_CHANGED:        'auth:changed',
   TOKEN_REFRESHED:     'auth:token-refreshed',
   FOLLOWING_LIST:      'twitch:following-list',
@@ -47,12 +54,15 @@ export const IPC = {
   // Main → Stream view WebContentsView
   PLAYER_LOAD:         'player:load',
   PLAYER_MUTE:         'player:mute',
+  PLAYER_VOLUME:       'player:volume',
   PLAYER_PAUSE:        'player:pause',
   PLAYER_RESUME:       'player:resume',
   PLAYER_STOP:         'player:stop',
+  PLAYER_STATS_TOGGLE: 'player:stats-toggle',
 
   // Stream view → Main
   PLAYER_DELAY_REPORT:  'player:delay-report',
   PLAYER_STATUS_REPORT: 'player:status-report',
   PLAYER_FETCH_HLS:     'player:fetch-hls',
+  PLAYER_STATS_REPORT:  'player:stats-report',
 } as const;

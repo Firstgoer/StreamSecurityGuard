@@ -4,8 +4,8 @@ import { uiStore } from '../store/ui-store';
 import { streamsStore } from '../store/streams-store';
 import { useTranslation } from '../hooks/useTranslation';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-declare const window: Window & { electronAPI: any };
+import type { ElectronAPI } from '../../preload';
+declare const window: Window & { electronAPI: ElectronAPI };
 
 interface Props {
   slotIndex: number;

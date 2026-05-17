@@ -1,14 +1,12 @@
-import type IForkTsCheckerWebpackPlugin from 'fork-ts-checker-webpack-plugin';
 import * as webpack from 'webpack';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
+import ForkTsCheckerWebpackPlugin from 'fork-ts-checker-webpack-plugin';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const ForkTsCheckerWebpackPlugin: typeof IForkTsCheckerWebpackPlugin = require('fork-ts-checker-webpack-plugin');
-
-const env = dotenv.config({ path: path.resolve(__dirname, '.env') }).parsed ?? {};
+const envFile = dotenv.config({ path: path.resolve(__dirname, '.env') }).parsed ?? {};
+const ENV_VARS = ['TWITCH_CLIENT_ID', 'TWITCH_CLIENT_SECRET'] as const;
 const defined = Object.fromEntries(
-  Object.entries(env).map(([k, v]) => [`process.env.${k}`, JSON.stringify(v)])
+  ENV_VARS.map(k => [`process.env.${k}`, JSON.stringify(envFile[k] ?? process.env[k] ?? '')])
 );
 
 export const plugins = [

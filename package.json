@@ -2,7 +2,7 @@
   "name": "stream-security-guard",
   "productName": "StreamSecurityGuard",
   "version": "1.0.0",
-  "description": "My Electron application description",
+  "description": "Watch streams just like Security Guard",
   "main": ".webpack/main",
   "private": true,
   "scripts": {
@@ -12,7 +12,8 @@
     "publish": "electron-forge publish",
     "lint": "eslint --ext .ts,.tsx .",
     "ts-lint": "npx tsc --noEmit",
-    "test": "jest"
+    "test": "jest",
+    "create-release": "npm version patch && git push origin main --follow-tags"
   },
   "jest": {
     "preset": "ts-jest",
@@ -23,11 +24,6 @@
     "moduleNameMapper": {
       "^electron$": "<rootDir>/tests/__mocks__/electron.ts",
       "^electron-store$": "<rootDir>/tests/__mocks__/electron-store.ts"
-    },
-    "globals": {
-      "ts-jest": {
-        "isolatedModules": true
-      }
     }
   },
   "keywords": [],
@@ -39,6 +35,7 @@
   "devDependencies": {
     "@electron-forge/cli": "^7.11.1",
     "@electron-forge/maker-deb": "^7.11.1",
+    "@electron-forge/maker-dmg": "^7.11.1",
     "@electron-forge/maker-rpm": "^7.11.1",
     "@electron-forge/maker-squirrel": "^7.11.1",
     "@electron-forge/maker-zip": "^7.11.1",

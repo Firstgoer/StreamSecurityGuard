@@ -5,6 +5,10 @@ import * as path from 'path';
 import { WebContents } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 
+interface GithubRelease {
+  assets: Array<{ name: string; browser_download_url: string }>;
+}
+
 export interface StreamlinkStatus {
   available: boolean;
   version?: string;
@@ -70,9 +74,8 @@ export class StreamlinkResolver {
 
   private async downloadAndCache(): Promise<string> {
     try {
-      const release = await this.fetchJson('https://api.github.com/repos/streamlink/streamlink/releases/latest');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const assets: Array<{ name: string; browser_download_url: string }> = (release as any).assets ?? [];
+      const release = await this.fetchJson<GithubRelease>('https://api.github.com/repos/streamlink/streamlink/releases/latest');
+      const assets = release.assets ?? [];
       const asset =
         assets.find(a => /streamlink-.*windows.*x86_64.*\.zip$/i.test(a.name) && !a.name.includes('onedir')) ??
         assets.find(a => /streamlink-.*windows.*\.zip$/i.test(a.name));
@@ -104,8 +107,7 @@ export class StreamlinkResolver {
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private fetchJson(url: string): Promise<any> {
+  private fetchJson<T>(url: string): Promise<T> {
     return new Promise((resolve, reject) => {
       https.get(url, { headers: { 'User-Agent': 'StreamSecurityGuard' } }, res => {
         const chunks: Buffer[] = [];

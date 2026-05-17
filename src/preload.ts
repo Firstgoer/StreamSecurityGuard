@@ -4,6 +4,10 @@ import type {SlotBounds, Quality, AudioMode, Session, Preset, Preferences} from 
 import type {AuthInfo, StreamlinkStatus, UpdateInfo} from "./renderer/store/ui-store";
 
 const electronApi = {
+  // Stats
+  setStatsEnabled: (slotIndex: number, enabled: boolean) =>
+      ipcRenderer.invoke(IPC.SET_STATS_ENABLED, slotIndex, enabled),
+
   // Stream control
   addStream:     (slotIndex: number, channel: string, quality: Quality) =>
       ipcRenderer.invoke(IPC.ADD_STREAM, slotIndex, channel, quality),
@@ -15,6 +19,8 @@ const electronApi = {
       ipcRenderer.invoke(IPC.SET_QUALITY, slotIndex, channel, quality),
   setMute:       (slotIndex: number, muted: boolean) =>
       ipcRenderer.invoke(IPC.SET_MUTE, slotIndex, muted),
+  setVolume:     (slotIndex: number, volume: number) =>
+      ipcRenderer.invoke(IPC.SET_VOLUME, slotIndex, volume),
   setPaused:     (slotIndex: number, paused: boolean) =>
       ipcRenderer.invoke(IPC.SET_PAUSED, slotIndex, paused),
   magnifySlot:   (slotIndex: number, bounds: SlotBounds) =>
@@ -40,9 +46,10 @@ const electronApi = {
   clearStreamQualities: () => ipcRenderer.invoke(IPC.CLEAR_STREAM_QUALITIES),
   setSavePauseState:    (enabled: boolean) => ipcRenderer.invoke(IPC.SET_SAVE_PAUSE_STATE, enabled),
   setSaveQualityState:      (enabled: boolean) => ipcRenderer.invoke(IPC.SET_SAVE_QUALITY_STATE, enabled),
+  setChatPanelOpen:         (v: boolean) => ipcRenderer.invoke(IPC.SET_CHAT_PANEL_OPEN, v),
   setLocale:                (locale: 'en' | 'ru') => ipcRenderer.invoke(IPC.SET_LOCALE, locale),
   getAvailableQualities:    (channel: string) => ipcRenderer.invoke(IPC.GET_AVAILABLE_QUALITIES, channel),
-  getStreamInfo:            (channel: string) => ipcRenderer.invoke(IPC.GET_STREAM_INFO, channel),
+  getStreamInfo:            (channel: string): Promise<{ viewerCount: number; startedAt: string } | null> => ipcRenderer.invoke(IPC.GET_STREAM_INFO, channel),
 
   // Session + presets
   saveSession:   (session: Session) => ipcRenderer.invoke(IPC.SAVE_SESSION, session),
@@ -55,13 +62,15 @@ const electronApi = {
   getAuth:      () => ipcRenderer.invoke(IPC.AUTH_GET),
   login:        () => ipcRenderer.invoke(IPC.AUTH_LOGIN),
   logout:       () => ipcRenderer.invoke(IPC.AUTH_LOGOUT),
-  getFollowing: () => ipcRenderer.invoke(IPC.GET_FOLLOWING),
+  getFollowing: (): Promise<{ live: { login: string; title: string }[]; offline: string[] }> => ipcRenderer.invoke(IPC.GET_FOLLOWING),
 
   // Push events: main → renderer
   onStreamStatus:   (cb: (slotIndex: number, status: string) => void) =>
       ipcRenderer.on(IPC.STREAM_STATUS, (_e, idx, status) => cb(idx, status)),
   onStreamDelay:    (cb: (slotIndex: number, delay: number) => void) =>
       ipcRenderer.on(IPC.STREAM_DELAY, (_e, idx, delay) => cb(idx, delay)),
+  onStreamStats:    (cb: (slotIndex: number, stats: { width: number; height: number; droppedFrames: number }) => void) =>
+      ipcRenderer.on(IPC.STREAM_STATS, (_e, idx, stats) => cb(idx, stats)),
   onAuthChanged:    (cb: (auth: AuthInfo) => void) =>
       ipcRenderer.on(IPC.AUTH_CHANGED, (_e, auth) => cb(auth)),
   onTokenRefreshed: (cb: () => void) =>
@@ -78,6 +87,7 @@ const electronApi = {
   openExternal: (url: string) => ipcRenderer.invoke(IPC.OPEN_EXTERNAL, url),
   chatUpdate: (args: { open: boolean; channel: string | null; x: number; y: number; width: number; height: number }) =>
       ipcRenderer.invoke(IPC.CHAT_UPDATE, args),
+  setAlwaysOnTop: (value: boolean) => ipcRenderer.invoke(IPC.SET_ALWAYS_ON_TOP, value),
 }
 
 export type ElectronAPI = typeof electronApi;

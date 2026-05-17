@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { streamsStore } from '../store/streams-store';
+import { audioStore } from '../store/audio-store';
+import { layoutStore } from '../store/layout-store';
 import { useTranslation } from '../hooks/useTranslation';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-declare const window: Window & { electronAPI: any };
+import type { ElectronAPI } from '../../preload';
+declare const window: Window & { electronAPI: ElectronAPI };
 
 interface Props { slotIndex: number; onClose: () => void; }
 
@@ -13,14 +15,18 @@ export default function AddStreamPanel({ slotIndex, onClose }: Props) {
   const [input, setInput] = useState('');
   const [liveFollowing, setLiveFollowing] = useState<string[]>([]);
   const [offlineFollowing, setOfflineFollowing] = useState<string[]>([]);
+  const [selectedLive, setSelectedLive] = useState<Set<string>>(new Set());
   const defaultQuality = 'best';
 
+  const slots = streamsStore(s => s.slots);
+  const slotCount = layoutStore(s => s.slotCount);
+  const freeSlots = slots.filter(s => s.channel === null);
+  const freeCount = freeSlots.length;
+
   useEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    window.electronAPI.getFollowing().then((result: any) => {
+    window.electronAPI.getFollowing().then((result) => {
       if (result && Array.isArray(result.live)) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        setLiveFollowing(result.live.map((c: any) => c.login ?? c));
+        setLiveFollowing(result.live.map((c) => c.login));
         setOfflineFollowing(Array.isArray(result.offline) ? result.offline : []);
       }
     });
@@ -30,9 +36,38 @@ export default function AddStreamPanel({ slotIndex, onClose }: Props) {
     const name = channel.trim().toLowerCase();
     if (!name) return;
     streamsStore.getState().setChannel(slotIndex, name, defaultQuality);
+    audioStore.getState().unmuteSlot(slotIndex);
     await window.electronAPI.addStream(slotIndex, name, defaultQuality);
     onClose();
   }
+
+  function toggleLive(channel: string) {
+    setSelectedLive(prev => {
+      const next = new Set(prev);
+      if (next.has(channel)) {
+        next.delete(channel);
+      } else {
+        next.add(channel);
+      }
+      return next;
+    });
+  }
+
+  async function addMultiple(channels: string[]) {
+    const freeSlotIndices = slots.map((s, i) => ({ s, i }))
+      .filter(({ s }) => s.channel === null)
+      .map(({ i }) => i);
+    for (let j = 0; j < channels.length && j < freeSlotIndices.length; j++) {
+      const idx = freeSlotIndices[j];
+      const name = channels[j].trim().toLowerCase();
+      streamsStore.getState().setChannel(idx, name, defaultQuality);
+      audioStore.getState().unmuteSlot(idx);
+      window.electronAPI.addStream(idx, name, defaultQuality);
+    }
+    onClose();
+  }
+
+  const addSelectedDisabled = selectedLive.size === 0 || selectedLive.size > freeCount;
 
   return (
     <div style={styles.panel}>
@@ -58,11 +93,30 @@ export default function AddStreamPanel({ slotIndex, onClose }: Props) {
       {liveFollowing.length > 0 && (
         <>
           <div style={styles.label}>{t('addStream_followingLive')}</div>
+          <div style={styles.slotInfo}>
+            {t('addStream_freeSlots').replace('{free}', String(freeCount)).replace('{total}', String(slotCount))}
+          </div>
           <div style={styles.list}>
             {liveFollowing.map(ch => (
-              <button key={ch} style={styles.listItem} onClick={() => add(ch)}>{ch}</button>
+              <button
+                key={ch}
+                style={{ ...styles.listItem, ...(selectedLive.has(ch) ? styles.listItemSelected : {}) }}
+                onClick={() => toggleLive(ch)}
+              >
+                <span style={styles.checkbox}>
+                  {selectedLive.has(ch) ? '☑' : '☐'}
+                </span>
+                {ch}
+              </button>
             ))}
           </div>
+          <button
+            style={{ ...styles.addBtn, ...styles.addSelectedBtn, ...(addSelectedDisabled ? styles.addSelectedDisabled : {}) }}
+            disabled={addSelectedDisabled}
+            onClick={() => addMultiple(Array.from(selectedLive))}
+          >
+            {t('addStream_addSelected').replace('{n}', String(selectedLive.size))}
+          </button>
         </>
       )}
       {offlineFollowing.length > 0 && (
@@ -87,7 +141,12 @@ const styles: Record<string, React.CSSProperties> = {
   input: { flex: 1, background: '#1f2937', border: '1px solid #374151', color: '#fff', borderRadius: 6, padding: '8px 12px', fontSize: 14 },
   addBtn: { background: '#4f46e5', border: 'none', color: '#fff', borderRadius: 6, padding: '8px 14px', cursor: 'pointer', fontWeight: 600, fontSize: 14, whiteSpace: 'nowrap' },
   label: { color: '#6b7280', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 },
+  slotInfo: { color: '#6b7280', fontSize: 12 },
   list: { display: 'flex', flexDirection: 'column', gap: 4, overflowY: 'auto', maxHeight: 200 },
-  listItem: { background: '#1f2937', border: 'none', color: '#d1d5db', padding: '6px 10px', textAlign: 'left', cursor: 'pointer', borderRadius: 4, fontSize: 13 },
+  listItem: { background: '#1f2937', border: 'none', color: '#d1d5db', padding: '6px 10px', textAlign: 'left', cursor: 'pointer', borderRadius: 4, fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 },
+  listItemSelected: { background: '#1e1b4b', color: '#a5b4fc' },
+  checkbox: { fontSize: 14, lineHeight: 1, flexShrink: 0 },
   offlineItem: { background: 'transparent', border: 'none', color: '#4b5563', padding: '6px 10px', textAlign: 'left', cursor: 'pointer', borderRadius: 4, fontSize: 13 },
+  addSelectedBtn: { alignSelf: 'flex-start' },
+  addSelectedDisabled: { opacity: 0.4, cursor: 'not-allowed' },
 };

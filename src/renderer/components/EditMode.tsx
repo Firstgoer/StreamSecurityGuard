@@ -7,8 +7,8 @@ import { MAX_SLOTS } from '../../shared/types';
 import AddStreamPanel from './AddStreamPanel';
 import { useTranslation } from '../hooks/useTranslation';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-declare const window: Window & { electronAPI: any };
+import type { ElectronAPI } from '../../preload';
+declare const window: Window & { electronAPI: ElectronAPI };
 
 export default function EditMode() {
   const t = useTranslation();
