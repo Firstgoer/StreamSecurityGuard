@@ -1,4 +1,5 @@
-import { app, BrowserWindow, WebContentsView } from 'electron';
+import { app, BrowserWindow, WebContentsView, nativeImage } from 'electron';
+import * as path from 'path';
 import { WebContentsManager } from './main/webcontents-manager';
 import { StreamlinkManager } from './main/streamlink-manager';
 import { StreamlinkResolver } from './main/streamlink-resolver';
@@ -8,6 +9,7 @@ import { SessionStore } from './main/session-store';
 import { TwitchClient } from './main/twitch-client';
 import { registerIpcHandlers } from './main/ipc-handlers';
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 if (require('electron-squirrel-startup')) {
   app.quit();
 }
@@ -24,7 +26,15 @@ declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
 let win: BrowserWindow | null = null;
 
 function createWindow() {
-  win = new BrowserWindow({ title: 'StreamSecurityGuard', width: 1920, height: 1080, backgroundColor: '#0a0a12', show: false });
+  const iconPath = path.join(__dirname, '../../assets/icon.png');
+  win = new BrowserWindow({
+    title: 'StreamSecurityGuard', width: 1920, height: 1080, backgroundColor: '#0a0a12', show: false,
+    icon: app.isPackaged ? undefined : iconPath,
+  });
+
+  if (!app.isPackaged && process.platform === 'darwin') {
+    app.dock?.setIcon(nativeImage.createFromPath(iconPath));
+  }
 
   const store = new SessionStore();
   if (!store.getPreferences().locale) {

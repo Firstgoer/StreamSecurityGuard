@@ -15,6 +15,7 @@ const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
     name: 'StreamSecurityGuard',
+    icon: './assets/icon',
     appBundleId: 'com.firstgoer.streamsecurityguard',
     appCopyright: `Copyright © ${new Date().getFullYear()} Eugene Ivanov`,
   },

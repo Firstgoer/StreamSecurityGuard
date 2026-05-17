@@ -28,4 +28,8 @@ export const rules: Required<ModuleOptions>['rules'] = [
       },
     },
   },
+  {
+    test: /\.(png|jpg|gif|svg|ico)$/,
+    type: 'asset/resource',
+  },
 ];
