@@ -7,6 +7,11 @@ export const app = {
   setAsDefaultProtocolClient: jest.fn(),
   requestSingleInstanceLock: jest.fn(() => true),
 };
+export const safeStorage = {
+  isEncryptionAvailable: jest.fn(() => false),
+  encryptString: jest.fn(),
+  decryptString: jest.fn(),
+};
 export const shell = { openExternal: jest.fn(() => Promise.resolve()) };
 export const BrowserWindow = jest.fn();
 export const WebContentsView = jest.fn();

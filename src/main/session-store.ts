@@ -1,4 +1,8 @@
 import ElectronStore from 'electron-store';
+import { app, safeStorage } from 'electron';
+import * as path from 'path';
+import * as fs from 'fs';
+import * as crypto from 'crypto';
 import { StoredData, Session, Preset, Preferences, Quality, AudioMode, WindowBounds } from '../shared/types';
 
 const DEFAULTS: StoredData = {
@@ -15,14 +19,35 @@ type ElectronStoreFix = {
   set<Key extends keyof StoredData>(key: Key, value?: StoredData[Key]): void;
 }
 
+type WithStoreAPI = ElectronStore<StoredData> & ElectronStoreFix;
+
 export class SessionStore {
-  private store: ElectronStore<StoredData> & ElectronStoreFix;
+  private store: WithStoreAPI;
 
   constructor() {
+    const encryptionKey = SessionStore.getOrCreateEncryptionKey();
     this.store = new ElectronStore<StoredData>({
       defaults: DEFAULTS,
-      encryptionKey: 'ssg-v1',
-    }) as ElectronStore<StoredData> & ElectronStoreFix;
+      encryptionKey,
+    }) as WithStoreAPI;
+  }
+
+  // Returns OS-backed safeStorage key; falls back to legacy key if unavailable.
+  private static getOrCreateEncryptionKey(): string {
+    if (!safeStorage.isEncryptionAvailable()) {
+      return 'ssg-v1';
+    }
+
+    const keyFile = path.join(app.getPath('userData'), 'ssg-key.enc');
+
+    if (fs.existsSync(keyFile)) {
+      return safeStorage.decryptString(fs.readFileSync(keyFile));
+    }
+
+    const newKey = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(keyFile, safeStorage.encryptString(newKey), { mode: 0o600 });
+
+    return newKey;
   }
 
   getAuth(): StoredData['auth'] { return this.store.get('auth') as StoredData['auth']; }

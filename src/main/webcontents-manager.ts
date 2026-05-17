@@ -22,7 +22,7 @@ export class WebContentsManager {
         preload: STREAM_VIEW_PRELOAD_WEBPACK_ENTRY,
         nodeIntegration: false,
         contextIsolation: true,
-        webSecurity: false,
+        webSecurity: true,
       },
     });
     // Insert before the last child (UI shell is always last, highest z-order)
@@ -31,8 +31,8 @@ export class WebContentsManager {
     view.setBackgroundColor('#000000');
     const known = this.knownBounds.get(slotIndex);
     if (known) view.setBounds(known);
-    view.webContents.on('console-message', (_e, _level, message) => {
-      if (message.startsWith('[player]')) console.log(`[slot:${slotIndex}]`, message);
+    view.webContents.on('console-message', (e) => {
+      if (e.message.startsWith('[player]')) console.log(`[slot:${slotIndex}]`, e.message);
     });
     // Stream views must never hold keyboard focus — redirect it to the UI shell.
     view.webContents.on('focus', () => { this.uiShell.webContents.focus(); });
