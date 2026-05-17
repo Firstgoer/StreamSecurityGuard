@@ -110,6 +110,14 @@ Must update three things in order: `electronAPI.setSlotCount(boundsMap, removedS
 - Exit code 1 means stream offline **or** auth error — disambiguate by checking stderr for `unauthorized`.
 - `streamlink --json twitch.tv/<channel>` lists available qualities; keys often have parenthetical suffixes like `"1080p60 (source)"` that need stripping.
 
+### i18n
+
+Translation files live in `src/shared/i18n/` (`en.ts` defines `Translations` type via `as const`; `ru.ts` must satisfy it — TS enforces completeness). Locale is stored in `uiStore` (`locale: 'en' | 'ru'`) and persisted via `SET_LOCALE` IPC → `SessionStore.setLocale`.
+
+To translate a component: `import { useTranslation } from '../hooks/useTranslation'` → `const t = useTranslation()` → `{t('key')}`. Interpolation: `t('key').replace('{n}', String(value))`.
+
+Any place that renders a raw `Quality` value must translate `'best'` → `t('quality_best')` and `'worst'` → `t('quality_worst')`; other quality strings (e.g. `'720p60'`) pass through unchanged.
+
 ## Tests
 
 Tests live in `tests/` and use `ts-jest`. `tests/__mocks__/` provides manual mocks for `electron` and `electron-store`. Tests cover layout algorithms (`tests/layout/`) and store logic (`tests/main/`, `tests/renderer/`).
