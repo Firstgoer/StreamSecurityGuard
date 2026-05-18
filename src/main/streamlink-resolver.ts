@@ -45,8 +45,8 @@ export class StreamlinkResolver {
     }
 
     // Windows: check cached binary first
-    const cachedBin = path.join(this.cacheDir, 'streamlink.exe');
-    if (fs.existsSync(cachedBin)) {
+    const cachedBin = this.findExe(this.cacheDir);
+    if (cachedBin && fs.existsSync(cachedBin)) {
       const cachedVersion = await this.tryBinary(cachedBin);
       if (cachedVersion) {
         this.streamlinkVersion = cachedVersion;
