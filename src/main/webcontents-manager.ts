@@ -45,7 +45,9 @@ export class WebContentsManager {
   destroyView(slotIndex: number): void {
     const view = this.views.get(slotIndex);
     if (!view) return;
-    this.win.contentView.removeChildView(view);
+    if (!this.win.isDestroyed()) {
+      this.win.contentView.removeChildView(view);
+    }
     this.views.delete(slotIndex);
   }
 
