@@ -13,7 +13,7 @@ const content = [
 ].join('\n');
 
 const dest = path.join(
-  __dirname, '..', 'out', 'StreamSecurityGuard-win32-x64', 'resources', 'app-update.yml'
+  import.meta.dirname, '..', 'out', 'StreamSecurityGuard-win32-x64', 'resources', 'app-update.yml'
 );
 
 fs.writeFileSync(dest, content, 'utf8');
