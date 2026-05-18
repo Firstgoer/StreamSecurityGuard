@@ -2,6 +2,7 @@ import { app, BrowserWindow, WebContentsView, nativeImage, ipcMain } from 'elect
 import './main/logger';
 import log from 'electron-log';
 import * as path from 'path';
+import * as fs from 'fs';
 import { autoUpdater } from 'electron-updater';
 import { WebContentsManager } from './main/webcontents-manager';
 import { StreamlinkManager } from './main/streamlink-manager';
@@ -14,12 +15,29 @@ import { registerIpcHandlers } from './main/ipc-handlers';
 import { IPC } from './shared/ipc-channels';
 
 app.setName('StreamSecurityGuard');
+
+function readHwPrefs(): boolean {
+  try {
+    const p = path.join(app.getPath('userData'), 'hw-prefs.json');
+    const data = JSON.parse(fs.readFileSync(p, 'utf8')) as { hardwareAcceleration?: boolean };
+    return data.hardwareAcceleration !== false;
+  } catch {
+    return true;
+  }
+}
+
+const appliedHardwareAcceleration = readHwPrefs();
+
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
-app.commandLine.appendSwitch('ignore-gpu-blacklist');
-app.commandLine.appendSwitch('enable-features', 'VaapiVideoDecoder'); // For Linux
-app.commandLine.appendSwitch('enable-gpu-rasterization');
-app.commandLine.appendSwitch('enable-accelerated-video-decode');
+if (appliedHardwareAcceleration) {
+  app.commandLine.appendSwitch('ignore-gpu-blacklist');
+  app.commandLine.appendSwitch('enable-features', 'VaapiVideoDecoder'); // For Linux
+  app.commandLine.appendSwitch('enable-gpu-rasterization');
+  app.commandLine.appendSwitch('enable-accelerated-video-decode');
+} else {
+  app.disableHardwareAcceleration();
+}
 
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
 declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
@@ -82,7 +100,7 @@ function createWindow() {
 
   uiShell.webContents.once('did-finish-load', () => {
     win?.show();
-    uiShell.webContents.send('prefs:init', store.getPreferences(), store.getPresets(), store.getStreamQualities(), app.getVersion());
+    uiShell.webContents.send('prefs:init', store.getPreferences(), store.getPresets(), store.getStreamQualities(), app.getVersion(), appliedHardwareAcceleration);
     const auth = store.getAuth();
     if (auth) {
       uiShell.webContents.send('auth:changed', auth);

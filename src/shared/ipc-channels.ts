@@ -34,6 +34,8 @@ export const IPC = {
   GET_AVAILABLE_QUALITIES:    'stream:get-available-qualities',
   GET_STREAM_INFO:            'stream:get-info',
   SET_LOCALE:                 'prefs:set-locale',
+  SET_HARDWARE_ACCELERATION:  'prefs:set-hardware-acceleration',
+  RESTART_APP:                'app:restart',
   OPEN_EXTERNAL:              'shell:open-external',
   CHAT_UPDATE:                'chat:update',
   SET_ALWAYS_ON_TOP:          'win:always-on-top',

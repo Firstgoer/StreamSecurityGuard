@@ -1,5 +1,7 @@
-import { ipcMain, WebContents, BrowserWindow, shell } from 'electron';
+import { ipcMain, WebContents, BrowserWindow, shell, app } from 'electron';
 import * as https from 'https';
+import * as fs from 'fs';
+import * as path from 'path';
 import { IPC } from '../shared/ipc-channels';
 import { WebContentsManager } from './webcontents-manager';
 import { StreamlinkManager } from './streamlink-manager';
@@ -179,5 +181,19 @@ export function registerIpcHandlers(
 
   ipcMain.handle(IPC.SET_ALWAYS_ON_TOP, (_e, value: boolean) => {
     BrowserWindow.fromWebContents(ui)?.setAlwaysOnTop(value, 'floating');
+  });
+
+  ipcMain.handle(IPC.SET_HARDWARE_ACCELERATION, (_e, enabled: boolean) => {
+    store.setHardwareAcceleration(enabled);
+    fs.writeFileSync(
+      path.join(app.getPath('userData'), 'hw-prefs.json'),
+      JSON.stringify({ hardwareAcceleration: enabled }),
+      'utf8',
+    );
+  });
+
+  ipcMain.handle(IPC.RESTART_APP, () => {
+    app.relaunch();
+    app.exit(0);
   });
 }
