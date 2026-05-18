@@ -49,6 +49,8 @@ const electronApi = {
   setSaveQualityState:      (enabled: boolean) => ipcRenderer.invoke(IPC.SET_SAVE_QUALITY_STATE, enabled),
   setChatPanelOpen:         (v: boolean) => ipcRenderer.invoke(IPC.SET_CHAT_PANEL_OPEN, v),
   setLocale:                (locale: 'en' | 'ru') => ipcRenderer.invoke(IPC.SET_LOCALE, locale),
+  setHardwareAcceleration:  (enabled: boolean) => ipcRenderer.invoke(IPC.SET_HARDWARE_ACCELERATION, enabled),
+  restartApp:               () => ipcRenderer.invoke(IPC.RESTART_APP),
   getAvailableQualities:    (channel: string) => ipcRenderer.invoke(IPC.GET_AVAILABLE_QUALITIES, channel),
   getStreamInfo:            (channel: string): Promise<{ viewerCount: number; startedAt: string } | null> => ipcRenderer.invoke(IPC.GET_STREAM_INFO, channel),
 
@@ -78,8 +80,8 @@ const electronApi = {
       ipcRenderer.on(IPC.TOKEN_REFRESHED, () => cb()),
   onFollowingList:  (cb: (channels: string[]) => void) =>
       ipcRenderer.on(IPC.FOLLOWING_LIST, (_e, channels) => cb(channels)),
-  onPrefsInit:      (cb: (prefs: Preferences, presets: Preset[], streamQualities: Record<string, Quality>, appVersion: string) => void) =>
-      ipcRenderer.on('prefs:init', (_e, prefs, presets, streamQualities, appVersion) => cb(prefs, presets, streamQualities, appVersion)),
+  onPrefsInit:      (cb: (prefs: Preferences, presets: Preset[], streamQualities: Record<string, Quality>, appVersion: string, appliedHardwareAcceleration: boolean) => void) =>
+      ipcRenderer.on('prefs:init', (_e, prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration) => cb(prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration)),
   onStreamlinkStatus: (cb: (status: StreamlinkStatus) => void) =>
       ipcRenderer.on(IPC.STREAMLINK_STATUS, (_e, status) => cb(status)),
   onUpdateAvailable: (cb: (info: { app?: UpdateInfo; streamlink?: UpdateInfo }) => void) =>
