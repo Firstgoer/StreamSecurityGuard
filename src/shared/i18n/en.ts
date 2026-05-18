@@ -128,8 +128,11 @@ export const en = {
   topbar_streamlinkExtracting: 'Extracting streamlink… {progress}%',
   topbar_appUpdate: 'App update available: v{version}',
   topbar_streamlinkUpdate: 'Streamlink update available: v{version}',
+  topbar_restartToInstall: 'Restart to install update',
   topbar_viewRelease: 'View release ↗',
   topbar_alwaysOnTop: 'Always on top',
+  topbar_live: '{n} live',
+  topbar_paused: '{n} paused',
 } as const;
 
 export type Translations = {

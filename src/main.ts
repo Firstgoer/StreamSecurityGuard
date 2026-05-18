@@ -121,7 +121,10 @@ function createWindow() {
       autoUpdater.on('update-available', (info) => {
         try {
           uiShell.webContents.send(IPC.UPDATE_AVAILABLE, {
-            app: { latestVersion: info.version, releaseUrl: '' },
+            app: {
+              latestVersion: info.version,
+              releaseUrl: `https://github.com/Firstgoer/StreamSecurityGuard-releases/releases/tag/v${info.version}`,
+            },
           });
         } catch { /* renderer closed */ }
       });

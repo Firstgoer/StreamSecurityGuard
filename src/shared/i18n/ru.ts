@@ -130,6 +130,9 @@ export const ru: Translations = {
   topbar_streamlinkExtracting: 'Распаковка streamlink… {progress}%',
   topbar_appUpdate: 'Доступно обновление приложения: v{version}',
   topbar_streamlinkUpdate: 'Доступно обновление streamlink: v{version}',
+  topbar_restartToInstall: 'Перезапустить для установки обновления',
   topbar_viewRelease: 'Смотреть релиз ↗',
   topbar_alwaysOnTop: 'Поверх окон',
+  topbar_live: '{n} в эфире',
+  topbar_paused: '{n} на паузе',
 };

@@ -76,13 +76,13 @@ export default function TopBar({ mainBounds }: Props) {
                   {updateReady ? (
                     <button
                       style={{ ...styles.updateBtn, color: '#22c55e' }}
-                      title="Restart to install update"
+                      title={t('topbar_restartToInstall')}
                       onClick={() => window.electronAPI.installUpdate()}
                     ><ArrowUp size={11} /></button>
                   ) : (
                     <button
                       style={styles.updateBtn}
-                      title={`v${updateInfo?.app?.latestVersion} available — downloading…`}
+                      title={t('topbar_appUpdate').replace('{version}', updateInfo?.app?.latestVersion ?? '')}
                       onClick={() => window.electronAPI.openExternal(updateInfo?.app?.releaseUrl ?? '')}
                     ><ArrowUp size={11} /></button>
                   )}
@@ -103,7 +103,7 @@ export default function TopBar({ mainBounds }: Props) {
                 <>
                   <button
                     style={styles.updateBtn}
-                    title={`streamlink ${updateInfo?.streamlink?.latestVersion} available`}
+                    title={t('topbar_streamlinkUpdate').replace('{version}', updateInfo?.streamlink?.latestVersion ?? '')}
                     onClick={() => window.electronAPI.openExternal(updateInfo?.streamlink?.releaseUrl ?? '')}
                   ><ArrowUp size={11} /></button>
                   <button style={styles.dismissUpdateBtn} onClick={() => dismissUpdate('streamlink', updateInfo?.streamlink?.latestVersion ?? '')}><X size={9} /></button>
@@ -116,9 +116,9 @@ export default function TopBar({ mainBounds }: Props) {
           )}
           {hasStreams && (
             <span style={styles.versionText}>
-              {live > 0 && <span style={{ color: '#22c55e' }}>{live} live</span>}
+              {live > 0 && <span style={{ color: '#22c55e' }}>{t('topbar_live').replace('{n}', String(live))}</span>}
               {live > 0 && paused > 0 && <span style={styles.separator}> · </span>}
-              {paused > 0 && <span style={{ color: '#6b7280' }}>{paused} paused</span>}
+              {paused > 0 && <span style={{ color: '#6b7280' }}>{t('topbar_paused').replace('{n}', String(paused))}</span>}
             </span>
           )}
         </div>
