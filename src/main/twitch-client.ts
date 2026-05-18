@@ -1,8 +1,10 @@
-import { WebContents, BrowserWindow } from 'electron';
+import { WebContents, shell } from 'electron';
 import * as crypto from 'crypto';
+import * as http from 'http';
 import * as https from 'https';
 import { SessionStore } from './session-store';
 import { IPC } from '../shared/ipc-channels';
+import { en, ru } from '../shared/i18n';
 
 interface HelixResponse<T> { data: T[] }
 interface HelixFollowEntry { broadcaster_id: string; broadcaster_login: string }
@@ -84,28 +86,33 @@ export class TwitchClient {
       code_challenge_method: 'S256',
     });
 
-    const popup = new BrowserWindow({
-      width: 500,
-      height: 700,
-      webPreferences: { nodeIntegration: false, contextIsolation: true },
-      title: 'Connect Twitch',
-      autoHideMenuBar: true,
-    });
+    const t = this.store.getPreferences().locale === 'ru' ? ru : en;
 
-    const handleCallbackUrl = (url: string) => {
-      if (!url.startsWith(REDIRECT_URI)) return false;
-      const code = new URL(url).searchParams.get('code');
-      popup.destroy();
+    const buildPage = (success: boolean) => {
+      const heading = success ? t.oauth_success : t.oauth_error;
+      const sub = success ? t.oauth_successSub : t.oauth_errorSub;
+      return `<!DOCTYPE html><html lang="${this.store.getPreferences().locale}"><head><meta charset="utf-8"><title>StreamSecurityGuard</title></head>
+<body style="font-family:sans-serif;text-align:center;padding:60px;background:#0f0f0f;color:#fff">
+<h2>${heading}</h2><p>${sub}</p></body></html>`;
+    };
+
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url ?? '/', REDIRECT_URI);
+      const code = url.searchParams.get('code');
+      const html = buildPage(!!code);
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(html);
+      server.close();
       if (code && this.pendingVerifier) {
         this.handleCode(code, this.pendingVerifier).catch(err => console.error('OAuth callback error', err));
       }
-      return true;
-    };
+    });
 
-    popup.webContents.on('will-redirect', (_event, url) => { handleCallbackUrl(url); });
-    popup.webContents.on('will-navigate', (event, url) => { if (handleCallbackUrl(url)) event.preventDefault(); });
+    const timeout = setTimeout(() => server.close(), 5 * 60 * 1000);
+    server.on('close', () => clearTimeout(timeout));
+    server.listen(17817, '127.0.0.1');
 
-    popup.loadURL(`https://id.twitch.tv/oauth2/authorize?${params}`);
+    shell.openExternal(`https://id.twitch.tv/oauth2/authorize?${params}`);
   }
 
   private async handleCode(code: string, verifier: string): Promise<void> {

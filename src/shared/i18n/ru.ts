@@ -135,4 +135,10 @@ export const ru: Translations = {
   topbar_alwaysOnTop: 'Поверх окон',
   topbar_live: '{n} в эфире',
   topbar_paused: '{n} на паузе',
+
+  // OAuth callback page
+  oauth_success: 'Twitch подключён!',
+  oauth_successSub: 'Можете вернуться в StreamSecurityGuard.',
+  oauth_error: 'Вход отменён или не удался.',
+  oauth_errorSub: 'Закройте вкладку и попробуйте снова.',
 };

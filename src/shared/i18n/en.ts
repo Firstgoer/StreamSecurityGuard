@@ -133,6 +133,12 @@ export const en = {
   topbar_alwaysOnTop: 'Always on top',
   topbar_live: '{n} live',
   topbar_paused: '{n} paused',
+
+  // OAuth callback page
+  oauth_success: 'Twitch connected!',
+  oauth_successSub: 'You can return to StreamSecurityGuard.',
+  oauth_error: 'Login cancelled or failed.',
+  oauth_errorSub: 'You can close this tab and try again.',
 } as const;
 
 export type Translations = {
