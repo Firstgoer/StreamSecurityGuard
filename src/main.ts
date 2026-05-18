@@ -1,4 +1,5 @@
 import { app, BrowserWindow, WebContentsView, nativeImage } from 'electron';
+import './main/logger';
 import * as path from 'path';
 import { WebContentsManager } from './main/webcontents-manager';
 import { StreamlinkManager } from './main/streamlink-manager';

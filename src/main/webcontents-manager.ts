@@ -31,9 +31,6 @@ export class WebContentsManager {
     view.setBackgroundColor('#000000');
     const known = this.knownBounds.get(slotIndex);
     if (known) view.setBounds(known);
-    view.webContents.on('console-message', (e) => {
-      if (e.message.startsWith('[player]')) console.log(`[slot:${slotIndex}]`, e.message);
-    });
     // Stream views must never hold keyboard focus — redirect it to the UI shell.
     view.webContents.on('focus', () => { this.uiShell.webContents.focus(); });
     view.webContents.loadURL(STREAM_VIEW_WEBPACK_ENTRY);

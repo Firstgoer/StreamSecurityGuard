@@ -199,7 +199,7 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
         </div>
       )}
 
-      {hasChannel && (
+      {hasChannel && !isOffline && (
         <div style={isMain ? { ...nameSt, display: 'flex', alignItems: 'center', gap: 8 } : nameSt}>
           {isMain && <TwitchIcon size={20} />}
           {slot.channel}
@@ -209,13 +209,13 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
         </div>
       )}
 
-      {!hovered && isPaused && (
+      {!hovered && !isOffline && isPaused && (
         <div style={icnSt}><Pause size={Ss} /></div>
       )}
-      {!hovered && !isPaused && (isUnmutedSecondary || isAudioSource) && (
+      {!hovered && !isOffline && !isPaused && (isUnmutedSecondary || isAudioSource) && (
         <div style={icnSt}><Volume2 size={Ss} /></div>
       )}
-      {!hovered && !isPaused && isMainMuted && (
+      {!hovered && !isOffline && !isPaused && isMainMuted && (
         <div style={icnSt}><VolumeX size={Ss} /></div>
       )}
 

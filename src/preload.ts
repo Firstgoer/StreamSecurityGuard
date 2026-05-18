@@ -1,3 +1,4 @@
+import 'electron-log/preload';
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from './shared/ipc-channels';
 import type {SlotBounds, Quality, AudioMode, Session, Preset, Preferences} from './shared/types';

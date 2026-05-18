@@ -6,6 +6,7 @@ export const app = {
   whenReady: jest.fn(() => Promise.resolve()),
   setAsDefaultProtocolClient: jest.fn(),
   requestSingleInstanceLock: jest.fn(() => true),
+  isPackaged: false,
 };
 export const safeStorage = {
   isEncryptionAvailable: jest.fn(() => false),

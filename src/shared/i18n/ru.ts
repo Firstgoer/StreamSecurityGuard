@@ -11,7 +11,7 @@ export const ru: Translations = {
   addStream_addSelected: 'Добавить выбранные ({n})',
 
   // StreamSlot
-  slot_offline: 'офлайн',
+  slot_offline: 'оффлайн',
 
   // EditMode
   edit_title: 'Редактировать стримы',

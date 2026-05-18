@@ -1,3 +1,4 @@
+import './logger';
 // eslint-disable-next-line import/no-named-as-default
 import Hls, { type Loader, type LoaderContext, type LoaderCallbacks, type LoaderConfiguration, type LoaderStats } from 'hls.js';
 // hls.js exports `Events` and `isSupported` as ES named exports in its .mjs
