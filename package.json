@@ -1,7 +1,7 @@
 {
   "name": "stream-security-guard",
   "productName": "StreamSecurityGuard",
-  "version": "1.0.11",
+  "version": "1.0.12",
   "description": "Watch streams just like Security Guard",
   "main": ".webpack/main",
   "private": true,
