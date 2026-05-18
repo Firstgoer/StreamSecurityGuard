@@ -10,6 +10,7 @@ export const en = {
 
   // StreamSlot
   slot_offline: 'offline',
+  slot_network_error: 'network error',
 
   // EditMode
   edit_title: 'Edit Streams',

@@ -77,8 +77,10 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   if (!bounds || !slot) return null;
 
   const isOffline = !!slot.channel && (slot.status === 'offline' || slot.status === 'error');
+  const isNetworkError = !!slot.channel && slot.status === 'network_error';
   const isPaused = slot.status === 'paused';
   const canPause = !!slot.channel && (slot.status === 'playing' || slot.status === 'paused');
+  const isInactive = isOffline || isNetworkError;
   const isUnmutedSecondary = !isMain && mode === 'multi' && !isSlotMuted(slotIndex);
   const isMainMuted = isMain && isSlotMuted(slotIndex);
   const isAudioSource = mode === 'single' && slotIndex === audioSlot;
@@ -212,7 +214,14 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
         </div>
       )}
 
-      {hasChannel && !isOffline && (
+      {isNetworkError && (
+        <div style={styles.offlineOverlay}>
+          <div style={isMain ? styles.offlineNameMain : styles.offlineName}>{slot.channel}</div>
+          <div style={isMain ? { ...styles.offlineLabelMain, color: '#f59e0b' } : { ...styles.offlineLabel, color: '#f59e0b' }}>{t('slot_network_error')}</div>
+        </div>
+      )}
+
+      {hasChannel && !isOffline && !isNetworkError && (
         <div style={isMain ? { ...nameSt, display: 'flex', alignItems: 'center', gap: 8 } : nameSt}>
           {isMain && <TwitchIcon size={20} />}
           {slot.channel}
@@ -222,13 +231,13 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
         </div>
       )}
 
-      {!hovered && !isOffline && isPaused && (
+      {!hovered && !isInactive && isPaused && (
         <div style={icnSt}><Pause size={Ss} /></div>
       )}
-      {!hovered && !isOffline && !isPaused && (isUnmutedSecondary || isAudioSource) && (
+      {!hovered && !isInactive && !isPaused && (isUnmutedSecondary || isAudioSource) && (
         <div style={icnSt}><Volume2 size={Ss} /></div>
       )}
-      {!hovered && !isOffline && !isPaused && isMainMuted && (
+      {!hovered && !isInactive && !isPaused && isMainMuted && (
         <div style={icnSt}><VolumeX size={Ss} /></div>
       )}
 

@@ -1,6 +1,6 @@
 export type Quality = 'best' | '1080p60' | '720p60'  | '720p30' | '720p' | '480p30' | '480p' | '360p30' | '360p'  | '160p30' | 'worst';
 export type AudioMode = 'multi' | 'single';
-export type StreamStatus = 'empty' | 'loading' | 'playing' | 'offline' | 'paused' | 'error';
+export type StreamStatus = 'empty' | 'loading' | 'playing' | 'offline' | 'paused' | 'error' | 'network_error';
 
 export interface SlotBounds {
   x: number;

@@ -97,7 +97,10 @@ function createWindow() {
       slm.setBinaryPath(binaryPath);
       const checker = new UpdateChecker(app.getVersion(), resolver.streamlinkVersion, uiShell.webContents);
       checker.start();
-    }).catch((err: unknown) => { console.error('[resolver] streamlink resolution failed:', err); });
+    }).catch((err: unknown) => {
+      console.error('[resolver] streamlink resolution failed:', err);
+      slm.setBinaryPath('streamlink'); // unblock queued stream starts
+    });
   });
 
   win.on('close', () => {

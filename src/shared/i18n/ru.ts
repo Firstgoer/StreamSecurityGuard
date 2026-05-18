@@ -12,6 +12,7 @@ export const ru: Translations = {
 
   // StreamSlot
   slot_offline: 'оффлайн',
+  slot_network_error: 'ошибка сети',
 
   // EditMode
   edit_title: 'Редактировать стримы',

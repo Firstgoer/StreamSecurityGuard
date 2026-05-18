@@ -61,6 +61,9 @@ export function registerIpcHandlers(
       } else if (msg === 'STREAM_OFFLINE') {
         console.warn(`[stream:${slotIndex}] ${channel} is offline`);
         ui.send(IPC.STREAM_STATUS, slotIndex, 'offline');
+      } else if (msg === 'NETWORK_ERROR') {
+        console.warn(`[stream:${slotIndex}] network error for ${channel}`);
+        ui.send(IPC.STREAM_STATUS, slotIndex, 'network_error');
       } else {
         console.error(`[stream:${slotIndex}] failed to start ${channel}:`, err);
         ui.send(IPC.STREAM_STATUS, slotIndex, 'error');

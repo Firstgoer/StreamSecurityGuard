@@ -16,10 +16,15 @@ export interface StreamlinkStatus {
   progress?: number;
 }
 
-const EXTENDED_ENV = {
-  ...process.env,
-  PATH: [process.env.PATH, '/opt/homebrew/bin', '/usr/local/bin'].filter(Boolean).join(':'),
-};
+const EXTENDED_ENV = (() => {
+  const isWin = process.platform === 'win32';
+  const sep = isWin ? ';' : ':';
+  const extra = isWin ? [] : ['/opt/homebrew/bin', '/usr/local/bin'];
+  return {
+    ...process.env,
+    PATH: [process.env.PATH, ...extra].filter(Boolean).join(sep),
+  };
+})();
 
 export class StreamlinkResolver {
   private readonly cacheDir: string;
