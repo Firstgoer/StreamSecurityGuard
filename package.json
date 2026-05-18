@@ -63,6 +63,7 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
+    "electron-chrome-web-store": "^0.13.0",
     "electron-squirrel-startup": "^1.0.1",
     "electron-store": "^11.0.2",
     "hls.js": "^1.6.16",

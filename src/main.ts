@@ -69,7 +69,7 @@ function createWindow() {
 
   const wcm = new WebContentsManager(win, uiShell);
   const resolver = new StreamlinkResolver(app.getPath('userData'), uiShell.webContents);
-  const chat = new ChatManager(win, app.getPath('userData'));
+  const chat = new ChatManager(win);
 
   win.on('resize', () => {
     if (!win) return;

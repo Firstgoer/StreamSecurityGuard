@@ -36,7 +36,7 @@ export default function AddStreamPanel({ slotIndex, onClose }: Props) {
     const name = channel.trim().toLowerCase();
     if (!name) return;
     streamsStore.getState().setChannel(slotIndex, name, defaultQuality);
-    audioStore.getState().unmuteSlot(slotIndex);
+    audioStore.getState().muteSlot(slotIndex);
     await window.electronAPI.addStream(slotIndex, name, defaultQuality);
     onClose();
   }
@@ -61,7 +61,7 @@ export default function AddStreamPanel({ slotIndex, onClose }: Props) {
       const idx = freeSlotIndices[j];
       const name = channels[j].trim().toLowerCase();
       streamsStore.getState().setChannel(idx, name, defaultQuality);
-      audioStore.getState().unmuteSlot(idx);
+      audioStore.getState().muteSlot(idx);
       window.electronAPI.addStream(idx, name, defaultQuality);
     }
     onClose();
@@ -137,7 +137,7 @@ const styles: Record<string, React.CSSProperties> = {
   panel: { position: 'absolute', inset: 0, background: '#111827', borderRadius: 10, padding: 20, display: 'flex', flexDirection: 'column', gap: 12 },
   header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' },
   closeBtn: { background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', padding: '0 2px', display: 'flex', alignItems: 'center' },
-  inputRow: { display: 'flex', gap: 8 },
+  inputRow: { display: 'flex', gap: 8, marginBottom: 8 },
   input: { flex: 1, background: '#1f2937', border: '1px solid #374151', color: '#fff', borderRadius: 6, padding: '8px 12px', fontSize: 14 },
   addBtn: { background: '#4f46e5', border: 'none', color: '#fff', borderRadius: 6, padding: '8px 14px', cursor: 'pointer', fontWeight: 600, fontSize: 14, whiteSpace: 'nowrap' },
   label: { color: '#6b7280', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 },

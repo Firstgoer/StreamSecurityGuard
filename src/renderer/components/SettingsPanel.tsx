@@ -79,7 +79,7 @@ export default function SettingsPanel() {
       if (ch && i < newCount) {
         const q = uiStore.getState().getSavedQuality(ch);
         streamsStore.getState().setChannel(i, ch, q);
-        audioStore.getState().unmuteSlot(i);
+        audioStore.getState().muteSlot(i);
         window.electronAPI.addStream(i, ch, q);
       }
     });

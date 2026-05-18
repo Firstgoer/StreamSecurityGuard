@@ -14,7 +14,7 @@ interface AudioState {
   setMode:       (mode: AudioMode) => void;
   setMainSlot:   (idx: number) => void;
   initUnmuted:   (slots: number[]) => void;
-  unmuteSlot:    (idx: number) => void;
+  muteSlot:    (idx: number) => void;
 }
 
 export function createAudioStore(mode: AudioMode = 'multi', mainSlot = 0) {
@@ -41,10 +41,10 @@ export function createAudioStore(mode: AudioMode = 'multi', mainSlot = 0) {
     setSingleMuted:(v) => set({ singleMuted: v }),
     setMode:       (mode) => set({ mode }),
     initUnmuted:   (slots) => set({ unmutedSlots: new Set(slots) }),
-    unmuteSlot:    (idx) => set(s => {
+    muteSlot:    (idx) => set(s => {
       if (s.mode !== 'multi') return s;
       const unmutedSlots = new Set(s.unmutedSlots);
-      unmutedSlots.add(idx);
+      unmutedSlots.delete(idx);
       return { unmutedSlots };
     }),
     setMainSlot:   (idx) => set(s => {
