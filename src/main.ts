@@ -112,6 +112,12 @@ function createWindow() {
       autoUpdater.logger = log;
       autoUpdater.autoDownload = true;
       autoUpdater.autoInstallOnAppQuit = true;
+      // Set feed URL explicitly — `--prepackaged` skips the step that writes app-update.yml.
+      autoUpdater.setFeedURL({
+        provider: 'github',
+        owner: 'Firstgoer',
+        repo: 'StreamSecurityGuard-releases',
+      });
       autoUpdater.on('update-available', (info) => {
         try {
           uiShell.webContents.send(IPC.UPDATE_AVAILABLE, {
