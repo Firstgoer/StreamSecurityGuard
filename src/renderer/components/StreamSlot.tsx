@@ -17,6 +17,9 @@ interface Props {
   isMain: boolean;
 }
 
+// Slider height (80) + vertical padding (8 top + 8 bottom).
+const VOLUME_POPUP_HEIGHT = 96;
+
 function TwitchIcon({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="#9146ff" style={{ flexShrink: 0 }}>
@@ -178,6 +181,16 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
     transition: 'background 0.15s',
   };
 
+  // Same window-edge logic as QualityPicker: open upward only if the popup top
+  // would land at least 40px below the window top, otherwise flip to downward.
+  const volumeButtonBarHeight = isMain ? 70 : 48;
+  const volumePopupTopIfUpward = bounds.y + bounds.height - volumeButtonBarHeight - VOLUME_POPUP_HEIGHT;
+  const volumeOpenUpward = volumePopupTopIfUpward >= 40;
+  const volumePopupStyle: React.CSSProperties = {
+    ...styles.volumePopup,
+    ...(volumeOpenUpward ? { bottom: '100%' } : { top: '100%' }),
+  };
+
   return (
     <div
       style={overlayStyle}
@@ -231,7 +244,7 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
               >
                 <button style={btnSt} onClick={e => { e.stopPropagation(); doMuteToggle(); }}>{isMainMuted ? <VolumeX size={S} /> : <Volume2 size={S} />}</button>
                 {volumeHovered && (
-                  <div style={styles.volumePopup} onClick={e => e.stopPropagation()}>
+                  <div style={volumePopupStyle} onClick={e => e.stopPropagation()}>
                     <input
                       type="range"
                       min={0}
@@ -262,7 +275,7 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
             >
               <button style={btnSt} onClick={e => { e.stopPropagation(); doMuteToggle(); }}>{isSlotMuted(slotIndex) ? <VolumeX size={S} /> : <Volume2 size={S} />}</button>
               {volumeHovered && (
-                <div style={styles.volumePopup} onClick={e => e.stopPropagation()}>
+                <div style={volumePopupStyle} onClick={e => e.stopPropagation()}>
                   <input
                     type="range"
                     min={0}
@@ -406,7 +419,6 @@ const styles: Record<string, React.CSSProperties> = {
   },
   volumePopup: {
     position: 'absolute',
-    bottom: '100%',
     left: '50%',
     transform: 'translateX(-50%)',
     background: 'rgba(0,0,0,0.8)',
