@@ -119,7 +119,9 @@ export const en = {
 
   // TopBar notifications
   topbar_streamlinkMissing: 'Streamlink not found — streams will not play',
+  topbar_streamlinkChecking: 'Checking streamlink installation…',
   topbar_streamlinkDownloading: 'Downloading streamlink… {progress}%',
+  topbar_streamlinkExtracting: 'Extracting streamlink…',
   topbar_appUpdate: 'App update available: v{version}',
   topbar_streamlinkUpdate: 'Streamlink update available: v{version}',
   topbar_viewRelease: 'View release ↗',

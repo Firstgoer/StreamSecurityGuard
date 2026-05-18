@@ -12,8 +12,10 @@ interface GithubRelease {
 export interface StreamlinkStatus {
   available: boolean;
   version?: string;
+  checking?: boolean;
   downloading?: boolean;
   progress?: number;
+  extracting?: boolean;
 }
 
 const EXTENDED_ENV = (() => {
@@ -37,6 +39,7 @@ export class StreamlinkResolver {
   }
 
   async resolve(): Promise<string> {
+    this.push({ available: false, checking: true });
     const version = await this.tryBinary('streamlink');
     if (version) {
       this.streamlinkVersion = version;
@@ -100,6 +103,7 @@ export class StreamlinkResolver {
         this.push({ available: false, downloading: true, progress });
       });
 
+      this.push({ available: false, extracting: true });
       await this.extractZip(zipPath, this.cacheDir);
       try { fs.unlinkSync(zipPath); } catch { /* ignore */ }
 

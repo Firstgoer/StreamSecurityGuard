@@ -121,7 +121,9 @@ export const ru: Translations = {
 
   // TopBar notifications
   topbar_streamlinkMissing: 'Streamlink не найден — стримы не будут воспроизводиться',
+  topbar_streamlinkChecking: 'Проверка установки streamlink…',
   topbar_streamlinkDownloading: 'Загрузка streamlink… {progress}%',
+  topbar_streamlinkExtracting: 'Распаковка streamlink…',
   topbar_appUpdate: 'Доступно обновление приложения: v{version}',
   topbar_streamlinkUpdate: 'Доступно обновление streamlink: v{version}',
   topbar_viewRelease: 'Смотреть релиз ↗',

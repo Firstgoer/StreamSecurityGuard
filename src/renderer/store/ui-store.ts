@@ -4,8 +4,10 @@ import { Preset, Quality } from '../../shared/types';
 export interface StreamlinkStatus {
   available: boolean;
   version?: string;
+  checking?: boolean;
   downloading?: boolean;
   progress?: number;
+  extracting?: boolean;
 }
 
 export interface UpdateInfo {

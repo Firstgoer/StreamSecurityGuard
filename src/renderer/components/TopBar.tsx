@@ -37,8 +37,10 @@ export default function TopBar({ mainBounds }: Props) {
     return () => window.removeEventListener('mousemove', onMove);
   }, [mbX, mbW]);
 
-  const showMissing = streamlinkStatus !== null && !streamlinkStatus?.available && !streamlinkStatus?.downloading;
+  const showMissing = streamlinkStatus !== null && !streamlinkStatus?.available && !streamlinkStatus?.checking && !streamlinkStatus?.downloading && !streamlinkStatus?.extracting;
+  const showChecking = !!streamlinkStatus?.checking;
   const showDownloading = !!streamlinkStatus?.downloading;
+  const showExtracting = !!streamlinkStatus?.extracting;
   const showAppUpdate = !!(updateInfo?.app && dismissedUpdates.app !== updateInfo.app.latestVersion);
   const showSlUpdate = !!(updateInfo?.streamlink && dismissedUpdates.streamlink !== updateInfo.streamlink.latestVersion);
 
@@ -133,11 +135,21 @@ export default function TopBar({ mainBounds }: Props) {
           <span style={styles.bannerText}>{t('topbar_streamlinkMissing')}</span>
         </div>
       )}
+      {showChecking && (
+        <div style={{ ...styles.banner, background: '#1c2a1c', borderTop: '1px solid #166534' }}>
+          <span style={styles.bannerText}>{t('topbar_streamlinkChecking')}</span>
+        </div>
+      )}
       {showDownloading && (
         <div style={{ ...styles.banner, background: '#1e3a5f', borderTop: '1px solid #1d4ed8' }}>
           <span style={styles.bannerText}>
             {t('topbar_streamlinkDownloading').replace('{progress}', String(streamlinkStatus?.progress ?? 0))}
           </span>
+        </div>
+      )}
+      {showExtracting && (
+        <div style={{ ...styles.banner, background: '#1e3a5f', borderTop: '1px solid #1d4ed8' }}>
+          <span style={styles.bannerText}>{t('topbar_streamlinkExtracting')}</span>
         </div>
       )}
     </div>
