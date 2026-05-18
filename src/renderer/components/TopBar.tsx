@@ -12,7 +12,7 @@ interface Props { mainBounds?: SlotBounds; }
 
 export default function TopBar({ mainBounds }: Props) {
   const t = useTranslation();
-  const { setSettingsOpen, setHelpOpen, streamlinkStatus, updateInfo, dismissedUpdates, dismissUpdate, appVersion } = uiStore();
+  const { setSettingsOpen, setHelpOpen, streamlinkStatus, updateInfo, updateReady, dismissedUpdates, dismissUpdate, appVersion } = uiStore();
   const slots = streamsStore(s => s.slots);
   const [visible, setVisible] = useState(true);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
@@ -73,12 +73,22 @@ export default function TopBar({ mainBounds }: Props) {
               <span style={styles.versionText}>v{appVersion}</span>
               {showAppUpdate && (
                 <>
-                  <button
-                    style={styles.updateBtn}
-                    title={`v${updateInfo?.app?.latestVersion} available`}
-                    onClick={() => window.electronAPI.openExternal(updateInfo?.app?.releaseUrl ?? '')}
-                  ><ArrowUp size={11} /></button>
-                  <button style={styles.dismissUpdateBtn} onClick={() => dismissUpdate('app', updateInfo?.app?.latestVersion ?? '')}><X size={9} /></button>
+                  {updateReady ? (
+                    <button
+                      style={{ ...styles.updateBtn, color: '#22c55e' }}
+                      title="Restart to install update"
+                      onClick={() => window.electronAPI.installUpdate()}
+                    ><ArrowUp size={11} /></button>
+                  ) : (
+                    <button
+                      style={styles.updateBtn}
+                      title={`v${updateInfo?.app?.latestVersion} available — downloading…`}
+                      onClick={() => window.electronAPI.openExternal(updateInfo?.app?.releaseUrl ?? '')}
+                    ><ArrowUp size={11} /></button>
+                  )}
+                  {!updateReady && (
+                    <button style={styles.dismissUpdateBtn} onClick={() => dismissUpdate('app', updateInfo?.app?.latestVersion ?? '')}><X size={9} /></button>
+                  )}
                 </>
               )}
             </span>

@@ -1,6 +1,8 @@
-import { app, BrowserWindow, WebContentsView, nativeImage } from 'electron';
+import { app, BrowserWindow, WebContentsView, nativeImage, ipcMain } from 'electron';
 import './main/logger';
+import log from 'electron-log';
 import * as path from 'path';
+import { autoUpdater } from 'electron-updater';
 import { WebContentsManager } from './main/webcontents-manager';
 import { StreamlinkManager } from './main/streamlink-manager';
 import { StreamlinkResolver } from './main/streamlink-resolver';
@@ -9,11 +11,7 @@ import { ChatManager } from './main/chat-manager';
 import { SessionStore } from './main/session-store';
 import { TwitchClient } from './main/twitch-client';
 import { registerIpcHandlers } from './main/ipc-handlers';
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-if (require('electron-squirrel-startup')) {
-  app.quit();
-}
+import { IPC } from './shared/ipc-channels';
 
 app.setName('StreamSecurityGuard');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -92,10 +90,31 @@ function createWindow() {
       // Validate stored token in background; refresh silently if expired.
       twitch.validateAndRefresh().then(token => slm.setToken(token));
     }
+    if (app.isPackaged) {
+      autoUpdater.logger = log;
+      autoUpdater.autoDownload = true;
+      autoUpdater.autoInstallOnAppQuit = true;
+      autoUpdater.on('update-available', (info) => {
+        try {
+          uiShell.webContents.send(IPC.UPDATE_AVAILABLE, {
+            app: { latestVersion: info.version, releaseUrl: '' },
+          });
+        } catch { /* renderer closed */ }
+      });
+      autoUpdater.on('update-downloaded', () => {
+        try { uiShell.webContents.send(IPC.UPDATE_READY); } catch { /* renderer closed */ }
+      });
+      autoUpdater.checkForUpdates().catch(() => { /* network unavailable */ });
+      setInterval(() => {
+        autoUpdater.checkForUpdates().catch(() => { /* network unavailable */ });
+      }, 4 * 60 * 60 * 1000);
+      ipcMain.handle(IPC.INSTALL_UPDATE, () => { autoUpdater.quitAndInstall(); });
+    }
+
     // Resolve streamlink binary in background; update checker starts after resolution.
     resolver.resolve().then(binaryPath => {
       slm.setBinaryPath(binaryPath);
-      const checker = new UpdateChecker(app.getVersion(), resolver.streamlinkVersion, uiShell.webContents);
+      const checker = new UpdateChecker(resolver.streamlinkVersion, uiShell.webContents);
       checker.start();
     }).catch((err: unknown) => {
       console.error('[resolver] streamlink resolution failed:', err);

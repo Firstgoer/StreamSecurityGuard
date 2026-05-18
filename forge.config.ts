@@ -1,5 +1,4 @@
 import type { ForgeConfig } from '@electron-forge/shared-types';
-import { MakerSquirrel } from '@electron-forge/maker-squirrel';
 import { MakerDMG } from '@electron-forge/maker-dmg';
 import { MakerDeb } from '@electron-forge/maker-deb';
 import { MakerRpm } from '@electron-forge/maker-rpm';
@@ -21,11 +20,6 @@ const config: ForgeConfig = {
   },
   rebuildConfig: {},
   makers: [
-    new MakerSquirrel({
-      name: 'StreamSecurityGuard',
-      exe: 'StreamSecurityGuard.exe',
-      setupIcon: './assets/icon.ico'
-    }),
     new MakerDMG({
       name: 'StreamSecurityGuard',
       format: 'ULFO',

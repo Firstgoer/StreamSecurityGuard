@@ -84,6 +84,9 @@ const electronApi = {
       ipcRenderer.on(IPC.STREAMLINK_STATUS, (_e, status) => cb(status)),
   onUpdateAvailable: (cb: (info: { app?: UpdateInfo; streamlink?: UpdateInfo }) => void) =>
       ipcRenderer.on(IPC.UPDATE_AVAILABLE, (_e, info) => cb(info)),
+  onUpdateReady: (cb: () => void) =>
+      ipcRenderer.on(IPC.UPDATE_READY, () => cb()),
+  installUpdate: () => ipcRenderer.invoke(IPC.INSTALL_UPDATE),
 
   openExternal: (url: string) => ipcRenderer.invoke(IPC.OPEN_EXTERNAL, url),
   chatUpdate: (args: { open: boolean; channel: string | null; x: number; y: number; width: number; height: number }) =>

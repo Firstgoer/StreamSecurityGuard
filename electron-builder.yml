@@ -1,0 +1,34 @@
+appId: com.firstgoer.streamsecurityguard
+productName: StreamSecurityGuard
+copyright: Copyright © 2025 Eugene Ivanov
+
+directories:
+  output: dist
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: assets/icon.ico
+  artifactName: StreamSecurityGuard-Setup-${version}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: StreamSecurityGuard
+  installerIcon: assets/icon.ico
+  uninstallerIcon: assets/icon.ico
+  installerHeaderIcon: assets/icon.ico
+  installerSidebar: assets/installer-sidebar.bmp
+  uninstallerSidebar: assets/installer-sidebar.bmp
+  deleteAppDataOnUninstall: false
+
+publish:
+  provider: github
+  owner: Firstgoer
+  repo: StreamSecurityGuard-releases
+  releaseType: release

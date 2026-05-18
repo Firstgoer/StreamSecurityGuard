@@ -41,9 +41,13 @@ export const IPC = {
   // Stats
   SET_STATS_ENABLED:   'stream:set-stats-enabled',
 
+  // Renderer → Main (update)
+  INSTALL_UPDATE:     'update:install',
+
   // Main → Renderer (one-way push)
   STREAMLINK_STATUS:  'streamlink:status',
   UPDATE_AVAILABLE:   'update:available',
+  UPDATE_READY:       'update:ready',
   STREAM_STATUS:       'stream:status',
   STREAM_DELAY:        'stream:delay',
   STREAM_STATS:        'stream:stats',

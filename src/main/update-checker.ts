@@ -8,16 +8,13 @@ export interface UpdateInfo {
 }
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
-const APP_MANIFEST_URL = 'https://gist.githubusercontent.com/Firstgoer/7bddf4f9939ce5880dcd4c654756fa4a/raw/latest.json';
 
 export class UpdateChecker {
-  private readonly appVersion: string;
   private readonly streamlinkVersion: string | null;
   private readonly ui: WebContents;
   private timer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(appVersion: string, streamlinkVersion: string | null, ui: WebContents) {
-    this.appVersion = appVersion;
+  constructor(streamlinkVersion: string | null, ui: WebContents) {
     this.streamlinkVersion = streamlinkVersion;
     this.ui = ui;
   }
@@ -32,48 +29,22 @@ export class UpdateChecker {
   }
 
   private async check(): Promise<void> {
+    if (!this.streamlinkVersion) return;
     try {
-      const [appManifest, slRelease] = await Promise.all([
-        this.fetchAppManifest(),
-        this.fetchLatest('streamlink/streamlink'),
-      ]);
-
-      const result: { app?: UpdateInfo; streamlink?: UpdateInfo } = {};
-
-      if (appManifest && this.isNewer(appManifest.version, this.appVersion)) {
-        result.app = {
-          latestVersion: appManifest.version,
-          releaseUrl: appManifest.url,
-        };
-      }
-      if (slRelease && this.streamlinkVersion && this.isNewer(slRelease.tag_name, this.streamlinkVersion)) {
-        result.streamlink = {
-          latestVersion: slRelease.tag_name.replace(/^v/, ''),
-          releaseUrl: slRelease.html_url,
-        };
-      }
-
-      if (result.app || result.streamlink) {
-        try { this.ui.send(IPC.UPDATE_AVAILABLE, result); } catch { /* renderer closed */ }
+      const slRelease = await this.fetchLatest('streamlink/streamlink');
+      if (slRelease && this.isNewer(slRelease.tag_name, this.streamlinkVersion)) {
+        try {
+          this.ui.send(IPC.UPDATE_AVAILABLE, {
+            streamlink: {
+              latestVersion: slRelease.tag_name.replace(/^v/, ''),
+              releaseUrl: slRelease.html_url,
+            },
+          });
+        } catch { /* renderer closed */ }
       }
     } catch {
       // Silent failure — network down or rate limited
     }
-  }
-
-  private fetchAppManifest(): Promise<{ version: string; url: string } | null> {
-    return new Promise(resolve => {
-      https.get(APP_MANIFEST_URL, { headers: { 'User-Agent': 'StreamSecurityGuard' } }, res => {
-        const chunks: Buffer[] = [];
-        res.on('data', (c: Buffer) => chunks.push(c));
-        res.on('end', () => {
-          try {
-            if (res.statusCode && res.statusCode >= 400) return resolve(null);
-            resolve(JSON.parse(Buffer.concat(chunks).toString()));
-          } catch { resolve(null); }
-        });
-      }).on('error', () => resolve(null));
-    });
   }
 
   private fetchLatest(repo: string): Promise<{ tag_name: string; html_url: string } | null> {

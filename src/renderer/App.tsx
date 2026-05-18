@@ -117,6 +117,10 @@ export default function App() {
       uiStore.getState().setUpdateInfo(info);
     });
 
+    window.electronAPI.onUpdateReady(() => {
+      uiStore.getState().setUpdateReady(true);
+    });
+
     window.electronAPI.onPrefsInit((prefs, presets, streamQualities, appVersion: string) => {
       if (appVersion) uiStore.getState().setAppVersion(appVersion);
       audioStore.getState().setMode(prefs.audioMode);

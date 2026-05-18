@@ -37,6 +37,7 @@ interface UiState {
   locale:           'en' | 'ru';
   streamlinkStatus: StreamlinkStatus | null;
   updateInfo:       { app?: UpdateInfo; streamlink?: UpdateInfo } | null;
+  updateReady:      boolean;
   dismissedUpdates: { app?: string; streamlink?: string };
   appVersion:       string | null;
   setChatOpen:            (v: boolean) => void;
@@ -56,6 +57,7 @@ interface UiState {
   setLocale:              (locale: 'en' | 'ru') => void;
   setStreamlinkStatus:    (status: StreamlinkStatus | null) => void;
   setUpdateInfo:          (info: { app?: UpdateInfo; streamlink?: UpdateInfo } | null) => void;
+  setUpdateReady:         (v: boolean) => void;
   dismissUpdate:          (kind: 'app' | 'streamlink', version: string) => void;
   setAppVersion:          (v: string) => void;
 }
@@ -75,6 +77,7 @@ export const uiStore = create<UiState>((set, get) => ({
   locale:           'en',
   streamlinkStatus: null,
   updateInfo:       null,
+  updateReady:      false,
   dismissedUpdates: {},
   appVersion:       null,
   setChatOpen:            (chatOpen) => set({ chatOpen }),
@@ -93,6 +96,7 @@ export const uiStore = create<UiState>((set, get) => ({
   setLocale:              (locale) => set({ locale }),
   setStreamlinkStatus:    (streamlinkStatus) => set({ streamlinkStatus }),
   setUpdateInfo:          (updateInfo) => set({ updateInfo }),
+  setUpdateReady:         (updateReady) => set({ updateReady }),
   dismissUpdate:          (kind, version) => set(s => ({ dismissedUpdates: { ...s.dismissedUpdates, [kind]: version } })),
   setAppVersion:          (appVersion) => set({ appVersion }),
   getSavedQuality:        (channel) => {
