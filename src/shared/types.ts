@@ -44,6 +44,7 @@ export interface Preferences {
   savePauseState: boolean;
   saveQualityState: boolean;
   locale?: 'en' | 'ru';
+  hardwareAcceleration: boolean;
 }
 
 export interface WindowBounds {

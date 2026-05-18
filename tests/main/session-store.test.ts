@@ -57,4 +57,15 @@ describe('SessionStore', () => {
     store.setLocale('ru');
     expect(store.getPreferences().locale).toBe('ru');
   });
+
+  it('hardwareAcceleration defaults to true', () => {
+    const store = setupStore();
+    expect(store.getPreferences().hardwareAcceleration).toBe(true);
+  });
+
+  it('setHardwareAcceleration persists to preferences', () => {
+    const store = setupStore();
+    store.setHardwareAcceleration(false);
+    expect(store.getPreferences().hardwareAcceleration).toBe(false);
+  });
 });
