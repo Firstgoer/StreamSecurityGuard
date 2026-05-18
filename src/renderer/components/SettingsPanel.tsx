@@ -41,7 +41,8 @@ export default function SettingsPanel() {
   const t = useTranslation();
   const { setSettingsOpen, auth, setAuth, presets, setPresets, lowLatency, setLowLatency,
           savePauseState, setSavePauseState, saveQualityState, setSaveQualityState,
-          streamQualities, clearStreamQualities: clearLocalQualities } = uiStore();
+          streamQualities, clearStreamQualities: clearLocalQualities,
+          hardwareAcceleration, setHardwareAcceleration, appliedHardwareAcceleration } = uiStore();
   const { mode, setMode } = audioStore();
   const { slotCount, windowWidth, windowHeight } = layoutStore();
   const { chatOpen } = uiStore();
@@ -210,6 +211,28 @@ export default function SettingsPanel() {
                 <Switch checked={lowLatency} onChange={async () => { const next = !lowLatency; setLowLatency(next); await window.electronAPI.setLowLatency(next); }} />
               </Row>
               {lowLatency && <div style={styles.hint}>{t('settings_lowLatencyHint')}</div>}
+            </div>
+            <div>
+              <Row label={t('settings_hardwareAccel')}>
+                <Switch
+                  checked={hardwareAcceleration}
+                  onChange={async () => {
+                    const next = !hardwareAcceleration;
+                    setHardwareAcceleration(next);
+                    await window.electronAPI.setHardwareAcceleration(next);
+                  }}
+                />
+              </Row>
+              {hardwareAcceleration !== appliedHardwareAcceleration ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                  <span style={styles.hint}>{t('settings_restartRequired')}</span>
+                  <button style={styles.smallBtn} onClick={() => window.electronAPI.restartApp()}>
+                    {t('settings_restartNow')}
+                  </button>
+                </div>
+              ) : (
+                <div style={styles.hint}>{t('settings_hardwareAccelHint')}</div>
+              )}
             </div>
             <div>
               <Row label={t('settings_qualityMemory')}>
