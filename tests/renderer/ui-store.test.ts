@@ -4,6 +4,26 @@ beforeEach(() => {
   uiStore.setState({ locale: 'en' });
 });
 
+describe('uiStore hardwareAcceleration', () => {
+  beforeEach(() => {
+    uiStore.setState({ hardwareAcceleration: true, appliedHardwareAcceleration: true });
+  });
+
+  it('defaults to true', () => {
+    expect(uiStore.getState().hardwareAcceleration).toBe(true);
+  });
+
+  it('setHardwareAcceleration updates the value', () => {
+    uiStore.getState().setHardwareAcceleration(false);
+    expect(uiStore.getState().hardwareAcceleration).toBe(false);
+  });
+
+  it('setAppliedHardwareAcceleration updates the applied value', () => {
+    uiStore.getState().setAppliedHardwareAcceleration(false);
+    expect(uiStore.getState().appliedHardwareAcceleration).toBe(false);
+  });
+});
+
 describe('uiStore locale', () => {
   it('defaults to en', () => {
     expect(uiStore.getState().locale).toBe('en');

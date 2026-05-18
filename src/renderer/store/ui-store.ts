@@ -40,6 +40,8 @@ interface UiState {
   updateReady:      boolean;
   dismissedUpdates: { app?: string; streamlink?: string };
   appVersion:       string | null;
+  hardwareAcceleration:        boolean;
+  appliedHardwareAcceleration: boolean;
   setChatOpen:            (v: boolean) => void;
   setEditMode:            (v: boolean) => void;
   setSettingsOpen:        (v: boolean) => void;
@@ -60,6 +62,8 @@ interface UiState {
   setUpdateReady:         (v: boolean) => void;
   dismissUpdate:          (kind: 'app' | 'streamlink', version: string) => void;
   setAppVersion:          (v: string) => void;
+  setHardwareAcceleration:        (v: boolean) => void;
+  setAppliedHardwareAcceleration: (v: boolean) => void;
 }
 
 export const uiStore = create<UiState>((set, get) => ({
@@ -80,6 +84,8 @@ export const uiStore = create<UiState>((set, get) => ({
   updateReady:      false,
   dismissedUpdates: {},
   appVersion:       null,
+  hardwareAcceleration:        true,
+  appliedHardwareAcceleration: true,
   setChatOpen:            (chatOpen) => set({ chatOpen }),
   setEditMode:            (editMode) => set({ editMode }),
   setSettingsOpen:        (settingsOpen) => set({ settingsOpen }),
@@ -99,6 +105,8 @@ export const uiStore = create<UiState>((set, get) => ({
   setUpdateReady:         (updateReady) => set({ updateReady }),
   dismissUpdate:          (kind, version) => set(s => ({ dismissedUpdates: { ...s.dismissedUpdates, [kind]: version } })),
   setAppVersion:          (appVersion) => set({ appVersion }),
+  setHardwareAcceleration:        (hardwareAcceleration) => set({ hardwareAcceleration }),
+  setAppliedHardwareAcceleration: (appliedHardwareAcceleration) => set({ appliedHardwareAcceleration }),
   getSavedQuality:        (channel) => {
     const { saveQualityState, streamQualities } = get();
     return saveQualityState ? (streamQualities[channel] ?? 'best') : 'best';

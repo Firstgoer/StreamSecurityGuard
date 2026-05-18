@@ -121,7 +121,7 @@ export default function App() {
       uiStore.getState().setUpdateReady(true);
     });
 
-    window.electronAPI.onPrefsInit((prefs, presets, streamQualities, appVersion: string) => {
+    window.electronAPI.onPrefsInit((prefs, presets, streamQualities, appVersion: string, appliedHardwareAcceleration: boolean) => {
       if (appVersion) uiStore.getState().setAppVersion(appVersion);
       audioStore.getState().setMode(prefs.audioMode);
       uiStore.getState().setChatOpen(prefs.chatPanelOpen);
@@ -131,6 +131,8 @@ export default function App() {
       uiStore.getState().setPresets(presets ?? []);
       uiStore.getState().setStreamQualities(streamQualities ?? {});
       uiStore.getState().setLocale(prefs.locale ?? 'en');
+      uiStore.getState().setHardwareAcceleration(prefs.hardwareAcceleration ?? true);
+      uiStore.getState().setAppliedHardwareAcceleration(appliedHardwareAcceleration);
     });
 
     // Release magnifier on middle-button up anywhere in the window
