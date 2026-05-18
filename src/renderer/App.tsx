@@ -10,6 +10,7 @@ import TopBar from './components/TopBar';
 import EditMode from './components/EditMode';
 import SettingsPanel from './components/SettingsPanel';
 import HelpOverlay from './components/HelpOverlay';
+import ImportPresetModal from './components/ImportPresetModal';
 import type {ElectronAPI} from "../preload";
 
 declare const window: Window & { electronAPI: ElectronAPI };
@@ -19,6 +20,7 @@ export default function App() {
   const { slots } = streamsStore();
   const { chatOpen, editMode, settingsOpen, helpOpen, magnifiedSlot } = uiStore();
   const [sessionReady, setSessionReady] = useState(false);
+  const [autoImportOpen, setAutoImportOpen] = useState(false);
   const pausedOnRestoreRef = useRef<Set<number>>(new Set());
 
   const layout = computeLayout({ slotCount, mainSlot, windowWidth, windowHeight, chatOpen });
@@ -61,6 +63,7 @@ export default function App() {
           }
         });
       }
+      if (!session || session.streams.every((ch: string | null) => !ch)) setAutoImportOpen(true);
       setSessionReady(true);
     });
 
@@ -298,6 +301,7 @@ export default function App() {
       {editMode && <EditMode />}
       {settingsOpen && <SettingsPanel />}
       {helpOpen && <HelpOverlay />}
+      {autoImportOpen && <ImportPresetModal onClose={() => setAutoImportOpen(false)} />}
     </div>
   );
 }
