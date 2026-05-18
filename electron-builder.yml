@@ -1,6 +1,6 @@
 appId: com.firstgoer.streamsecurityguard
 productName: StreamSecurityGuard
-copyright: Copyright © 2025 Eugene Ivanov
+copyright: Copyright © Eugene Ivanov
 
 directories:
   output: dist

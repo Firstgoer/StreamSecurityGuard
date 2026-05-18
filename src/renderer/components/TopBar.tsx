@@ -159,7 +159,9 @@ export default function TopBar({ mainBounds }: Props) {
       )}
       {showExtracting && (
         <div style={{ ...styles.banner, background: '#1e3a5f', borderTop: '1px solid #1d4ed8' }}>
-          <span style={styles.bannerText}>{t('topbar_streamlinkExtracting')}</span>
+          <span style={styles.bannerText}>
+            {t('topbar_streamlinkExtracting').replace('{progress}', String(streamlinkStatus?.progress ?? 0))}
+          </span>
         </div>
       )}
     </div>

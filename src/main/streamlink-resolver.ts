@@ -1,4 +1,4 @@
-import { execFile } from 'child_process';
+import { execFile, spawn } from 'child_process';
 import * as https from 'https';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -103,8 +103,10 @@ export class StreamlinkResolver {
         this.push({ available: false, downloading: true, progress });
       });
 
-      this.push({ available: false, extracting: true });
-      await this.extractZip(zipPath, this.cacheDir);
+      this.push({ available: false, extracting: true, progress: 0 });
+      await this.extractZip(zipPath, this.cacheDir, progress => {
+        this.push({ available: false, extracting: true, progress });
+      });
       try { fs.unlinkSync(zipPath); } catch { /* ignore */ }
 
       const exePath = this.findExe(this.cacheDir);
@@ -157,14 +159,31 @@ export class StreamlinkResolver {
     });
   }
 
-  private extractZip(zipPath: string, destDir: string): Promise<void> {
+  private extractZip(zipPath: string, destDir: string, onProgress: (p: number) => void): Promise<void> {
     return new Promise((resolve, reject) => {
-      execFile(
-        'powershell.exe',
-        ['-NoProfile', '-Command', `Expand-Archive -Path "${zipPath}" -DestinationPath "${destDir}" -Force`],
-        { timeout: 60000 },
-        err => { if (err) reject(err); else resolve(); }
-      );
+      const zp = zipPath.replace(/'/g, "''");
+      const dd = destDir.replace(/'/g, "''");
+      const ps = spawn('powershell.exe', [
+        '-NoProfile', '-Command',
+        `Add-Type -Assembly System.IO.Compression.FileSystem;` +
+        `$z=[System.IO.Compression.ZipFile]::OpenRead('${zp}');` +
+        `$n=$z.Entries.Count;$i=0;` +
+        `foreach($e in $z.Entries){` +
+          `$d=[System.IO.Path]::Combine('${dd}',$e.FullName);` +
+          `$p=[System.IO.Path]::GetDirectoryName($d);` +
+          `if(!(Test-Path $p)){New-Item -ItemType Directory -Path $p -Force|Out-Null}` +
+          `if($e.Name -ne ''){[System.IO.Compression.ZipFileExtensions]::ExtractToFile($e,$d,$true)}` +
+          `$i++;Write-Output "$i/$n"` +
+        `};$z.Dispose()`
+      ]);
+      ps.stdout.on('data', (chunk: Buffer) => {
+        for (const line of chunk.toString().split('\n')) {
+          const m = line.trim().match(/^(\d+)\/(\d+)$/);
+          if (m) onProgress(Math.round(parseInt(m[1]) / parseInt(m[2]) * 100));
+        }
+      });
+      ps.on('close', code => { if (code !== 0) reject(new Error(`powershell exit ${code}`)); else resolve(); });
+      ps.on('error', reject);
     });
   }
 
