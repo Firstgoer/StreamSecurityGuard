@@ -2,7 +2,7 @@ import { WebContentsView, BrowserWindow, session } from 'electron';
 import {installChromeWebStore, installExtension} from "electron-chrome-web-store";
 
 const CHAT_PARTITION = 'persist:chat';
-const SEVEN_TV_EXT_ID = 'ammjkodgmmoknidbanneddgankgfejfh';
+const SEVEN_TV_EXT_ID = 'lppmekppnliemjclknbagdhoocikieoi';
 
 export interface ChatUpdateArgs {
   open: boolean;
