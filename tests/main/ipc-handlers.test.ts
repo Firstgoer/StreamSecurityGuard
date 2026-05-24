@@ -198,4 +198,20 @@ describe('registerIpcHandlers', () => {
     expect(playerLoadCalls).toHaveLength(1);
     expect(playerLoadCalls[0][2]).toBe('https://example.com/second.m3u8');
   });
+
+  test('REMOVE_STREAM during ADD_STREAM suppresses inflight sendToView', async () => {
+    let resolveHls!: (url: string) => void;
+    mockSlm.getHlsUrl.mockReturnValueOnce(new Promise<string>(res => { resolveHls = res; }));
+
+    const add = handlers[IPC.ADD_STREAM](ev, 0, 'ch', 'best');
+    await handlers[IPC.REMOVE_STREAM](ev, 0);
+
+    resolveHls('https://example.com/stream.m3u8');
+    await add;
+
+    const playerLoadCalls = (mockWcm.sendToView as jest.Mock).mock.calls.filter(
+      ([, channel]) => channel === IPC.PLAYER_LOAD
+    );
+    expect(playerLoadCalls).toHaveLength(0);
+  });
 });

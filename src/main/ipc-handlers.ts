@@ -85,6 +85,7 @@ export function registerIpcHandlers(
     startStream(slotIndex, channel, quality));
 
   ipcMain.handle(IPC.REMOVE_STREAM, (_e, slotIndex: number) => {
+    streamGeneration.set(slotIndex, (streamGeneration.get(slotIndex) ?? 0) + 1);
     slm.killSlot(slotIndex);
     wcm.destroyView(slotIndex);
     ui.send(IPC.STREAM_STATUS, slotIndex, 'empty');
@@ -125,6 +126,7 @@ export function registerIpcHandlers(
 
   ipcMain.handle(IPC.SET_SLOT_COUNT, (_e, boundsMap: Record<number, SlotBounds>, removedSlots: number[]) => {
     for (const idx of removedSlots) {
+      streamGeneration.set(idx, (streamGeneration.get(idx) ?? 0) + 1);
       slm.killSlot(idx);
       wcm.destroyView(idx);
     }
