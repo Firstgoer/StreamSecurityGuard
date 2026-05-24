@@ -23,7 +23,12 @@
     "preset": "ts-jest",
     "testEnvironment": "node",
     "testMatch": [
-      "**/tests/**/*.test.ts"
+      "**/tests/**/*.test.ts",
+      "**/tests/**/*.test.tsx"
+    ],
+    "setupFilesAfterEnv": ["<rootDir>/tests/setup/jest-setup.ts"],
+    "transformIgnorePatterns": [
+      "/node_modules/(?!(lucide-react)/)"
     ],
     "moduleNameMapper": {
       "^electron$": "<rootDir>/tests/__mocks__/electron.ts",
@@ -46,6 +51,9 @@
     "@electron-forge/plugin-fuses": "^7.11.1",
     "@electron-forge/plugin-webpack": "^7.11.1",
     "@electron/fuses": "^1.8.0",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
+    "@testing-library/user-event": "^14.6.1",
     "@types/jest": "^29.5.14",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
@@ -61,6 +69,7 @@
     "eslint-plugin-import": "^2.32.0",
     "fork-ts-checker-webpack-plugin": "^7.3.0",
     "jest": "^29.7.0",
+    "jest-environment-jsdom": "^29.7.0",
     "node-loader": "^2.1.0",
     "style-loader": "^3.3.4",
     "ts-jest": "^29.4.9",
