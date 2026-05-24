@@ -19,7 +19,7 @@ contextBridge.exposeInMainWorld('streamAPI', {
     ipcRenderer.on(IPC.PLAYER_STATS_TOGGLE, (_e, enabled: boolean) => cb(enabled)),
   reportDelay:  (delay: number)  => ipcRenderer.send(IPC.PLAYER_DELAY_REPORT, delay),
   reportStatus: (status: string) => ipcRenderer.send(IPC.PLAYER_STATUS_REPORT, status),
-  reportStats:  (stats: { width: number; height: number; droppedFrames: number }) =>
+  reportStats:  (stats: { width: number; height: number; bufferLength: number; bandwidth: number }) =>
     ipcRenderer.send(IPC.PLAYER_STATS_REPORT, stats),
   fetchHls:     (url: string)    => ipcRenderer.invoke(IPC.PLAYER_FETCH_HLS, url),
 });

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BarChart2, Gauge, LayoutGrid, MessageSquare, Pause, Play, Plus, RotateCcw, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
+import { Gauge, LayoutGrid, MessageSquare, Pause, Play, Plus, RotateCcw, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
 import { SlotBounds } from '../../shared/types';
 import { layoutStore } from '../store/layout-store';
 import { streamsStore } from '../store/streams-store';
@@ -33,8 +33,7 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   const [hovered, setHovered] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
   const [volumeHovered, setVolumeHovered] = useState(false);
-  const [statsOpen, setStatsOpen] = useState(false);
-  const [streamStats, setStreamStats] = useState<{ width: number; height: number; droppedFrames: number } | null>(null);
+  const [streamStats, setStreamStats] = useState<{ width: number; height: number; bufferLength: number; bandwidth: number } | null>(null);
   const [infoLoading, setInfoLoading] = useState(false);
   const [streamInfo, setStreamInfo] = useState<{ viewerCount: number; startedAt: string } | null>(null);
   const [, setTick] = useState(0);
@@ -42,7 +41,7 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   const slot = streamsStore(s => s.slots[slotIndex]);
   const { setMainSlot } = layoutStore();
   const { mode, isSlotMuted, toggleMute, audioSlot } = audioStore();
-  const { setChatOpen, chatOpen } = uiStore();
+  const { setChatOpen, chatOpen, statsOpen } = uiStore();
 
   useEffect(() => {
     if (!hovered || !isMain || !slot?.channel) return;
@@ -62,7 +61,7 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   }, [hovered, isMain, streamInfo]);
 
   useEffect(() => {
-    window.electronAPI.onStreamStats((idx: number, stats: { width: number; height: number; droppedFrames: number }) => {
+    window.electronAPI.onStreamStats((idx: number, stats: { width: number; height: number; bufferLength: number; bandwidth: number }) => {
       if (idx === slotIndex) setStreamStats(stats);
     });
   }, [slotIndex]);
@@ -140,12 +139,6 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
     if (!slot.channel) return;
     streamsStore.getState().clearAvailableQualities(slotIndex);
     window.electronAPI.refreshStream(slotIndex, slot.channel, slot.quality);
-  }
-
-  function handleStatsToggle() {
-    const next = !statsOpen;
-    setStatsOpen(next);
-    window.electronAPI.setStatsEnabled(slotIndex, next);
   }
 
   function handleTogglePause() {
@@ -310,9 +303,6 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
           )}
           <button style={btnSt} onClick={e => { e.stopPropagation(); handleRefresh(); }}><RotateCcw size={S} /></button>
           <button style={btnSt} onClick={e => { e.stopPropagation(); setQualityOpen(v => !v); }}><SlidersHorizontal size={S} /></button>
-          {isMain && (
-            <button style={{ ...btnSt, color: statsOpen ? '#818cf8' : 'inherit' }} onClick={e => { e.stopPropagation(); handleStatsToggle(); }}><BarChart2 size={S} /></button>
-          )}
         </div>
       )}
 
@@ -338,8 +328,11 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
       {statsOpen && streamStats && isMain && (
         <div style={styles.statsCard}>
           <div style={styles.statsTitle}>{t('stats_title')}</div>
-          <div style={styles.statRow}>{streamStats.width}×{streamStats.height}</div>
-          <div style={styles.statRow}>{t('stats_dropped').replace('{n}', String(streamStats.droppedFrames))}</div>
+          {streamStats.width > 0 && streamStats.height > 0 && (
+            <div style={styles.statRow}>{streamStats.width}×{streamStats.height}</div>
+          )}
+          <div style={styles.statRow}>{t('stats_buffer').replace('{n}', String(streamStats.bufferLength))}</div>
+          <div style={styles.statRow}>{t('stats_bandwidth').replace('{n}', String(streamStats.bandwidth))}</div>
         </div>
       )}
 

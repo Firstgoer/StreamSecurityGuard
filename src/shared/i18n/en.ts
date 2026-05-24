@@ -119,7 +119,8 @@ export const en = {
 
   // Playback stats overlay
   stats_title: 'Playback stats',
-  stats_dropped: 'Dropped: {n}',
+  stats_buffer: 'Buffer: {n}s',
+  stats_bandwidth: 'BW: {n} kbps',
 
   // TopBar notifications
   topbar_streamlinkMissing: 'Streamlink not found — streams will not play',

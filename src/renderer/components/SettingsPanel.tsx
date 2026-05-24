@@ -42,7 +42,8 @@ export default function SettingsPanel() {
   const { setSettingsOpen, auth, setAuth, presets, setPresets, lowLatency, setLowLatency,
           savePauseState, setSavePauseState, saveQualityState, setSaveQualityState,
           streamQualities, clearStreamQualities: clearLocalQualities,
-          hardwareAcceleration, setHardwareAcceleration, appliedHardwareAcceleration } = uiStore();
+          hardwareAcceleration, setHardwareAcceleration, appliedHardwareAcceleration,
+          statsOpen, setStatsOpen } = uiStore();
   const { mode, setMode } = audioStore();
   const { slotCount, windowWidth, windowHeight } = layoutStore();
   const { chatOpen } = uiStore();
@@ -205,6 +206,9 @@ export default function SettingsPanel() {
                 <button style={{ ...styles.segBtn, ...(mode === 'multi' ? styles.segActive : {}) }} onClick={() => handleSetAudioMode('multi')}>{t('settings_audioMulti')}</button>
                 <button style={{ ...styles.segBtn, ...(mode === 'single' ? styles.segActive : {}) }} onClick={() => handleSetAudioMode('single')}>{t('settings_audioSingle')}</button>
               </div>
+            </Row>
+            <Row label={t('stats_title')}>
+              <Switch checked={statsOpen} onChange={() => setStatsOpen(!statsOpen)} />
             </Row>
             <div>
               <Row label={t('settings_lowLatency')}>

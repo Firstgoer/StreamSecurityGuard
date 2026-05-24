@@ -25,9 +25,10 @@ export class WebContentsManager {
         webSecurity: true,
       },
     });
-    // Insert before the last child (UI shell is always last, highest z-order)
-    const children = this.win.contentView.children;
-    this.win.contentView.addChildView(view, Math.max(0, children.length - 1));
+    // Insert just before the uiShell so streams always stay below it regardless
+    // of what other views (chat) may have been added above uiShell.
+    const uiShellIdx = this.win.contentView.children.indexOf(this.uiShell);
+    this.win.contentView.addChildView(view, Math.max(0, uiShellIdx));
     view.setBackgroundColor('#000000');
     const known = this.knownBounds.get(slotIndex);
     if (known) view.setBounds(known);
@@ -98,8 +99,8 @@ export class WebContentsManager {
     if (!view) return;
     // Move view to highest z-order among stream views (just before uiShell).
     this.win.contentView.removeChildView(view);
-    const count = this.win.contentView.children.length;
-    this.win.contentView.addChildView(view, Math.max(0, count - 1));
+    const uiShellIdx = this.win.contentView.children.indexOf(this.uiShell);
+    this.win.contentView.addChildView(view, Math.max(0, uiShellIdx));
     view.setBounds(bounds);
   }
 

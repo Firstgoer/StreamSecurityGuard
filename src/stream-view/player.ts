@@ -20,7 +20,7 @@ interface StreamAPI {
   onStatsEnabled: (cb: (enabled: boolean) => void) => void;
   reportDelay:  (delay: number) => void;
   reportStatus: (status: string) => void;
-  reportStats:  (stats: { width: number; height: number; droppedFrames: number }) => void;
+  reportStats:  (stats: { width: number; height: number; bufferLength: number; bandwidth: number }) => void;
   fetchHls: (url: string) => Promise<ArrayBuffer>;
 }
 
@@ -73,10 +73,16 @@ let statsInterval: ReturnType<typeof setInterval> | null = null;
 function sampleStats() {
   if (!hls || !video) return;
   const level = hls.currentLevel;
-  if (level < 0 || !hls.levels[level]) return;
-  const { width, height } = hls.levels[level];
-  const quality = video.getVideoPlaybackQuality();
-  window.streamAPI.reportStats({ width, height, droppedFrames: quality.droppedVideoFrames });
+  const hlsLevel = level >= 0 ? hls.levels[level] : null;
+  const width = (hlsLevel?.width || video.videoWidth) ?? 0;
+  const height = (hlsLevel?.height || video.videoHeight) ?? 0;
+  // bufferLength: seconds of media buffered ahead — low value means stream is struggling.
+  // droppedVideoFrames from the browser API is unreliable for MSE/HLS.js: it counts every
+  // SourceBuffer trim and quality-switch flush as a "drop", producing large numbers with no
+  // visible stutter.
+  const bufferLength = Math.round((hls.mainForwardBufferInfo?.len ?? 0) * 10) / 10;
+  const bandwidth = Math.round(hls.bandwidthEstimate / 1000); // kbps
+  window.streamAPI.reportStats({ width, height, bufferLength, bandwidth });
 }
 
 function sampleDelay() {

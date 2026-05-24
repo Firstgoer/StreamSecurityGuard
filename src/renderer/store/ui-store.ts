@@ -27,6 +27,8 @@ interface UiState {
   editMode:       boolean;
   settingsOpen:   boolean;
   helpOpen:       boolean;
+  importOpen:     boolean;
+  statsOpen:      boolean;
   magnifiedSlot:  number | null;
   auth:           AuthInfo | null;
   presets:        Preset[];
@@ -46,6 +48,8 @@ interface UiState {
   setEditMode:            (v: boolean) => void;
   setSettingsOpen:        (v: boolean) => void;
   setHelpOpen:            (v: boolean) => void;
+  setImportOpen:          (v: boolean) => void;
+  setStatsOpen:           (v: boolean) => void;
   setMagnifiedSlot:       (idx: number | null) => void;
   setAuth:                (auth: AuthInfo | null) => void;
   setPresets:             (presets: Preset[]) => void;
@@ -71,6 +75,8 @@ export const uiStore = create<UiState>((set, get) => ({
   editMode:       false,
   settingsOpen:   false,
   helpOpen:       false,
+  importOpen:     false,
+  statsOpen:      false,
   magnifiedSlot:  null,
   auth:             null,
   presets:          [],
@@ -90,6 +96,8 @@ export const uiStore = create<UiState>((set, get) => ({
   setEditMode:            (editMode) => set({ editMode }),
   setSettingsOpen:        (settingsOpen) => set({ settingsOpen }),
   setHelpOpen:            (helpOpen) => set({ helpOpen }),
+  setImportOpen:          (importOpen) => set({ importOpen }),
+  setStatsOpen:           (statsOpen) => set({ statsOpen }),
   setMagnifiedSlot:       (magnifiedSlot) => set({ magnifiedSlot }),
   setAuth:                (auth) => set({ auth }),
   setPresets:             (presets) => set({ presets }),

@@ -38,6 +38,7 @@ export const IPC = {
   RESTART_APP:                'app:restart',
   OPEN_EXTERNAL:              'shell:open-external',
   CHAT_UPDATE:                'chat:update',
+  SET_MODAL_OPEN:             'chat:set-modal-open',
   SET_ALWAYS_ON_TOP:          'win:always-on-top',
 
   // Stats

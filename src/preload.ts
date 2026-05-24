@@ -72,7 +72,7 @@ const electronApi = {
       ipcRenderer.on(IPC.STREAM_STATUS, (_e, idx, status) => cb(idx, status)),
   onStreamDelay:    (cb: (slotIndex: number, delay: number) => void) =>
       ipcRenderer.on(IPC.STREAM_DELAY, (_e, idx, delay) => cb(idx, delay)),
-  onStreamStats:    (cb: (slotIndex: number, stats: { width: number; height: number; droppedFrames: number }) => void) =>
+  onStreamStats:    (cb: (slotIndex: number, stats: { width: number; height: number; bufferLength: number; bandwidth: number }) => void) =>
       ipcRenderer.on(IPC.STREAM_STATS, (_e, idx, stats) => cb(idx, stats)),
   onAuthChanged:    (cb: (auth: AuthInfo) => void) =>
       ipcRenderer.on(IPC.AUTH_CHANGED, (_e, auth) => cb(auth)),
@@ -93,6 +93,7 @@ const electronApi = {
   openExternal: (url: string) => ipcRenderer.invoke(IPC.OPEN_EXTERNAL, url),
   chatUpdate: (args: { open: boolean; channel: string | null; x: number; y: number; width: number; height: number }) =>
       ipcRenderer.invoke(IPC.CHAT_UPDATE, args),
+  setModalOpen: (open: boolean) => ipcRenderer.invoke(IPC.SET_MODAL_OPEN, open),
   setAlwaysOnTop: (value: boolean) => ipcRenderer.invoke(IPC.SET_ALWAYS_ON_TOP, value),
 }
 

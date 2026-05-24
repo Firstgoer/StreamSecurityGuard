@@ -15,11 +15,13 @@ export interface ChatUpdateArgs {
 
 export class ChatManager {
   private readonly win: BrowserWindow;
+  private readonly uiShell: WebContentsView;
   private view: WebContentsView | null = null;
   private currentChannel: string | null = null;
 
-  constructor(win: BrowserWindow) {
+  constructor(win: BrowserWindow, uiShell: WebContentsView) {
     this.win = win;
+    this.uiShell = uiShell;
   }
 
   async init(): Promise<void> {
@@ -52,11 +54,25 @@ export class ChatManager {
       },
     });
     this.view.setBackgroundColor('#0d1117');
-    // Add above all other views (last child = highest z-order)
+    // Add above all views including uiShell so chat is clickable by default.
+    // setModalOpen() swaps the order when a modal needs to render on top.
     this.win.contentView.addChildView(this.view);
     this.view.setBounds(bounds);
     this.currentChannel = args.channel;
     this.view.webContents.loadURL(chatUrl(args.channel));
+  }
+
+  setModalOpen(open: boolean): void {
+    if (!this.view) return;
+    if (open) {
+      // Raise uiShell above chat so modals (settings, help, etc.) are visible
+      this.win.contentView.removeChildView(this.uiShell);
+      this.win.contentView.addChildView(this.uiShell);
+    } else {
+      // Raise chat above uiShell so it receives mouse events again
+      this.win.contentView.removeChildView(this.view);
+      this.win.contentView.addChildView(this.view);
+    }
   }
 
   private close(): void {

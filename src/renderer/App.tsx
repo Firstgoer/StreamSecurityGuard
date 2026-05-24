@@ -18,10 +18,10 @@ declare const window: Window & { electronAPI: ElectronAPI };
 export default function App() {
   const { slotCount, mainSlot, windowWidth, windowHeight, setWindowSize } = layoutStore();
   const { slots } = streamsStore();
-  const { chatOpen, editMode, settingsOpen, helpOpen, magnifiedSlot } = uiStore();
+  const { chatOpen, editMode, settingsOpen, helpOpen, importOpen, statsOpen, magnifiedSlot } = uiStore();
   const [sessionReady, setSessionReady] = useState(false);
-  const [autoImportOpen, setAutoImportOpen] = useState(false);
   const pausedOnRestoreRef = useRef<Set<number>>(new Set());
+  const prevStatsSlotRef = useRef<number | null>(null);
 
   const layout = computeLayout({ slotCount, mainSlot, windowWidth, windowHeight, chatOpen });
 
@@ -63,7 +63,7 @@ export default function App() {
           }
         });
       }
-      if (!session || session.streams.every((ch: string | null) => !ch)) setAutoImportOpen(true);
+      if (!session || session.streams.every((ch: string | null) => !ch)) uiStore.getState().setImportOpen(true);
       setSessionReady(true);
     });
 
@@ -150,14 +150,20 @@ export default function App() {
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return;
       const {
-        editMode, settingsOpen, helpOpen,
-        setHelpOpen, setEditMode, setChatOpen, setSettingsOpen,
+        editMode, settingsOpen, helpOpen, importOpen,
+        setHelpOpen, setEditMode, setChatOpen, setSettingsOpen, setImportOpen,
       } = uiStore.getState();
       const { mainSlot, setMainSlot } = layoutStore.getState();
       const slots = streamsStore.getState().slots;
       const mainChannel = mainSlot !== null ? slots[mainSlot]?.channel : null;
 
+      if (importOpen) {
+        if (e.key === 'Escape') setImportOpen(false);
+        return;
+      }
       if (e.key === '?') { setHelpOpen(!helpOpen); return; }
       if (e.key === 'Escape') {
         if (helpOpen) { setHelpOpen(false); return; }
@@ -264,6 +270,25 @@ export default function App() {
     });
   }, [chatOpen, mainSlot, slots, windowWidth, windowHeight]);
 
+  // Keep modal z-order correct relative to the chat view.
+  // chatOpen is included so that if a modal is already open when chat is toggled,
+  // the correct z-order is applied immediately after the chat view is created.
+  useEffect(() => {
+    window.electronAPI.setModalOpen(settingsOpen || helpOpen || editMode || importOpen);
+  }, [settingsOpen, helpOpen, editMode, importOpen, chatOpen]);
+
+  // Enable stats on the current main slot; disable it on the slot that was main before.
+  useEffect(() => {
+    const prev = prevStatsSlotRef.current;
+    if (prev !== null && prev !== mainSlot) {
+      window.electronAPI.setStatsEnabled(prev, false);
+    }
+    if (mainSlot !== null) {
+      window.electronAPI.setStatsEnabled(mainSlot, statsOpen);
+    }
+    prevStatsSlotRef.current = mainSlot;
+  }, [statsOpen, mainSlot]);
+
   const magnW = Math.round(windowWidth * 0.6);
   const magnH = Math.round(magnW * 9 / 16);
   const magnX = Math.round((windowWidth - magnW) / 2);
@@ -301,7 +326,7 @@ export default function App() {
       {editMode && <EditMode />}
       {settingsOpen && <SettingsPanel />}
       {helpOpen && <HelpOverlay />}
-      {autoImportOpen && <ImportPresetModal onClose={() => setAutoImportOpen(false)} />}
+      {importOpen && <ImportPresetModal onClose={() => uiStore.getState().setImportOpen(false)} />}
     </div>
   );
 }

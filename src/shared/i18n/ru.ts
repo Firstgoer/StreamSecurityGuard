@@ -121,7 +121,8 @@ export const ru: Translations = {
 
   // Playback stats overlay
   stats_title: 'Статистика воспроизведения',
-  stats_dropped: 'Потери: {n}',
+  stats_buffer: 'Буфер: {n}с',
+  stats_bandwidth: 'Скорость: {n} кбит/с',
 
   // TopBar notifications
   topbar_streamlinkMissing: 'Streamlink не найден — стримы не будут воспроизводиться',

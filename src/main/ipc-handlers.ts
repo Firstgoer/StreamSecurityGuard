@@ -150,7 +150,7 @@ export function registerIpcHandlers(
     if (slotIndex !== null) ui.send(IPC.STREAM_DELAY, slotIndex, delay);
   });
 
-  ipcMain.on(IPC.PLAYER_STATS_REPORT, (event, stats: { width: number; height: number; droppedFrames: number }) => {
+  ipcMain.on(IPC.PLAYER_STATS_REPORT, (event, stats: { width: number; height: number; bufferLength: number; bandwidth: number }) => {
     const slotIndex = wcm.getSlotByWebContentsId(event.sender.id);
     if (slotIndex !== null) ui.send(IPC.STREAM_STATS, slotIndex, stats);
   });
@@ -178,6 +178,7 @@ export function registerIpcHandlers(
 
   ipcMain.handle(IPC.OPEN_EXTERNAL, (_e, url: string) => shell.openExternal(url));
   ipcMain.handle(IPC.CHAT_UPDATE, (_e, args: ChatUpdateArgs) => chat.update(args));
+  ipcMain.handle(IPC.SET_MODAL_OPEN, (_e, open: boolean) => chat.setModalOpen(open));
 
   ipcMain.handle(IPC.SET_ALWAYS_ON_TOP, (_e, value: boolean) => {
     BrowserWindow.fromWebContents(ui)?.setAlwaysOnTop(value, 'floating');
