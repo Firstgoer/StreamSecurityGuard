@@ -70,10 +70,10 @@ describe('streamsStore', () => {
     expect(store.getState().slots[0].channel).toBe('xqc');
   });
 
-  it('setChannel at an out-of-range index', () => {
-    // BUG: slots[99] is undefined on a 4-slot store — accessing .channel throws TypeError
-    // Add a bounds-check guard in setChannel and then assert no-throw once fixed
+  it('setChannel at an out-of-range index does not throw and leaves store unchanged', () => {
     const store = createStreamsStore(4);
-    expect(() => store.getState().setChannel(99, 'xqc', 'best')).toThrow();
+    expect(() => store.getState().setChannel(99, 'xqc', 'best')).not.toThrow();
+    expect(store.getState().slots).toHaveLength(4);
+    expect(store.getState().slots[0].channel).toBeNull();
   });
 });

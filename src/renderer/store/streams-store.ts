@@ -24,6 +24,7 @@ export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT) {
     slots: Array.from({ length: slotCount }, (_, i) => emptySlot(i)),
     setChannel: (idx, channel, quality) =>
       set(s => {
+        if (idx < 0 || idx >= s.slots.length) return s;
         const slots = [...s.slots];
         const prev = slots[idx];
         const channelChanged = prev.channel !== channel;
