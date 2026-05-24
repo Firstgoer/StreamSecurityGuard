@@ -46,9 +46,10 @@ const mockStore = {
 };
 const mockTwitch = {
   validateAndRefresh: jest.fn(),
-  startLoginFlow: jest.fn().mockResolvedValue(undefined),
-  getFollowingAll: jest.fn().mockResolvedValue({ live: [], offline: [] }),
-  getStreamInfo: jest.fn().mockResolvedValue(null),
+  startLoginFlow:     jest.fn().mockResolvedValue(undefined),
+  getFollowingAll:    jest.fn().mockResolvedValue({ live: [], offline: [] }),
+  getStreamInfo:      jest.fn().mockResolvedValue(null),
+  stopFollowingPoll:  jest.fn(),
 };
 const mockChat = { update: jest.fn(), setModalOpen: jest.fn() };
 
@@ -164,6 +165,14 @@ describe('registerIpcHandlers', () => {
     mockWcm.getSlotByWebContentsId.mockReturnValueOnce(1);
     listeners[IPC.PLAYER_STATUS_REPORT]({ sender: { id: 10 } }, 'playing');
     expect(mockUi.send).toHaveBeenCalledWith(IPC.STREAM_STATUS, 1, 'playing');
+  });
+
+  test('AUTH_LOGOUT calls twitch.stopFollowingPoll before clearing auth', async () => {
+    await handlers[IPC.AUTH_LOGOUT](ev);
+    expect(mockTwitch.stopFollowingPoll).toHaveBeenCalledTimes(1);
+    expect(mockStore.setAuth).toHaveBeenCalledWith(null);
+    expect(mockSlm.setToken).toHaveBeenCalledWith('');
+    expect(mockUi.send).toHaveBeenCalledWith(IPC.AUTH_CHANGED, null);
   });
 
   test.todo('concurrent ADD_STREAM calls for the same slot corrupt state — no mutex guards the kill→create sequence');

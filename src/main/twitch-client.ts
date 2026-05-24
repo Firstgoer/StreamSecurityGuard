@@ -207,6 +207,13 @@ export class TwitchClient {
     }, 60_000);
   }
 
+  stopFollowingPoll(): void {
+    if (this.followingPollTimer) {
+      clearInterval(this.followingPollTimer);
+      this.followingPollTimer = null;
+    }
+  }
+
   private fetchUser(token: string): Promise<HelixUserEntry> {
     return this.helixGet<HelixUserEntry>('/helix/users', token).then((r) => r.data[0]);
   }

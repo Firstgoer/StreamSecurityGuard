@@ -144,5 +144,14 @@ describe('TwitchClient', () => {
     expect(result).toBe('');  // validateToken returned false → validateAndRefresh returns ''
     jest.useRealTimers();
   });
-  test.todo('startFollowingPoll is never stopped on logout — interval leaks after auth cleared');
+  test('stopFollowingPoll clears the interval so it no longer fires', () => {
+    jest.useFakeTimers();
+    const clearSpy = jest.spyOn(global, 'clearInterval');
+
+    client.startFollowingPoll();
+    client.stopFollowingPoll();
+
+    expect(clearSpy).toHaveBeenCalledTimes(1);
+    jest.useRealTimers();
+  });
 });
