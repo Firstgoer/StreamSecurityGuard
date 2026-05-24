@@ -23,8 +23,20 @@
     "preset": "ts-jest",
     "testEnvironment": "node",
     "testMatch": [
-      "**/tests/**/*.test.ts",
-      "**/tests/**/*.test.tsx"
+      "<rootDir>/tests/**/*.test.ts",
+      "<rootDir>/tests/**/*.test.tsx"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/.claude/"
+    ],
+    "collectCoverageFrom": [
+      "src/**/*.{ts,tsx}",
+      "!src/**/*.d.ts",
+      "!src/main.ts",
+      "!src/preload.ts",
+      "!src/stream-view/preload.ts",
+      "!src/stream-view/player.ts"
     ],
     "setupFilesAfterEnv": ["<rootDir>/tests/setup/jest-setup.ts"],
     "transformIgnorePatterns": [

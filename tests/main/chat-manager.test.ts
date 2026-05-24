@@ -1,0 +1,167 @@
+import { ChatManager } from '../../src/main/chat-manager';
+
+jest.mock('electron-chrome-web-store', () => ({
+  installChromeWebStore: jest.fn(() => Promise.resolve()),
+  installExtension: jest.fn(() => Promise.resolve()),
+}));
+
+// electron mock is auto-resolved via moduleNameMapper → tests/__mocks__/electron.ts
+// We need WebContentsView to produce a trackable mock instance each time it's called.
+import { WebContentsView } from 'electron';
+import { installChromeWebStore, installExtension } from 'electron-chrome-web-store';
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const electronMock = require('electron');
+
+function makeMockView() {
+  return {
+    setBounds: jest.fn(),
+    setBackgroundColor: jest.fn(),
+    webContents: { loadURL: jest.fn() },
+  };
+}
+
+describe('ChatManager', () => {
+  let mockWin: any;
+  let mockContentView: any;
+  let mockShell: any;
+  let manager: ChatManager;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    mockContentView = {
+      addChildView: jest.fn(),
+      removeChildView: jest.fn(),
+    };
+
+    mockShell = { webContents: {} };
+
+    mockWin = { contentView: mockContentView };
+
+    // Make WebContentsView constructor return a fresh mock each call
+    let callCount = 0;
+    const viewInstances: ReturnType<typeof makeMockView>[] = [];
+    (WebContentsView as unknown as jest.Mock).mockImplementation(() => {
+      const v = makeMockView();
+      viewInstances[callCount++] = v;
+      return v;
+    });
+    (manager as any) = undefined;
+    manager = new ChatManager(mockWin as any, mockShell as any);
+  });
+
+  // ─── update({ open: false }) ────────────────────────────────────────────────
+
+  test('update({ open: false }) is a no-op when no view exists', () => {
+    manager.update({ open: false, channel: null, x: 0, y: 0, width: 400, height: 600 });
+    expect(mockContentView.removeChildView).not.toHaveBeenCalled();
+  });
+
+  // ─── update({ open: true }) creates a view ──────────────────────────────────
+
+  test('update({ open: true }) creates view, sets bounds, loads URL', () => {
+    manager.update({ open: true, channel: 'xqc', x: 10, y: 20, width: 400, height: 600 });
+
+    expect(WebContentsView).toHaveBeenCalledTimes(1);
+    expect(mockContentView.addChildView).toHaveBeenCalledTimes(1);
+
+    const view = (WebContentsView as unknown as jest.Mock).mock.results[0].value;
+    expect(view.setBackgroundColor).toHaveBeenCalledWith('#0d1117');
+    expect(view.setBounds).toHaveBeenCalledWith({ x: 10, y: 20, width: 400, height: 600 });
+    expect(view.webContents.loadURL).toHaveBeenCalledWith(
+      'https://www.twitch.tv/popout/xqc/chat?popout=',
+    );
+  });
+
+  // ─── second update same channel: no URL reload ─────────────────────────────
+
+  test('second update with same channel sets bounds but does not reload URL', () => {
+    manager.update({ open: true, channel: 'xqc', x: 0, y: 0, width: 400, height: 600 });
+    const view = (WebContentsView as unknown as jest.Mock).mock.results[0].value;
+    view.webContents.loadURL.mockClear();
+
+    manager.update({ open: true, channel: 'xqc', x: 5, y: 5, width: 300, height: 500 });
+
+    expect(view.setBounds).toHaveBeenLastCalledWith({ x: 5, y: 5, width: 300, height: 500 });
+    expect(view.webContents.loadURL).not.toHaveBeenCalled();
+    // No additional view created
+    expect(WebContentsView).toHaveBeenCalledTimes(1);
+  });
+
+  // ─── second update different channel: reloads URL ──────────────────────────
+
+  test('second update with different channel reloads URL', () => {
+    manager.update({ open: true, channel: 'xqc', x: 0, y: 0, width: 400, height: 600 });
+    const view = (WebContentsView as unknown as jest.Mock).mock.results[0].value;
+
+    manager.update({ open: true, channel: 'pokimane', x: 0, y: 0, width: 400, height: 600 });
+
+    expect(view.webContents.loadURL).toHaveBeenLastCalledWith(
+      'https://www.twitch.tv/popout/pokimane/chat?popout=',
+    );
+    // Still only one view instance
+    expect(WebContentsView).toHaveBeenCalledTimes(1);
+  });
+
+  // ─── update({ open: false }) after view exists removes it ──────────────────
+
+  test('update({ open: false }) after view exists removes view from contentView', () => {
+    manager.update({ open: true, channel: 'xqc', x: 0, y: 0, width: 400, height: 600 });
+    const view = (WebContentsView as unknown as jest.Mock).mock.results[0].value;
+
+    manager.update({ open: false, channel: null, x: 0, y: 0, width: 0, height: 0 });
+
+    expect(mockContentView.removeChildView).toHaveBeenCalledWith(view);
+  });
+
+  // ─── setModalOpen ──────────────────────────────────────────────────────────
+
+  test('setModalOpen is a no-op when no chat view exists', () => {
+    manager.setModalOpen(true);
+    manager.setModalOpen(false);
+    expect(mockContentView.removeChildView).not.toHaveBeenCalled();
+    expect(mockContentView.addChildView).not.toHaveBeenCalled();
+  });
+
+  test('setModalOpen(true) raises uiShell above chat (removes + re-adds uiShell)', () => {
+    manager.update({ open: true, channel: 'xqc', x: 0, y: 0, width: 400, height: 600 });
+    mockContentView.removeChildView.mockClear();
+    mockContentView.addChildView.mockClear();
+
+    manager.setModalOpen(true);
+
+    expect(mockContentView.removeChildView).toHaveBeenCalledWith(mockShell);
+    expect(mockContentView.addChildView).toHaveBeenCalledWith(mockShell);
+  });
+
+  test('setModalOpen(false) raises chat above uiShell (removes + re-adds chat view)', () => {
+    manager.update({ open: true, channel: 'xqc', x: 0, y: 0, width: 400, height: 600 });
+    const view = (WebContentsView as unknown as jest.Mock).mock.results[0].value;
+    mockContentView.removeChildView.mockClear();
+    mockContentView.addChildView.mockClear();
+
+    manager.setModalOpen(false);
+
+    expect(mockContentView.removeChildView).toHaveBeenCalledWith(view);
+    expect(mockContentView.addChildView).toHaveBeenCalledWith(view);
+  });
+
+  // ─── init / ensure7TV ─────────────────────────────────────────────────────
+
+  test('init calls installChromeWebStore and installExtension with chat session', async () => {
+    const mockChatSession = { setPermissionRequestHandler: jest.fn() };
+    (electronMock.session.fromPartition as jest.Mock).mockReturnValueOnce(mockChatSession);
+
+    await manager.init();
+
+    expect(electronMock.session.fromPartition).toHaveBeenCalledWith('persist:chat');
+    expect(installChromeWebStore).toHaveBeenCalledWith({ session: mockChatSession });
+    expect(installExtension).toHaveBeenCalledWith('lppmekppnliemjclknbagdhoocikieoi', { session: mockChatSession });
+  });
+
+  test('init does not throw when ensure7TV fails', async () => {
+    (installChromeWebStore as jest.Mock).mockRejectedValueOnce(new Error('7TV unavailable'));
+    await expect(manager.init()).resolves.toBeUndefined();
+  });
+});
