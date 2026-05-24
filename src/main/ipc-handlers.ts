@@ -35,7 +35,12 @@ export function registerIpcHandlers(
     wcm.updateAllBounds(boundsMap);
   });
 
+  const streamGeneration = new Map<number, number>();
+
   async function startStream(slotIndex: number, channel: string, quality: Quality, retried = false) {
+    const gen = (streamGeneration.get(slotIndex) ?? 0) + 1;
+    streamGeneration.set(slotIndex, gen);
+
     slm.killSlot(slotIndex);
     wcm.destroyView(slotIndex);
     const view = wcm.createView(slotIndex);
@@ -43,6 +48,7 @@ export function registerIpcHandlers(
     try {
       const { lowLatency } = store.getPreferences();
       const url = await slm.getHlsUrl(channel, quality, lowLatency);
+      if (streamGeneration.get(slotIndex) !== gen) return;
       const send = () => wcm.sendToView(slotIndex, IPC.PLAYER_LOAD, url);
       if (view.webContents.isLoading()) {
         view.webContents.once('did-finish-load', send);
@@ -50,10 +56,12 @@ export function registerIpcHandlers(
         send();
       }
     } catch (err) {
+      if (streamGeneration.get(slotIndex) !== gen) return;
       const msg = (err as Error).message;
       if (msg === 'UNAUTHORIZED' && !retried) {
         console.warn(`[stream:${slotIndex}] unauthorized — refreshing token and retrying`);
         const newToken = await twitch.validateAndRefresh();
+        if (streamGeneration.get(slotIndex) !== gen) return;
         slm.setToken(newToken);
         if (newToken) {
           ui.send(IPC.TOKEN_REFRESHED);

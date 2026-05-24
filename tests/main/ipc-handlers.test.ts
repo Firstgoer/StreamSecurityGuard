@@ -175,5 +175,27 @@ describe('registerIpcHandlers', () => {
     expect(mockUi.send).toHaveBeenCalledWith(IPC.AUTH_CHANGED, null);
   });
 
-  test.todo('concurrent ADD_STREAM calls for the same slot corrupt state — no mutex guards the kill→create sequence');
+  test('concurrent ADD_STREAM: second call wins — first call suppressed after getHlsUrl resolves', async () => {
+    // Arrange: first call's getHlsUrl is slow (deferred), second call resolves immediately
+    let resolveFirst!: (url: string) => void;
+    const firstHlsPromise = new Promise<string>(res => { resolveFirst = res; });
+    mockSlm.getHlsUrl
+      .mockReturnValueOnce(firstHlsPromise)             // first call hangs
+      .mockResolvedValueOnce('https://example.com/second.m3u8'); // second call fast
+
+    const first  = handlers[IPC.ADD_STREAM](ev, 0, 'ch1', 'best');
+    const second = handlers[IPC.ADD_STREAM](ev, 0, 'ch2', 'best');
+    await second; // second completes before first
+
+    // Now let the first call's getHlsUrl resolve
+    resolveFirst('https://example.com/first.m3u8');
+    await first;
+
+    // sendToView should only have been called once (for the second/winning call)
+    const playerLoadCalls = (mockWcm.sendToView as jest.Mock).mock.calls.filter(
+      ([, channel]) => channel === IPC.PLAYER_LOAD
+    );
+    expect(playerLoadCalls).toHaveLength(1);
+    expect(playerLoadCalls[0][2]).toBe('https://example.com/second.m3u8');
+  });
 });
