@@ -69,6 +69,7 @@ export class TwitchClient {
         (res) => { res.resume(); resolve(res.statusCode === 200); },
       );
       req.on('error', () => resolve(false));
+      req.setTimeout(5000, () => req.destroy());
     });
   }
 

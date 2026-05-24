@@ -120,6 +120,29 @@ describe('TwitchClient', () => {
     jest.useRealTimers();
   });
 
-  test.todo('validateToken has no timeout — a hung network call blocks app startup indefinitely');
+  test('validateToken resolves false when the request times out', async () => {
+    jest.useFakeTimers();
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
+
+    // Mock https.get to return a request that never calls the response callback (simulates hang)
+    const mockReq = { on: jest.fn(), setTimeout: jest.fn(), destroy: jest.fn() };
+    mockReq.on.mockImplementation((event: string, cb: () => void) => {
+      // stash the error callback so we can fire it when destroy is called
+      if (event === 'error') mockReq.destroy.mockImplementation(cb);
+      return mockReq;
+    });
+    (https.get as jest.Mock).mockImplementationOnce((_url: string, _opts: object, _cb: unknown) => mockReq);
+
+    const resultPromise = client.validateAndRefresh();
+
+    // Fire the timeout — setTimeout callback calls req.destroy(), which calls error handler
+    const timeoutCb = mockReq.setTimeout.mock.calls[0]?.[1];
+    expect(timeoutCb).toBeDefined();
+    timeoutCb?.();
+
+    const result = await resultPromise;
+    expect(result).toBe('');  // validateToken returned false → validateAndRefresh returns ''
+    jest.useRealTimers();
+  });
   test.todo('startFollowingPoll is never stopped on logout — interval leaks after auth cleared');
 });
