@@ -55,13 +55,11 @@ describe('computeLayout', () => {
     }
   });
 
-  it('falls back gracefully when mainSlot equals slotCount (out of bounds)', () => {
-    // BUG: mainSlot=4 with slotCount=4 causes a phantom 5th slot to be emitted
-    // because the l-shape strategy appends mainSlot as an extra entry.
-    // Fix: clamp mainSlot to slotCount-1 (or treat out-of-range as null) before dispatch.
+  it('treats out-of-range mainSlot as null (equal grid), returns exactly slotCount slots', () => {
     const layout = computeLayout({ slotCount: 4, mainSlot: 4, windowWidth: 1280, windowHeight: 720, chatOpen: false });
-    // Documents current broken behaviour; update assertion once fixed
-    expect(layout.slots.length).toBeGreaterThanOrEqual(4);
+    expect(layout.slots).toHaveLength(4);
+    // Equal-grid: all slots have the same width
+    expect(layout.slots[0].width).toBe(layout.slots[1].width);
     for (const s of layout.slots) {
       expect(s.width).toBeGreaterThan(0);
     }

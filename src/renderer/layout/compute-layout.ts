@@ -6,11 +6,14 @@ import { CHAT_PANEL_WIDTH } from '../../shared/types';
 const GAP = 8;
 
 export function computeLayout(input: LayoutInput): LayoutOutput {
-  const { slotCount, mainSlot, windowWidth, windowHeight, chatOpen } = input;
+  const { slotCount, windowWidth, windowHeight, chatOpen } = input;
   const W = windowWidth - (chatOpen ? CHAT_PANEL_WIDTH : 0);
   const H = windowHeight;
 
   if (slotCount === 0) return { slots: [] };
+
+  // Clamp out-of-range mainSlot to null so strategies never write past the array end
+  const mainSlot = (input.mainSlot !== null && input.mainSlot < slotCount) ? input.mainSlot : null;
 
   // No main selected → equal grid
   if (mainSlot === null) {
