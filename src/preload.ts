@@ -87,9 +87,6 @@ const electronApi = {
   onTokenRefreshed: (cb: () => void) => {
       ipcRenderer.on(IPC.TOKEN_REFRESHED, () => cb());
     },
-  onFollowingList:  (cb: (channels: string[]) => void) => {
-      ipcRenderer.on(IPC.FOLLOWING_LIST, (_e, channels) => cb(channels));
-    },
   onPrefsInit:      (cb: (prefs: Preferences, presets: Preset[], streamQualities: Record<string, Quality>, appVersion: string, appliedHardwareAcceleration: boolean) => void) => {
       ipcRenderer.on('prefs:init', (_e, prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration) => cb(prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration));
     },

@@ -4,7 +4,7 @@ import { SessionStore } from './session-store';
 import { IPC } from '../shared/ipc-channels';
 import { DeviceCodeInfo } from '../shared/types';
 
-interface HelixResponse<T> { data: T[] }
+interface HelixResponse<T> { data: T[]; pagination?: { cursor?: string } }
 interface HelixFollowEntry { broadcaster_id: string; broadcaster_login: string }
 interface HelixStreamEntry { user_login: string; title: string; viewer_count: number; started_at: string }
 interface HelixUserEntry { id: string; login: string; profile_image_url: string }
@@ -25,6 +25,9 @@ const CLIENT_ID = process.env.TWITCH_CLIENT_ID ?? 'TWITCH_CLIENT_ID';
 const SCOPES = 'user:read:follows chat:read';
 // Twitch requires apps to validate tokens hourly; it also refreshes ours before it expires.
 const TOKEN_CHECK_INTERVAL_MS = 60 * 60 * 1000;
+// Helix lists return at most 100 entries per page; stop after this many pages (10 000
+// entries) so a misbehaving cursor can never loop forever.
+const MAX_PAGES = 10;
 
 type TokenState = 'valid' | 'invalid' | 'unknown';
 
@@ -41,7 +44,6 @@ export class TwitchClient {
   private refreshInFlight: Promise<string> | null = null;
   private loginGeneration = 0;
   private loginPollTimer: ReturnType<typeof setTimeout> | null = null;
-  private followingPollTimer: ReturnType<typeof setInterval> | null = null;
   private tokenCheckTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(store: SessionStore, ui: WebContents) {
@@ -234,20 +236,16 @@ export class TwitchClient {
     };
     this.store.setAuth(auth);
     this.ui.send(IPC.AUTH_CHANGED, auth);
-    this.startFollowingPoll();
     this.startTokenCheck();
   }
 
+  /** Every live channel the user follows (all pages, not just the first 20/100). */
   async getFollowingLive(): Promise<{ login: string; title: string }[]> {
     const auth = this.store.getAuth();
     if (!auth) return [];
     try {
       const user = await this.fetchUser();
-      const followed = await this.helix<HelixFollowEntry>(`/helix/channels/followed?user_id=${user.id}&first=100`);
-      const ids = followed.data.map((c) => c.broadcaster_id).join('&user_id=');
-      if (!ids) return [];
-      const live = await this.helix<HelixStreamEntry>(`/helix/streams?user_id=${ids}`);
-      return live.data.map((s) => ({ login: s.user_login, title: s.title }));
+      return await this.fetchLiveFollowed(user.id);
     } catch {
       return [];
     }
@@ -258,18 +256,34 @@ export class TwitchClient {
     if (!auth) return { live: [], offline: [] };
     try {
       const user = await this.fetchUser();
-      const followed = await this.helix<HelixFollowEntry>(`/helix/channels/followed?user_id=${user.id}&first=100`);
-      const allLogins: string[] = followed.data.map((c) => c.broadcaster_login);
-      if (allLogins.length === 0) return { live: [], offline: [] };
-      const ids = followed.data.map((c) => c.broadcaster_id).join('&user_id=');
-      const liveRes = await this.helix<HelixStreamEntry>(`/helix/streams?user_id=${ids}`);
-      const live: { login: string; title: string }[] = liveRes.data.map((s) => ({ login: s.user_login, title: s.title }));
+      const followed = await this.helixPaged<HelixFollowEntry>(`/helix/channels/followed?user_id=${user.id}&first=100`);
+      if (followed.length === 0) return { live: [], offline: [] };
+      const live = await this.fetchLiveFollowed(user.id);
       const liveSet = new Set(live.map(s => s.login));
-      const offline = allLogins.filter(l => !liveSet.has(l)).sort();
+      const offline = followed.map((c) => c.broadcaster_login).filter(l => !liveSet.has(l)).sort();
       return { live, offline };
     } catch {
       return { live: [], offline: [] };
     }
+  }
+
+  private async fetchLiveFollowed(userId: string): Promise<{ login: string; title: string }[]> {
+    const streams = await this.helixPaged<HelixStreamEntry>(`/helix/streams/followed?user_id=${userId}&first=100`);
+    return streams.map((s) => ({ login: s.user_login, title: s.title }));
+  }
+
+  /** Follows Helix cursor pagination (`pagination.cursor` -> `after=`), up to MAX_PAGES pages. */
+  private async helixPaged<T>(path: string): Promise<T[]> {
+    const items: T[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const url = cursor ? `${path}&after=${encodeURIComponent(cursor)}` : path;
+      const res = await this.helix<T>(url);
+      items.push(...(res.data ?? []));
+      cursor = res.pagination?.cursor;
+      if (!cursor) break;
+    }
+    return items;
   }
 
   async getStreamInfo(channel: string): Promise<{ viewerCount: number; startedAt: string } | null> {
@@ -282,21 +296,6 @@ export class TwitchClient {
       return { viewerCount: stream.viewer_count, startedAt: stream.started_at };
     } catch {
       return null;
-    }
-  }
-
-  startFollowingPoll(): void {
-    if (this.followingPollTimer) return;
-    this.followingPollTimer = setInterval(async () => {
-      const channels = await this.getFollowingLive();
-      this.ui.send(IPC.FOLLOWING_LIST, channels.map(c => c.login));
-    }, 60_000);
-  }
-
-  stopFollowingPoll(): void {
-    if (this.followingPollTimer) {
-      clearInterval(this.followingPollTimer);
-      this.followingPollTimer = null;
     }
   }
 
