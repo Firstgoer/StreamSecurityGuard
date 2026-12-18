@@ -159,6 +159,14 @@ describe('WebContentsManager', () => {
     expect(v1.webContents.send).toHaveBeenCalledWith(IPC.PLAYER_RESUME);
   });
 
+  test('resumeAll skips the given slots', () => {
+    const v0 = wcm.createView(0);
+    const v1 = wcm.createView(1);
+    wcm.resumeAll(new Set([1]));
+    expect(v0.webContents.send).toHaveBeenCalledWith(IPC.PLAYER_RESUME);
+    expect(v1.webContents.send).not.toHaveBeenCalled();
+  });
+
   test('destroyAll removes all views and clears internal map', () => {
     wcm.createView(0);
     wcm.createView(1);

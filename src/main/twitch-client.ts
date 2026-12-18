@@ -43,6 +43,9 @@ export class TwitchClient {
   private ui: WebContents;
   private refreshInFlight: Promise<string> | null = null;
   private loginGeneration = 0;
+  // Bumped by logout(): a refresh or login that awaited across a logout must not store its
+  // tokens afterwards (that would silently log the user back in).
+  private authGeneration = 0;
   private loginPollTimer: ReturnType<typeof setTimeout> | null = null;
   private tokenCheckTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -63,8 +66,10 @@ export class TwitchClient {
   private async doValidateAndRefresh(): Promise<string> {
     const auth = this.store.getAuth();
     if (!auth) return '';
+    const gen = this.authGeneration;
 
     const state = await this.validateToken(auth.twitchToken);
+    if (gen !== this.authGeneration) return '';
     if (state === 'valid') return auth.twitchToken;
     // Offline, timed out or Twitch is having trouble: keep the login and try again later.
     if (state === 'unknown') return auth.twitchToken;
@@ -76,10 +81,12 @@ export class TwitchClient {
         grant_type: 'refresh_token',
         refresh_token: auth.refreshToken,
       });
+      if (gen !== this.authGeneration) return '';
       if (status === 400 || status === 401) {
         // Twitch rejected the refresh token itself (expired after 30 days, revoked, or the
         // app was disconnected): only now is the login really gone.
         console.error('[twitch] refresh token rejected:', tokens.message ?? status);
+        this.stopTokenCheck();
         this.store.setAuth(null);
         this.ui.send(IPC.AUTH_CHANGED, null);
         return '';
@@ -98,7 +105,7 @@ export class TwitchClient {
       // Network error or server trouble: the refresh token was not used up, so keep the
       // login; the next hourly check or Twitch call tries again.
       console.error('[twitch] token refresh failed, will retry:', (err as Error).message);
-      return auth.twitchToken;
+      return gen === this.authGeneration ? auth.twitchToken : '';
     }
   }
 
@@ -165,6 +172,13 @@ export class TwitchClient {
     };
   }
 
+  /** Ends the login: stops polling and the token check, and voids any refresh in flight. */
+  logout(): void {
+    this.authGeneration++;
+    this.cancelLogin();
+    this.stopTokenCheck();
+  }
+
   cancelLogin(): void {
     this.loginGeneration++;
     if (this.loginPollTimer) {
@@ -203,7 +217,7 @@ export class TwitchClient {
 
     if (tokens.access_token && tokens.refresh_token) {
       try {
-        await this.completeLogin(tokens.access_token, tokens.refresh_token);
+        await this.completeLogin(gen, tokens.access_token, tokens.refresh_token);
       } catch (err) {
         this.failLogin(gen, (err as Error).message);
       }
@@ -225,9 +239,11 @@ export class TwitchClient {
     this.ui.send(IPC.AUTH_LOGIN_FAILED);
   }
 
-  private async completeLogin(accessToken: string, refreshToken: string): Promise<void> {
+  private async completeLogin(gen: number, accessToken: string, refreshToken: string): Promise<void> {
     // The new token isn't stored yet, so call Helix with it directly.
     const user = (await this.helixGet<HelixUserEntry>('/helix/users', accessToken)).data[0];
+    // Cancelled or logged out while fetching the user (logout also bumps loginGeneration).
+    if (gen !== this.loginGeneration) return;
     const auth = {
       twitchToken: accessToken,
       refreshToken,

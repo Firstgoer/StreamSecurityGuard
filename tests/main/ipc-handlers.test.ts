@@ -57,6 +57,7 @@ const mockTwitch = {
   getFollowingAll:    jest.fn().mockResolvedValue({ live: [], offline: [] }),
   getStreamInfo:      jest.fn().mockResolvedValue(null),
   stopTokenCheck:     jest.fn(),
+  logout:             jest.fn(),
 };
 const mockChat = { update: jest.fn(), setModalOpen: jest.fn() };
 
@@ -174,9 +175,11 @@ describe('registerIpcHandlers', () => {
     expect(mockUi.send).toHaveBeenCalledWith(IPC.STREAM_STATUS, 1, 'playing');
   });
 
-  test('AUTH_LOGOUT stops the token check before clearing auth', async () => {
+  test('AUTH_LOGOUT ends the Twitch login (token check, in-flight refresh) before clearing auth', async () => {
     await handlers[IPC.AUTH_LOGOUT](ev);
-    expect(mockTwitch.stopTokenCheck).toHaveBeenCalledTimes(1);
+    expect(mockTwitch.logout).toHaveBeenCalledTimes(1);
+    expect(mockTwitch.logout.mock.invocationCallOrder[0])
+      .toBeLessThan(mockStore.setAuth.mock.invocationCallOrder[0]);
     expect(mockStore.setAuth).toHaveBeenCalledWith(null);
     expect(mockSlm.setToken).toHaveBeenCalledWith('');
     expect(mockUi.send).toHaveBeenCalledWith(IPC.AUTH_CHANGED, null);
@@ -250,6 +253,35 @@ describe('registerIpcHandlers', () => {
   test('EXIT_EDIT_MODE calls wcm.resumeAll', async () => {
     await handlers[IPC.EXIT_EDIT_MODE](ev);
     expect(mockWcm.resumeAll).toHaveBeenCalledTimes(1);
+  });
+
+  describe('EXIT_EDIT_MODE keeps user-paused slots paused', () => {
+    const skipped = () => [...(mockWcm.resumeAll.mock.calls[0][0] as Set<number>)].sort();
+
+    test('skips slots the user paused, not ones they resumed', async () => {
+      await handlers[IPC.SET_PAUSED](ev, 1, true);
+      await handlers[IPC.SET_PAUSED](ev, 3, true);
+      await handlers[IPC.SET_PAUSED](ev, 3, false);
+      await handlers[IPC.ENTER_EDIT_MODE](ev);
+      await handlers[IPC.EXIT_EDIT_MODE](ev);
+      expect(skipped()).toEqual([1]);
+    });
+
+    test('a restart (refresh, quality change, new stream) ends the pause', async () => {
+      for (const i of [0, 1, 2]) await handlers[IPC.SET_PAUSED](ev, i, true);
+      await handlers[IPC.REFRESH_STREAM](ev, 0, 'a', 'best');
+      await handlers[IPC.SET_QUALITY](ev, 1, 'b', '720p60');
+      await handlers[IPC.EXIT_EDIT_MODE](ev);
+      expect(skipped()).toEqual([2]);
+    });
+
+    test('removing a stream or cutting the slot count ends the pause', async () => {
+      for (const i of [0, 1, 2]) await handlers[IPC.SET_PAUSED](ev, i, true);
+      await handlers[IPC.REMOVE_STREAM](ev, 0);
+      await handlers[IPC.SET_SLOT_COUNT](ev, {}, [2]);
+      await handlers[IPC.EXIT_EDIT_MODE](ev);
+      expect(skipped()).toEqual([1]);
+    });
   });
 
   test('SET_SLOT_COUNT removes slots and updates bounds', async () => {
@@ -471,14 +503,31 @@ describe('registerIpcHandlers', () => {
     );
   });
 
-  test('RESTART_APP calls app.relaunch and app.exit', async () => {
+  test('RESTART_APP relaunches through a normal quit (bounds and session get saved), not app.exit', async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const a = app as any;
     a.relaunch = jest.fn();
+    a.quit = jest.fn();
     a.exit = jest.fn();
     await handlers[IPC.RESTART_APP](ev);
     expect(a.relaunch).toHaveBeenCalledTimes(1);
-    expect(a.exit).toHaveBeenCalledWith(0);
+    expect(a.quit).toHaveBeenCalledTimes(1);
+    expect(a.exit).not.toHaveBeenCalled();
+  });
+
+  test('RESTART_APP uses the restart function main.ts passes in', async () => {
+    const restart = jest.fn();
+    registerIpcHandlers(
+      mockUi as unknown as WebContents,
+      mockWcm as any, // eslint-disable-line @typescript-eslint/no-explicit-any
+      mockSlm as any, // eslint-disable-line @typescript-eslint/no-explicit-any
+      mockStore as any, // eslint-disable-line @typescript-eslint/no-explicit-any
+      mockTwitch as any, // eslint-disable-line @typescript-eslint/no-explicit-any
+      mockChat as any, // eslint-disable-line @typescript-eslint/no-explicit-any
+      restart,
+    );
+    await handlers[IPC.RESTART_APP](ev);
+    expect(restart).toHaveBeenCalledTimes(1);
   });
 
   test('concurrent ADD_STREAM: second call wins — first call suppressed after getHlsUrl resolves', async () => {

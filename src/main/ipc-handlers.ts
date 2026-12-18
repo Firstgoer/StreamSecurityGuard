@@ -30,16 +30,24 @@ export function registerIpcHandlers(
   store: SessionStore,
   twitch: TwitchClient,
   chat: ChatManager,
+  // Restart after a hardware-acceleration change. A normal quit (not app.exit) so the window
+  // bounds and the renderer's session are saved first. main.ts swaps in the updater's
+  // install-and-restart when an update is already downloaded.
+  restartApp: () => void = () => { app.relaunch(); app.quit(); },
 ) {
   ipcMain.handle(IPC.UPDATE_BOUNDS, (_e, boundsMap: Record<number, SlotBounds>) => {
     wcm.updateAllBounds(boundsMap);
   });
 
   const streamGeneration = new Map<number, number>();
+  // Slots the user paused (SET_PAUSED). Edit mode pauses every view, so leaving it must not
+  // resume these. A new start, a removal or a slot-count cut ends the user's pause.
+  const userPaused = new Set<number>();
 
   async function startStream(slotIndex: number, channel: string, quality: Quality, retried = false) {
     const gen = (streamGeneration.get(slotIndex) ?? 0) + 1;
     streamGeneration.set(slotIndex, gen);
+    userPaused.delete(slotIndex);
 
     slm.killSlot(slotIndex);
     wcm.destroyView(slotIndex);
@@ -86,6 +94,7 @@ export function registerIpcHandlers(
 
   ipcMain.handle(IPC.REMOVE_STREAM, (_e, slotIndex: number) => {
     streamGeneration.set(slotIndex, (streamGeneration.get(slotIndex) ?? 0) + 1);
+    userPaused.delete(slotIndex);
     slm.killSlot(slotIndex);
     wcm.destroyView(slotIndex);
     ui.send(IPC.STREAM_STATUS, slotIndex, 'empty');
@@ -106,6 +115,8 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle(IPC.SET_PAUSED, (_e, slotIndex: number, paused: boolean) => {
+    if (paused) userPaused.add(slotIndex);
+    else userPaused.delete(slotIndex);
     wcm.sendToView(slotIndex, paused ? IPC.PLAYER_PAUSE : IPC.PLAYER_RESUME);
   });
 
@@ -122,11 +133,12 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle(IPC.ENTER_EDIT_MODE, () => wcm.pauseAll());
-  ipcMain.handle(IPC.EXIT_EDIT_MODE, () => wcm.resumeAll());
+  ipcMain.handle(IPC.EXIT_EDIT_MODE, () => wcm.resumeAll(userPaused));
 
   ipcMain.handle(IPC.SET_SLOT_COUNT, (_e, boundsMap: Record<number, SlotBounds>, removedSlots: number[]) => {
     for (const idx of removedSlots) {
       streamGeneration.set(idx, (streamGeneration.get(idx) ?? 0) + 1);
+      userPaused.delete(idx);
       slm.killSlot(idx);
       wcm.destroyView(idx);
     }
@@ -174,8 +186,8 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.AUTH_LOGIN, () => twitch.startLoginFlow());
   ipcMain.handle(IPC.AUTH_LOGIN_CANCEL, () => twitch.cancelLogin());
   ipcMain.handle(IPC.AUTH_LOGOUT, () => {
-    twitch.cancelLogin();
-    twitch.stopTokenCheck();
+    // Also stops the token check and drops any refresh or login still in flight.
+    twitch.logout();
     store.setAuth(null);
     slm.setToken('');
     ui.send(IPC.AUTH_CHANGED, null);
@@ -204,8 +216,5 @@ export function registerIpcHandlers(
     );
   });
 
-  ipcMain.handle(IPC.RESTART_APP, () => {
-    app.relaunch();
-    app.exit(0);
-  });
+  ipcMain.handle(IPC.RESTART_APP, () => restartApp());
 }
