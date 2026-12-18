@@ -61,7 +61,6 @@ export const IPC = {
   AUTH_CHANGED:        'auth:changed',
   AUTH_LOGIN_FAILED:   'auth:login-failed',
   TOKEN_REFRESHED:     'auth:token-refreshed',
-  FOLLOWING_LIST:      'twitch:following-list',
 
   // Main → Stream view WebContentsView
   PLAYER_LOAD:         'player:load',

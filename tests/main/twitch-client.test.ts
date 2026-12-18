@@ -215,15 +215,6 @@ describe('TwitchClient', () => {
     expect(result).toEqual({ live: [], offline: [] });
   });
 
-  test('startFollowingPoll called twice only creates one interval', () => {
-    jest.useFakeTimers();
-    const setSpy = jest.spyOn(global, 'setInterval');
-    client.startFollowingPoll();
-    client.startFollowingPoll();
-    expect(setSpy).toHaveBeenCalledTimes(1);
-    jest.useRealTimers();
-  });
-
   test('a validation timeout keeps the login (offline start must not log out)', async () => {
     jest.useFakeTimers();
     mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
@@ -249,25 +240,6 @@ describe('TwitchClient', () => {
     expect(mockStore.setAuth).not.toHaveBeenCalled();
     jest.useRealTimers();
   });
-  test('stopFollowingPoll clears the interval so it no longer fires', () => {
-    jest.useFakeTimers();
-    const clearSpy = jest.spyOn(global, 'clearInterval');
-
-    client.startFollowingPoll();
-    client.stopFollowingPoll();
-
-    expect(clearSpy).toHaveBeenCalledTimes(1);
-    jest.useRealTimers();
-  });
-
-  test('stopFollowingPoll is a no-op when poll was never started', () => {
-    jest.useFakeTimers();
-    const clearSpy = jest.spyOn(global, 'clearInterval');
-    client.stopFollowingPoll();
-    expect(clearSpy).not.toHaveBeenCalled();
-    jest.useRealTimers();
-  });
-
   test('validateAndRefresh with successful token refresh updates auth and returns new token', async () => {
     mockStore.getAuth.mockReturnValue({ twitchToken: 'old', refreshToken: 'ref', username: 'u', avatar: '' });
     // Token invalid (401)
@@ -347,14 +319,13 @@ describe('TwitchClient', () => {
     expect(result).toEqual([]);
   });
 
-  test('getFollowingLive returns empty array when followed list is empty', async () => {
+  test('getFollowingLive returns empty array when no followed channel is live', async () => {
     mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
     const user = { data: [{ id: '123', login: 'u', profile_image_url: '' }] };
-    const followed = { data: [] };
 
     (https.get as jest.Mock)
       .mockImplementationOnce(mockJsonGet(user))
-      .mockImplementationOnce(mockJsonGet(followed));
+      .mockImplementationOnce(mockJsonGet({ data: [] }));
 
     const result = await client.getFollowingLive();
     expect(result).toEqual([]);
@@ -363,12 +334,10 @@ describe('TwitchClient', () => {
   test('getFollowingLive returns live channels with login and title', async () => {
     mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
     const user = { data: [{ id: '123', login: 'u', profile_image_url: '' }] };
-    const followed = { data: [{ broadcaster_id: '1', broadcaster_login: 'streamer1' }] };
     const live = { data: [{ user_login: 'streamer1', title: 'Playing games', viewer_count: 100, started_at: '2024' }] };
 
     (https.get as jest.Mock)
       .mockImplementationOnce(mockJsonGet(user))
-      .mockImplementationOnce(mockJsonGet(followed))
       .mockImplementationOnce(mockJsonGet(live));
 
     const result = await client.getFollowingLive();
@@ -388,26 +357,84 @@ describe('TwitchClient', () => {
     expect(result).toEqual([]);
   });
 
-  test('startFollowingPoll timer fires callback and sends FOLLOWING_LIST', async () => {
-    jest.useFakeTimers({ doNotFake: ['nextTick'] });
+  describe('followed channels pagination', () => {
+    const AUTH = { twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' };
+    const USER = { data: [{ id: '123', login: 'u', profile_image_url: '' }] };
+    const stream = (login: string) => ({ user_login: login, title: `t-${login}`, viewer_count: 1, started_at: 'x' });
+    const follow = (i: number) => ({ broadcaster_id: String(i), broadcaster_login: `ch${String(i).padStart(4, '0')}` });
+    const urls = () => (https.get as jest.Mock).mock.calls.map((c) => c[0] as string);
 
-    mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
-    const user = { data: [{ id: '123', login: 'u', profile_image_url: '' }] };
-    const followed = { data: [{ broadcaster_id: '1', broadcaster_login: 'streamer1' }] };
-    const live = { data: [{ user_login: 'streamer1', title: 'Live', viewer_count: 100, started_at: '2024' }] };
+    beforeEach(() => { mockStore.getAuth.mockReturnValue(AUTH); });
 
-    (https.get as jest.Mock)
-      .mockImplementationOnce(mockJsonGet(user))
-      .mockImplementationOnce(mockJsonGet(followed))
-      .mockImplementationOnce(mockJsonGet(live));
+    test('getFollowingLive uses /streams/followed and returns more than 20 live channels across pages', async () => {
+      const page1 = Array.from({ length: 100 }, (_, i) => stream(`a${i}`));
+      const page2 = Array.from({ length: 30 }, (_, i) => stream(`b${i}`));
+      (https.get as jest.Mock)
+        .mockImplementationOnce(mockJsonGet(USER))
+        .mockImplementationOnce(mockJsonGet({ data: page1, pagination: { cursor: 'c1' } }))
+        .mockImplementationOnce(mockJsonGet({ data: page2, pagination: {} }));
 
-    client.startFollowingPoll();
+      const result = await client.getFollowingLive();
 
-    // Fire the 60-second interval and let async microtasks drain
-    await jest.advanceTimersByTimeAsync(60_001);
+      expect(result).toHaveLength(130);
+      expect(result[129]).toEqual({ login: 'b29', title: 't-b29' });
+      expect(urls()).toEqual([
+        'https://api.twitch.tv/helix/users',
+        'https://api.twitch.tv/helix/streams/followed?user_id=123&first=100',
+        'https://api.twitch.tv/helix/streams/followed?user_id=123&first=100&after=c1',
+      ]);
+    });
 
-    expect(mockUi.send).toHaveBeenCalledWith(IPC.FOLLOWING_LIST, ['streamer1']);
-    jest.useRealTimers();
+    test('getFollowingAll paginates the followed list and the live list', async () => {
+      const follows1 = Array.from({ length: 100 }, (_, i) => follow(i));
+      const follows2 = Array.from({ length: 100 }, (_, i) => follow(100 + i));
+      const follows3 = Array.from({ length: 5 }, (_, i) => follow(200 + i));
+      (https.get as jest.Mock)
+        .mockImplementationOnce(mockJsonGet(USER))
+        .mockImplementationOnce(mockJsonGet({ data: follows1, pagination: { cursor: 'f1' } }))
+        .mockImplementationOnce(mockJsonGet({ data: follows2, pagination: { cursor: 'f2' } }))
+        .mockImplementationOnce(mockJsonGet({ data: follows3 }))
+        .mockImplementationOnce(mockJsonGet({ data: [stream('ch0000')], pagination: { cursor: 's1' } }))
+        .mockImplementationOnce(mockJsonGet({ data: [stream('ch0204')], pagination: {} }));
+
+      const result = await client.getFollowingAll();
+
+      expect(result.live.map((s) => s.login)).toEqual(['ch0000', 'ch0204']);
+      expect(result.offline).toHaveLength(203);
+      expect(result.offline).toContain('ch0203');
+      expect(result.offline).not.toContain('ch0000');
+      expect(urls().slice(1)).toEqual([
+        'https://api.twitch.tv/helix/channels/followed?user_id=123&first=100',
+        'https://api.twitch.tv/helix/channels/followed?user_id=123&first=100&after=f1',
+        'https://api.twitch.tv/helix/channels/followed?user_id=123&first=100&after=f2',
+        'https://api.twitch.tv/helix/streams/followed?user_id=123&first=100',
+        'https://api.twitch.tv/helix/streams/followed?user_id=123&first=100&after=s1',
+      ]);
+      // The user id is fetched once per call.
+      expect(urls().filter((u) => u.endsWith('/helix/users'))).toHaveLength(1);
+    });
+
+    test('stops after 10 pages even if Twitch keeps returning a cursor', async () => {
+      (https.get as jest.Mock).mockImplementationOnce(mockJsonGet(USER));
+      for (let i = 0; i < 15; i++) {
+        (https.get as jest.Mock).mockImplementationOnce(mockJsonGet({ data: [stream(`s${i}`)], pagination: { cursor: `c${i}` } }));
+      }
+
+      const result = await client.getFollowingLive();
+
+      expect(result).toHaveLength(10);
+      expect(https.get).toHaveBeenCalledTimes(11);
+    });
+
+    test('URL-encodes the cursor', async () => {
+      (https.get as jest.Mock)
+        .mockImplementationOnce(mockJsonGet(USER))
+        .mockImplementationOnce(mockJsonGet({ data: [], pagination: { cursor: 'a+b=' } }))
+        .mockImplementationOnce(mockJsonGet({}));
+
+      await expect(client.getFollowingLive()).resolves.toEqual([]);
+      expect(urls()[2]).toBe('https://api.twitch.tv/helix/streams/followed?user_id=123&first=100&after=a%2Bb%3D');
+    });
   });
 
   describe('device code login', () => {

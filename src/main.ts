@@ -122,7 +122,6 @@ function createWindow() {
     const auth = store.getAuth();
     if (auth) {
       uiShell.webContents.send('auth:changed', auth);
-      twitch.startFollowingPoll();
       twitch.startTokenCheck();
       // Validate stored token in background; refresh silently if expired.
       twitch.validateAndRefresh().then(token => slm.setToken(token));
