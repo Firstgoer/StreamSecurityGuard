@@ -42,6 +42,7 @@ export default function SettingsPanel() {
   const { setSettingsOpen, auth, setAuth, presets, setPresets, lowLatency, setLowLatency,
           savePauseState, setSavePauseState, saveQualityState, setSaveQualityState,
           streamQualities, clearStreamQualities: clearLocalQualities,
+          defaultQuality, setDefaultQuality,
           hardwareAcceleration, setHardwareAcceleration, appliedHardwareAcceleration,
           statsOpen, setStatsOpen, deviceLogin, setDeviceLogin, loginFailed, setLoginFailed } = uiStore();
   const { mode, setMode } = audioStore();
@@ -49,7 +50,6 @@ export default function SettingsPanel() {
   const { chatOpen } = uiStore();
   const slots = streamsStore(s => s.slots);
   const [presetName, setPresetName] = useState('');
-  const [defaultQuality, setDefaultQualityState] = useState<Quality>('best');
   const [editingPreset, setEditingPreset] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
   const [confirmLoad, setConfirmLoad] = useState<string | null>(null);
@@ -77,14 +77,19 @@ export default function SettingsPanel() {
     layoutStore.getState().setSlotCount(newCount);
     streamsStore.getState().setSlotCount(newCount);
     layoutStore.getState().setMainSlot(null);
-    preset.streams.forEach((ch, i) => {
-      if (ch && i < newCount) {
+    for (let i = 0; i < newCount; i++) {
+      const ch = preset.streams[i] ?? null;
+      if (ch) {
         const q = uiStore.getState().getSavedQuality(ch);
         streamsStore.getState().setChannel(i, ch, q);
         audioStore.getState().muteSlot(i);
         window.electronAPI.addStream(i, ch, q);
+      } else if (streamsStore.getState().slots[i]?.channel) {
+        // The preset leaves this slot empty: stop whatever was playing there.
+        window.electronAPI.removeStream(i);
+        streamsStore.getState().removeSlot(i);
       }
-    });
+    }
     setSettingsOpen(false);
   }
 
@@ -134,7 +139,7 @@ export default function SettingsPanel() {
   }
 
   async function handleSetDefaultQuality(q: Quality) {
-    setDefaultQualityState(q);
+    setDefaultQuality(q);
     await window.electronAPI.setDefaultQuality(q);
   }
 

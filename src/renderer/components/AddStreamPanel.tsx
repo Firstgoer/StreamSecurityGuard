@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { streamsStore } from '../store/streams-store';
 import { audioStore } from '../store/audio-store';
 import { layoutStore } from '../store/layout-store';
+import { uiStore } from '../store/ui-store';
 import { useTranslation } from '../hooks/useTranslation';
 
 import type { ElectronAPI } from '../../preload';
@@ -16,7 +17,6 @@ export default function AddStreamPanel({ slotIndex, onClose }: Props) {
   const [liveFollowing, setLiveFollowing] = useState<string[]>([]);
   const [offlineFollowing, setOfflineFollowing] = useState<string[]>([]);
   const [selectedLive, setSelectedLive] = useState<Set<string>>(new Set());
-  const defaultQuality = 'best';
 
   const slots = streamsStore(s => s.slots);
   const slotCount = layoutStore(s => s.slotCount);
@@ -35,9 +35,10 @@ export default function AddStreamPanel({ slotIndex, onClose }: Props) {
   async function add(channel: string) {
     const name = channel.trim().toLowerCase();
     if (!name) return;
-    streamsStore.getState().setChannel(slotIndex, name, defaultQuality);
+    const quality = uiStore.getState().getSavedQuality(name);
+    streamsStore.getState().setChannel(slotIndex, name, quality);
     audioStore.getState().muteSlot(slotIndex);
-    await window.electronAPI.addStream(slotIndex, name, defaultQuality);
+    await window.electronAPI.addStream(slotIndex, name, quality);
     onClose();
   }
 
@@ -60,9 +61,10 @@ export default function AddStreamPanel({ slotIndex, onClose }: Props) {
     for (let j = 0; j < channels.length && j < freeSlotIndices.length; j++) {
       const idx = freeSlotIndices[j];
       const name = channels[j].trim().toLowerCase();
-      streamsStore.getState().setChannel(idx, name, defaultQuality);
+      const quality = uiStore.getState().getSavedQuality(name);
+      streamsStore.getState().setChannel(idx, name, quality);
       audioStore.getState().muteSlot(idx);
-      window.electronAPI.addStream(idx, name, defaultQuality);
+      window.electronAPI.addStream(idx, name, quality);
     }
     onClose();
   }

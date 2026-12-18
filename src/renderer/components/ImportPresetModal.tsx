@@ -61,13 +61,18 @@ export default function ImportPresetModal({ onClose }: Props) {
     streamsStore.getState().setSlotCount(newCount);
     setMainSlot(null);
 
-    streams.forEach((ch, i) => {
-      if (i < newCount) {
+    for (let i = 0; i < newCount; i++) {
+      const ch = streams[i];
+      if (ch) {
         const q = uiStore.getState().getSavedQuality(ch);
         streamsStore.getState().setChannel(i, ch, q);
         window.electronAPI.addStream(i, ch, q);
+      } else if (streamsStore.getState().slots[i]?.channel) {
+        // Extra slots kept after the imported streams start empty, like the saved preset.
+        window.electronAPI.removeStream(i);
+        streamsStore.getState().removeSlot(i);
       }
-    });
+    }
 
     setSettingsOpen(false);
     onClose();

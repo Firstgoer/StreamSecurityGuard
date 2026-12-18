@@ -40,6 +40,8 @@ interface UiState {
   savePauseState:   boolean;
   saveQualityState: boolean;
   streamQualities:  Record<string, Quality>;
+  /** Quality for channels without a remembered one (Settings > Default quality). */
+  defaultQuality:   Quality;
   locale:           'en' | 'ru';
   streamlinkStatus: StreamlinkStatus | null;
   updateInfo:       { app?: UpdateInfo; streamlink?: UpdateInfo } | null;
@@ -69,6 +71,7 @@ interface UiState {
   saveStreamQuality:      (channel: string, quality: Quality) => void;
   clearStreamQualities:   () => void;
   getSavedQuality:        (channel: string) => Quality;
+  setDefaultQuality:      (q: Quality) => void;
   setLocale:              (locale: 'en' | 'ru') => void;
   setStreamlinkStatus:    (status: StreamlinkStatus | null) => void;
   setUpdateInfo:          (info: { app?: UpdateInfo; streamlink?: UpdateInfo } | null) => void;
@@ -97,6 +100,7 @@ export const uiStore = create<UiState>((set, get) => ({
   savePauseState:   true,
   saveQualityState: true,
   streamQualities:  {},
+  defaultQuality:   'best',
   locale:           'en',
   streamlinkStatus: null,
   updateInfo:       null,
@@ -124,6 +128,7 @@ export const uiStore = create<UiState>((set, get) => ({
   setStreamQualities:     (streamQualities) => set({ streamQualities }),
   saveStreamQuality:      (channel, quality) => set(s => ({ streamQualities: { ...s.streamQualities, [channel]: quality } })),
   clearStreamQualities:   () => set({ streamQualities: {} }),
+  setDefaultQuality:      (defaultQuality) => set({ defaultQuality }),
   setLocale:              (locale) => set({ locale }),
   setStreamlinkStatus:    (streamlinkStatus) => set({ streamlinkStatus }),
   setUpdateInfo:          (updateInfo) => set({ updateInfo }),
@@ -135,7 +140,7 @@ export const uiStore = create<UiState>((set, get) => ({
   setHardwareAcceleration:        (hardwareAcceleration) => set({ hardwareAcceleration }),
   setAppliedHardwareAcceleration: (appliedHardwareAcceleration) => set({ appliedHardwareAcceleration }),
   getSavedQuality:        (channel) => {
-    const { saveQualityState, streamQualities } = get();
-    return saveQualityState ? (streamQualities[channel] ?? 'best') : 'best';
+    const { saveQualityState, streamQualities, defaultQuality } = get();
+    return saveQualityState ? (streamQualities[channel] ?? defaultQuality) : defaultQuality;
   },
 }));

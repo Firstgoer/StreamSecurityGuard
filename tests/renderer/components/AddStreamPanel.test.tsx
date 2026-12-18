@@ -8,6 +8,7 @@ import AddStreamPanel from '../../../src/renderer/components/AddStreamPanel';
 import { mockElectronAPI } from '../../__mocks__/window-electron-api';
 import { streamsStore } from '../../../src/renderer/store/streams-store';
 import { layoutStore } from '../../../src/renderer/store/layout-store';
+import { uiStore } from '../../../src/renderer/store/ui-store';
 
 function emptySlot(_i: number) {
   return { channel: null, quality: 'best' as const, volume: 1, delay: null, status: 'empty' as const, availableQualities: null };
@@ -19,6 +20,7 @@ beforeEach(() => {
   streamsStore.setState({ slots: Array.from({ length: 4 }, (_, i) => emptySlot(i)) });
   layoutStore.setState({ slotCount: 4, mainSlot: null, windowWidth: 1280, windowHeight: 720 });
   mockElectronAPI.getFollowing.mockResolvedValue({ live: [], offline: [] });
+  uiStore.setState({ saveQualityState: true, streamQualities: {}, defaultQuality: 'best' });
 });
 
 describe('AddStreamPanel', () => {
@@ -182,5 +184,42 @@ describe('AddStreamPanel', () => {
       expect(mockElectronAPI.addStream).toHaveBeenCalledWith(1, 'pokimane', 'best');
     });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  // B1
+  it('Add uses the saved quality for the channel, else the default quality', async () => {
+    const user = userEvent.setup();
+    uiStore.setState({ streamQualities: { xqc: '720p60' }, defaultQuality: '480p' });
+    const { unmount } = render(<AddStreamPanel slotIndex={0} onClose={jest.fn()} />);
+
+    await user.type(screen.getByPlaceholderText(/channel name/i), 'xqc');
+    await user.click(screen.getByRole('button', { name: /^add$/i }));
+    await waitFor(() => expect(mockElectronAPI.addStream).toHaveBeenCalledWith(0, 'xqc', '720p60'));
+    expect(streamsStore.getState().slots[0].quality).toBe('720p60');
+    unmount();
+
+    render(<AddStreamPanel slotIndex={1} onClose={jest.fn()} />);
+    await user.type(screen.getByPlaceholderText(/channel name/i), 'shroud');
+    await user.click(screen.getByRole('button', { name: /^add$/i }));
+    await waitFor(() => expect(mockElectronAPI.addStream).toHaveBeenCalledWith(1, 'shroud', '480p'));
+  });
+
+  it('Add Selected uses each channel\'s saved or default quality', async () => {
+    const user = userEvent.setup();
+    uiStore.setState({ streamQualities: { xqc: '720p60' }, defaultQuality: '360p' });
+    mockElectronAPI.getFollowing.mockResolvedValueOnce({
+      live: [{ login: 'xqc', title: 'a' }, { login: 'pokimane', title: 'b' }],
+      offline: [],
+    });
+    render(<AddStreamPanel slotIndex={0} onClose={jest.fn()} />);
+    await waitFor(() => screen.getByText('xqc'));
+    await user.click(screen.getByText('xqc').closest('button')!);
+    await user.click(screen.getByText('pokimane').closest('button')!);
+    await user.click(screen.getByRole('button', { name: /add selected/i }));
+
+    await waitFor(() => {
+      expect(mockElectronAPI.addStream).toHaveBeenCalledWith(0, 'xqc', '720p60');
+      expect(mockElectronAPI.addStream).toHaveBeenCalledWith(1, 'pokimane', '360p');
+    });
   });
 });

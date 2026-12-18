@@ -114,6 +114,7 @@ beforeEach(() => {
     savePauseState: true,
     saveQualityState: true,
     streamQualities: {},
+    defaultQuality: 'best',
     locale: 'en',
     streamlinkStatus: null,
     updateInfo: null,
@@ -247,14 +248,37 @@ describe('App', () => {
     uiStore.setState({ editMode: true });
     await act(async () => { render(<App />); });
 
-    // helpOpen, editMode, settingsOpen guard blocks other keys; but E is checked before the guard
-    // Actually looking at the source: the guard `if (helpOpen || editMode || settingsOpen) return;` is
-    // AFTER the '?' and Escape handling, and E is inside the switch BELOW the guard —
-    // so E won't fire when editMode is true (guard returns early).
-    // Let's test entering from editMode=false instead.
-    uiStore.setState({ editMode: false });
+    act(() => { fireEvent.keyDown(window, { key: 'e' }); });
+    expect(mockElectronAPI.exitEditMode).toHaveBeenCalled();
+    expect(uiStore.getState().editMode).toBe(false);
+  });
+
+  it('pressing Escape exits edit mode', async () => {
+    uiStore.setState({ editMode: true });
+    await act(async () => { render(<App />); });
+
+    act(() => { fireEvent.keyDown(window, { key: 'Escape' }); });
+    expect(mockElectronAPI.exitEditMode).toHaveBeenCalled();
+    expect(uiStore.getState().editMode).toBe(false);
+  });
+
+  it('other keys stay blocked in edit mode, and E does nothing while help is open over it', async () => {
+    uiStore.setState({ editMode: true, helpOpen: true });
+    await act(async () => { render(<App />); });
+
     act(() => { fireEvent.keyDown(window, { key: 'E' }); });
+    act(() => { fireEvent.keyDown(window, { key: 'C' }); });
     expect(uiStore.getState().editMode).toBe(true);
+    expect(uiStore.getState().chatOpen).toBe(false);
+    expect(mockElectronAPI.exitEditMode).not.toHaveBeenCalled();
+
+    // Escape closes help first, edit mode stays.
+    act(() => { fireEvent.keyDown(window, { key: 'Escape' }); });
+    expect(uiStore.getState().helpOpen).toBe(false);
+    expect(uiStore.getState().editMode).toBe(true);
+
+    act(() => { fireEvent.keyDown(window, { key: 'C' }); });
+    expect(uiStore.getState().chatOpen).toBe(false);
   });
 
   it('pressing "C" key toggles chatOpen', async () => {
@@ -881,5 +905,186 @@ describe('App', () => {
     await waitFor(() => {
       expect(uiStore.getState().importOpen).toBe(false);
     });
+  });
+
+  // B1
+  it('onPrefsInit loads the default quality, used for channels without a saved one', async () => {
+    let prefsCb: ((...args: any[]) => void) | null = null;
+    mockElectronAPI.onPrefsInit.mockImplementation((cb) => { prefsCb = cb; });
+    await act(async () => { render(<App />); });
+
+    act(() => {
+      prefsCb!({ audioMode: 'multi', chatPanelOpen: false, defaultQuality: '480p' }, [], { xqc: '720p60' }, '1.0.0', true);
+    });
+
+    expect(uiStore.getState().defaultQuality).toBe('480p');
+    expect(uiStore.getState().getSavedQuality('shroud')).toBe('480p');
+    expect(uiStore.getState().getSavedQuality('xqc')).toBe('720p60');
+  });
+
+  it('onPrefsInit without a default quality falls back to best', async () => {
+    let prefsCb: ((...args: any[]) => void) | null = null;
+    mockElectronAPI.onPrefsInit.mockImplementation((cb) => { prefsCb = cb; });
+    uiStore.setState({ defaultQuality: '360p' });
+    await act(async () => { render(<App />); });
+
+    act(() => { prefsCb!({ audioMode: 'multi', chatPanelOpen: false }, [], {}, '1.0.0', true); });
+
+    expect(uiStore.getState().defaultQuality).toBe('best');
+  });
+
+  // B4
+  it('delay and status reports do not save the session or re-send the chat update', async () => {
+    let delayCb: ((idx: number, delay: number) => void) | null = null;
+    mockElectronAPI.onStreamDelay.mockImplementation((cb) => { delayCb = cb; });
+    await act(async () => { render(<App />); });
+    await waitFor(() => expect(mockElectronAPI.saveSession).toHaveBeenCalled());
+    const saves = mockElectronAPI.saveSession.mock.calls.length;
+    const chats = mockElectronAPI.chatUpdate.mock.calls.length;
+
+    act(() => { delayCb!(0, 2.5); });
+    act(() => { delayCb!(0, 3.1); });
+    act(() => { streamsStore.getState().setStatus(0, 'playing'); });
+
+    expect(streamsStore.getState().slots[0].delay).toBe(3.1);
+    expect(mockElectronAPI.saveSession).toHaveBeenCalledTimes(saves);
+    expect(mockElectronAPI.chatUpdate).toHaveBeenCalledTimes(chats);
+  });
+
+  it('saves the session when a persisted field changes (volume, pause, main slot, audio)', async () => {
+    await act(async () => { render(<App />); });
+    await waitFor(() => expect(mockElectronAPI.saveSession).toHaveBeenCalled());
+    const last = () => mockElectronAPI.saveSession.mock.calls.at(-1)![0];
+
+    let n = mockElectronAPI.saveSession.mock.calls.length;
+    act(() => { streamsStore.getState().setVolume(0, 0.4); });
+    expect(mockElectronAPI.saveSession).toHaveBeenCalledTimes(++n);
+    expect(last().volumes![0]).toBe(0.4);
+
+    act(() => { streamsStore.getState().setStatus(0, 'paused'); });
+    expect(mockElectronAPI.saveSession).toHaveBeenCalledTimes(++n);
+    expect(last().pausedSlots).toEqual([0]);
+
+    act(() => { layoutStore.getState().setMainSlot(0); });
+    expect(mockElectronAPI.saveSession).toHaveBeenCalledTimes(++n);
+    expect(last().mainSlot).toBe(0);
+
+    act(() => { audioStore.getState().setAudioSlot(2); });
+    expect(mockElectronAPI.saveSession).toHaveBeenCalledTimes(++n);
+    expect(last().audioSlot).toBe(2);
+
+    act(() => { audioStore.getState().toggleMute(3); });
+    expect(mockElectronAPI.saveSession).toHaveBeenCalledTimes(++n);
+    expect(last().mutedSlots).toContain(3);
+
+    act(() => { audioStore.getState().toggleMute(1); });
+    expect(mockElectronAPI.saveSession).toHaveBeenCalledTimes(++n);
+    expect(last().mutedSlots).toEqual([3, 1]);
+
+    // Same unmuted set in another insertion order is not a change.
+    act(() => { audioStore.getState().initUnmuted([1, 3]); });
+    expect(mockElectronAPI.saveSession).toHaveBeenCalledTimes(n);
+  });
+
+  it('chat update follows the main channel', async () => {
+    await act(async () => { render(<App />); });
+    act(() => { layoutStore.getState().setMainSlot(0); });
+    await waitFor(() => {
+      expect(mockElectronAPI.chatUpdate.mock.calls.at(-1)![0].channel).toBe('__test__');
+    });
+  });
+
+  // B5
+  it('loadSession restores the audio slot and the audio main slot', async () => {
+    mockElectronAPI.loadSession.mockResolvedValueOnce({
+      slotCount: 4,
+      streams: ['a', 'b', 'c', null],
+      mainSlot: 2,
+      audioSlot: 1,
+      mutedSlots: [2],
+      volumes: [1, 1, 1, 1],
+      pausedSlots: [],
+    });
+    await act(async () => { render(<App />); });
+
+    await waitFor(() => expect(layoutStore.getState().mainSlot).toBe(2));
+    const audio = audioStore.getState();
+    expect(audio.mainSlot).toBe(2);
+    expect(audio.audioSlot).toBe(1);
+    expect(Array.from(audio.unmutedSlots)).toEqual([2]);
+
+    // Multi mode: choosing a new main mutes the restored one instead of leaving two audible.
+    act(() => { audioStore.getState().setMainSlot(0); });
+    expect(Array.from(audioStore.getState().unmutedSlots)).toEqual([0]);
+  });
+
+  it('loadSession with no main slot keeps the audio main slot', async () => {
+    audioStore.setState({ mainSlot: 0, audioSlot: 0 });
+    mockElectronAPI.loadSession.mockResolvedValueOnce({
+      slotCount: 4, streams: ['a', null, null, null], mainSlot: null, audioSlot: 3,
+      mutedSlots: [], volumes: [1, 1, 1, 1], pausedSlots: [],
+    });
+    await act(async () => { render(<App />); });
+    await waitFor(() => expect(audioStore.getState().audioSlot).toBe(3));
+    expect(audioStore.getState().mainSlot).toBe(0);
+  });
+
+  // B7
+  it('drops a quality list that arrives after the slot switched channel', async () => {
+    let statusCb: ((idx: number, status: string) => void) | null = null;
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; });
+    let resolveQualities: (raw: string[]) => void = () => {};
+    mockElectronAPI.getAvailableQualities.mockImplementation(
+      () => new Promise(r => { resolveQualities = r; }),
+    );
+
+    await act(async () => { render(<App />); });
+    act(() => {
+      streamsStore.setState({
+        slots: [
+          { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'loading', availableQualities: null },
+          emptySlot(1), emptySlot(2), emptySlot(3),
+        ],
+      });
+    });
+    act(() => { statusCb!(0, 'playing'); });
+    expect(mockElectronAPI.getAvailableQualities).toHaveBeenCalledWith('xqc');
+
+    act(() => { streamsStore.getState().setChannel(0, 'shroud', 'best'); });
+    await act(async () => { resolveQualities(['1080p60', '720p60']); });
+
+    expect(streamsStore.getState().slots[0].channel).toBe('shroud');
+    expect(streamsStore.getState().slots[0].availableQualities).toBeNull();
+  });
+
+  it('applies a quality list when the slot still has the same channel', async () => {
+    let statusCb: ((idx: number, status: string) => void) | null = null;
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; });
+    mockElectronAPI.getAvailableQualities.mockResolvedValue(['720p60 (source)', 'worst']);
+
+    await act(async () => { render(<App />); });
+    act(() => {
+      streamsStore.setState({
+        slots: [
+          { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'loading', availableQualities: null },
+          emptySlot(1), emptySlot(2), emptySlot(3),
+        ],
+      });
+    });
+    await act(async () => { statusCb!(0, 'playing'); });
+
+    await waitFor(() => {
+      expect(streamsStore.getState().slots[0].availableQualities).toEqual(['best', '720p60', 'worst']);
+    });
+  });
+
+  // B12
+  it('a late status report for a removed slot does not grow the slot array', async () => {
+    let statusCb: ((idx: number, status: string) => void) | null = null;
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; });
+    await act(async () => { render(<App />); });
+
+    act(() => { statusCb!(7, 'offline'); });
+    expect(streamsStore.getState().slots).toHaveLength(4);
   });
 });
