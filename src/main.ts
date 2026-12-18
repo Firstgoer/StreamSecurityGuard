@@ -1,4 +1,4 @@
-import { app, BrowserWindow, WebContentsView, nativeImage, ipcMain } from 'electron';
+import { app, BrowserWindow, WebContentsView, nativeImage, ipcMain, screen } from 'electron';
 import './main/logger';
 import log from 'electron-log';
 import * as path from 'path';
@@ -13,6 +13,7 @@ import { SessionStore } from './main/session-store';
 import { TwitchClient } from './main/twitch-client';
 import { detectLocale } from './main/detect-locale';
 import { registerIpcHandlers } from './main/ipc-handlers';
+import { resolveWindowBounds } from './main/window-bounds';
 import { isSmokeTest, runSmokeChecks, UI_READY, PLAYER_READY } from './main/smoke-test';
 import { IPC } from './shared/ipc-channels';
 
@@ -71,10 +72,14 @@ function createWindow() {
   const slm = new StreamlinkManager();
   slm.setToken(store.getAuth()?.twitchToken ?? '');
 
-  const savedBounds = store.getWindowBounds();
-  if (savedBounds) {
-    win.setBounds(savedBounds);
-  }
+  // Saved bounds may point at a monitor that is gone; resolveWindowBounds falls back to the
+  // primary display then. Maximizing waits until the window is shown (maximize() would show it).
+  const restored = resolveWindowBounds(
+    store.getWindowBounds(),
+    screen.getAllDisplays().map(d => d.workArea),
+    screen.getPrimaryDisplay().workArea,
+  );
+  if (restored.bounds) win.setBounds(restored.bounds);
 
   const uiShell = new WebContentsView({
     webPreferences: {
@@ -125,6 +130,7 @@ function createWindow() {
   }
 
   uiShell.webContents.once('did-finish-load', () => {
+    if (restored.maximized) win?.maximize();
     win?.show();
     uiShell.webContents.send('prefs:init', store.getPreferences(), store.getPresets(), store.getStreamQualities(), app.getVersion(), appliedHardwareAcceleration);
     const auth = store.getAuth();
@@ -196,8 +202,10 @@ function createWindow() {
 
   win.on('close', () => {
     if (!win) return;
-    const b = win.getBounds();
-    store.saveWindowBounds({ x: b.x, y: b.y, width: b.width, height: b.height });
+    // Normal bounds, so un-maximizing after a restart returns to the user's own size. Fullscreen
+    // (macOS green button) is not restored: the window reopens at its normal or maximized size.
+    const b = win.getNormalBounds();
+    store.saveWindowBounds({ x: b.x, y: b.y, width: b.width, height: b.height, isMaximized: win.isMaximized() });
   });
 
   app.on('before-quit', () => {

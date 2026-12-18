@@ -151,6 +151,12 @@ describe('SessionStore', () => {
     expect(store.getWindowBounds()).toEqual({ x: 100, y: 200, width: 1280, height: 720 });
   });
 
+  it('saveWindowBounds keeps the maximized flag', () => {
+    const store = setupStore();
+    store.saveWindowBounds({ x: 10, y: 20, width: 1280, height: 720, isMaximized: true });
+    expect(store.getWindowBounds()).toEqual({ x: 10, y: 20, width: 1280, height: 720, isMaximized: true });
+  });
+
   it('getAuth returns stored auth', () => {
     const store = setupStore();
     const auth = { twitchToken: 't', refreshToken: 'r', username: 'user', avatar: '' };
