@@ -15,9 +15,6 @@ contextBridge.exposeInMainWorld('streamAPI', {
   onResume: (cb: () => void) => {
     ipcRenderer.on(IPC.PLAYER_RESUME, () => cb());
   },
-  onStop:   (cb: () => void) => {
-    ipcRenderer.on(IPC.PLAYER_STOP,   () => cb());
-  },
   onVolume: (cb: (volume: number) => void) => {
     ipcRenderer.on(IPC.PLAYER_VOLUME, (_e, volume: number) => cb(volume));
   },

@@ -48,12 +48,10 @@ jest.mock('../../src/renderer/components/ImportPresetModal', () => ({
 
 import App from '../../src/renderer/App';
 
-function emptySlot(index: number) {
+function emptySlot(_index: number) {
   return {
-    index,
     channel: null,
     quality: 'best' as const,
-    muted: true,
     volume: 1,
     delay: null,
     status: 'empty' as const,
@@ -183,7 +181,7 @@ describe('App', () => {
     act(() => {
       streamsStore.setState({
         slots: [
-          { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'playing', availableQualities: null },
+          { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
           emptySlot(1), emptySlot(2), emptySlot(3),
         ],
       });
@@ -199,9 +197,9 @@ describe('App', () => {
       layoutStore.setState({ slotCount: 4, mainSlot: 0 });
       streamsStore.setState({
         slots: [
-          { index: 0, channel: 'mainch', quality: 'best', muted: false, volume: 1, delay: null, status: 'playing', availableQualities: null },
-          { index: 1, channel: 'tile1', quality: 'best', muted: true, volume: 1, delay: null, status: 'playing', availableQualities: null },
-          { index: 2, channel: 'tile2', quality: 'best', muted: true, volume: 1, delay: null, status: 'playing', availableQualities: null },
+          { channel: 'mainch', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
+          { channel: 'tile1', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
+          { channel: 'tile2', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
           emptySlot(3),
         ],
       });
@@ -356,7 +354,7 @@ describe('App', () => {
     // Set AFTER loadSession resolves to avoid volume being overridden by session restore
     streamsStore.setState({
       slots: [
-        { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 0.8, delay: null, status: 'empty', availableQualities: null },
+        { channel: 'xqc', quality: 'best', volume: 0.8, delay: null, status: 'empty', availableQualities: null },
         emptySlot(1), emptySlot(2), emptySlot(3),
       ],
     });
@@ -438,7 +436,7 @@ describe('App', () => {
     layoutStore.setState({ mainSlot: 0 });
     streamsStore.setState({
       slots: [
-        { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'playing', availableQualities: null },
+        { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
         emptySlot(1), emptySlot(2), emptySlot(3),
       ],
     });
@@ -486,7 +484,7 @@ describe('App', () => {
     act(() => {
       streamsStore.setState({
         slots: [
-          { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'playing', availableQualities: null },
+          { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
           emptySlot(1), emptySlot(2), emptySlot(3),
         ],
       });
@@ -606,7 +604,7 @@ describe('App', () => {
     act(() => {
       streamsStore.setState({
         slots: [
-          { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'loading', availableQualities: null },
+          { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'loading', availableQualities: null },
           emptySlot(1), emptySlot(2), emptySlot(3),
         ],
       });
@@ -628,7 +626,7 @@ describe('App', () => {
     act(() => {
       streamsStore.setState({
         slots: [
-          { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'loading', availableQualities: null },
+          { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'loading', availableQualities: null },
           emptySlot(1), emptySlot(2), emptySlot(3),
         ],
       });
@@ -800,7 +798,7 @@ describe('App', () => {
     // Paused slot is set in the store directly (beforeunload reads store)
     streamsStore.setState({
       slots: [
-        { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'paused', availableQualities: null },
+        { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'paused', availableQualities: null },
         emptySlot(1), emptySlot(2), emptySlot(3),
       ],
     });
@@ -820,7 +818,7 @@ describe('App', () => {
     act(() => {
       streamsStore.setState({
         slots: [
-          { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'playing', availableQualities: null },
+          { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
           emptySlot(1), emptySlot(2), emptySlot(3),
         ],
       });

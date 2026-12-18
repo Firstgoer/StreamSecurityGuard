@@ -28,8 +28,6 @@ const electronApi = {
       ipcRenderer.invoke(IPC.MAGNIFY_SLOT, slotIndex, bounds),
   demagnifySlot: (slotIndex: number) =>
       ipcRenderer.invoke(IPC.DEMAGNIFY_SLOT, slotIndex),
-  swapStreams:   (boundsMap: Record<number, SlotBounds>) =>
-      ipcRenderer.invoke(IPC.SWAP_STREAMS, boundsMap),
   updateBounds:  (boundsMap: Record<number, SlotBounds>) =>
       ipcRenderer.invoke(IPC.UPDATE_BOUNDS, boundsMap),
 

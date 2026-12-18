@@ -15,7 +15,6 @@ interface StreamAPI {
   onMute:   (cb: (muted: boolean) => void) => void;
   onPause:  (cb: () => void) => void;
   onResume: (cb: () => void) => void;
-  onStop:   (cb: () => void) => void;
   onVolume: (cb: (volume: number) => void) => void;
   onStatsEnabled: (cb: (enabled: boolean) => void) => void;
   reportDelay:  (delay: number) => void;
@@ -150,7 +149,6 @@ window.streamAPI.onResume(() => {
   video.style.filter = '';
   if (video.src) video.play().catch((err: unknown) => { console.error('[player] resume failed:', err); });
 });
-window.streamAPI.onStop(stopHls);
 window.streamAPI.onStatsEnabled((enabled) => {
   if (enabled) {
     if (!statsInterval) statsInterval = setInterval(sampleStats, 2000);

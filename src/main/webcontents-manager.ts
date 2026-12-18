@@ -88,10 +88,6 @@ export class WebContentsManager {
     }
   }
 
-  getView(slotIndex: number): WebContentsView | undefined {
-    return this.views.get(slotIndex);
-  }
-
   getSlotByWebContentsId(id: number): number | null {
     for (const [idx, view] of this.views) {
       if (view.webContents.id === id) return idx;

@@ -9,7 +9,6 @@ export const IPC = {
   SET_PAUSED:          'stream:set-paused',
   MAGNIFY_SLOT:        'stream:magnify',
   DEMAGNIFY_SLOT:      'stream:demagnify',
-  SWAP_STREAMS:        'stream:swap',
   SET_SLOT_COUNT:      'slot:set-count',
   UPDATE_BOUNDS:       'layout:update-bounds',
   ENTER_EDIT_MODE:     'edit:enter',
@@ -68,7 +67,6 @@ export const IPC = {
   PLAYER_VOLUME:       'player:volume',
   PLAYER_PAUSE:        'player:pause',
   PLAYER_RESUME:       'player:resume',
-  PLAYER_STOP:         'player:stop',
   PLAYER_STATS_TOGGLE: 'player:stats-toggle',
 
   // Stream view → Main

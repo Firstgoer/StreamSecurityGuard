@@ -128,10 +128,6 @@ export function registerIpcHandlers(
     wcm.demagnify(slotIndex);
   });
 
-  ipcMain.handle(IPC.SWAP_STREAMS, (_e, boundsMap: Record<number, SlotBounds>) => {
-    wcm.updateAllBounds(boundsMap);
-  });
-
   ipcMain.handle(IPC.ENTER_EDIT_MODE, () => wcm.pauseAll());
   ipcMain.handle(IPC.EXIT_EDIT_MODE, () => wcm.resumeAll(userPaused));
 

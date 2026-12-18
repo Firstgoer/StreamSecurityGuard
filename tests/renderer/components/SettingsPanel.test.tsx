@@ -11,8 +11,8 @@ import { layoutStore } from '../../../src/renderer/store/layout-store';
 import { streamsStore } from '../../../src/renderer/store/streams-store';
 import { audioStore } from '../../../src/renderer/store/audio-store';
 
-function emptySlot(i: number) {
-  return { index: i, channel: null, quality: 'best' as const, muted: true, volume: 1, delay: null, status: 'empty' as const, availableQualities: null };
+function emptySlot(_i: number) {
+  return { channel: null, quality: 'best' as const, volume: 1, delay: null, status: 'empty' as const, availableQualities: null };
 }
 
 beforeEach(() => {
@@ -435,7 +435,7 @@ describe('SettingsPanel', () => {
     uiStore.setState({ streamQualities: { xqc: '720p60' as const } });
     streamsStore.setState({
       slots: [
-        { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'playing', availableQualities: null },
+        { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
         emptySlot(1), emptySlot(2), emptySlot(3),
       ],
     });

@@ -63,9 +63,9 @@ describe('WebContentsManager', () => {
     expect(children.length).toBe(2);
   });
 
-  test('createView stores view and getView retrieves it', () => {
+  test('createView stores the view under its slot index', () => {
     const view = wcm.createView(5);
-    expect(wcm.getView(5)).toBe(view);
+    expect((wcm as any).views.get(5)).toBe(view);
   });
 
   test('destroyView removes view from children array and internal map', () => {
@@ -73,7 +73,7 @@ describe('WebContentsManager', () => {
     expect(children.length).toBe(2);
     wcm.destroyView(0);
     expect(children.length).toBe(1);
-    expect(wcm.getView(0)).toBeUndefined();
+    expect((wcm as any).views.get(0)).toBeUndefined();
   });
 
   test('destroyView closes the view webContents (frees its renderer process)', () => {
@@ -87,7 +87,7 @@ describe('WebContentsManager', () => {
     (view.webContents.isDestroyed as jest.Mock).mockReturnValue(true);
     wcm.destroyView(0);
     expect(view.webContents.close).not.toHaveBeenCalled();
-    expect(wcm.getView(0)).toBeUndefined();
+    expect((wcm as any).views.get(0)).toBeUndefined();
   });
 
   test('destroyAll closes every view webContents', () => {
@@ -130,7 +130,7 @@ describe('WebContentsManager', () => {
   test('magnify moves view to highest stream z-order (just before uiShell)', () => {
     wcm.createView(0);
     wcm.createView(1);
-    const v1 = wcm.getView(1)!;
+    const v1 = (wcm as any).views.get(1)!;
     wcm.magnify(1, { x: 10, y: 20, width: 640, height: 360 });
     expect(children.indexOf(v1)).toBe(children.indexOf(uiShell) - 1);
     expect(v1.setBounds).toHaveBeenLastCalledWith({ x: 10, y: 20, width: 640, height: 360 });
@@ -172,8 +172,8 @@ describe('WebContentsManager', () => {
     wcm.createView(1);
     expect(children.length).toBe(3); // uiShell + 2 views
     wcm.destroyAll();
-    expect(wcm.getView(0)).toBeUndefined();
-    expect(wcm.getView(1)).toBeUndefined();
+    expect((wcm as any).views.get(0)).toBeUndefined();
+    expect((wcm as any).views.get(1)).toBeUndefined();
     expect(children.length).toBe(1); // only uiShell remains
   });
 
@@ -182,7 +182,7 @@ describe('WebContentsManager', () => {
     (win.isDestroyed as jest.Mock).mockReturnValue(true);
     wcm.destroyView(0);
     expect(win.contentView.removeChildView).not.toHaveBeenCalled();
-    expect(wcm.getView(0)).toBeUndefined();
+    expect((wcm as any).views.get(0)).toBeUndefined();
   });
 
   test('magnify is a no-op for unknown slot', () => {

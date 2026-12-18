@@ -10,10 +10,8 @@ export interface SlotBounds {
 }
 
 export interface StreamSlotState {
-  index: number;
   channel: string | null;
   quality: Quality;
-  muted: boolean;
   volume: number;
   delay: number | null;
   status: StreamStatus;
