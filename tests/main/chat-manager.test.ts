@@ -173,6 +173,39 @@ describe('ChatManager', () => {
     expect(mockContentView.addChildView).toHaveBeenCalledWith(view);
   });
 
+  test('a chat view created while a modal is open goes below uiShell', () => {
+    // App.tsx: edit mode on, chat open but no main stream yet, so no view exists.
+    manager.setModalOpen(true);
+    manager.update({ open: true, channel: 'xqc', x: 0, y: 0, width: 400, height: 600 });
+    const view = (WebContentsView as unknown as jest.Mock).mock.results[0].value;
+
+    const adds = mockContentView.addChildView.mock.calls.map((c: unknown[]) => c[0]);
+    expect(adds).toEqual([view, mockShell]);
+    expect(mockContentView.removeChildView).toHaveBeenCalledWith(mockShell);
+  });
+
+  test('a chat view created after the modal closed stays on top', () => {
+    manager.setModalOpen(true);
+    manager.setModalOpen(false);
+    manager.update({ open: true, channel: 'xqc', x: 0, y: 0, width: 400, height: 600 });
+    const view = (WebContentsView as unknown as jest.Mock).mock.results[0].value;
+
+    expect(mockContentView.addChildView.mock.calls.map((c: unknown[]) => c[0])).toEqual([view]);
+    expect(mockContentView.removeChildView).not.toHaveBeenCalled();
+  });
+
+  test('reopening chat while a modal is open keeps uiShell on top of the new view', () => {
+    manager.update({ open: true, channel: 'xqc', x: 0, y: 0, width: 400, height: 600 });
+    manager.setModalOpen(true);
+    manager.update({ open: false, channel: null, x: 0, y: 0, width: 0, height: 0 });
+    mockContentView.addChildView.mockClear();
+
+    manager.update({ open: true, channel: 'pokimane', x: 0, y: 0, width: 400, height: 600 });
+    const second = (WebContentsView as unknown as jest.Mock).mock.results[1].value;
+
+    expect(mockContentView.addChildView.mock.calls.map((c: unknown[]) => c[0])).toEqual([second, mockShell]);
+  });
+
   // ─── init / ensure7TV ─────────────────────────────────────────────────────
 
   test('init registers extension shims, then installs 7TV into the chat session', async () => {

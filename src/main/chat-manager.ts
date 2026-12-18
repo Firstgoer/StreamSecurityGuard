@@ -19,6 +19,9 @@ export class ChatManager {
   private readonly uiShell: WebContentsView;
   private view: WebContentsView | null = null;
   private currentChannel: string | null = null;
+  // Last value from setModalOpen. Kept even while there is no chat view, so a view created
+  // later (e.g. a main stream picked while edit mode is on) does not cover the open modal.
+  private modalOpen = false;
 
   constructor(win: BrowserWindow, uiShell: WebContentsView) {
     this.win = win;
@@ -56,16 +59,22 @@ export class ChatManager {
     });
     this.view.setBackgroundColor('#0d1117');
     // Add above all views including uiShell so chat is clickable by default.
-    // setModalOpen() swaps the order when a modal needs to render on top.
     this.win.contentView.addChildView(this.view);
+    // If a modal is open, uiShell must stay on top of the new view.
+    if (this.modalOpen) this.applyZOrder();
     this.view.setBounds(bounds);
     this.currentChannel = args.channel;
     this.view.webContents.loadURL(chatUrl(args.channel));
   }
 
   setModalOpen(open: boolean): void {
+    this.modalOpen = open;
+    this.applyZOrder();
+  }
+
+  private applyZOrder(): void {
     if (!this.view) return;
-    if (open) {
+    if (this.modalOpen) {
       // Raise uiShell above chat so modals (settings, help, etc.) are visible
       this.win.contentView.removeChildView(this.uiShell);
       this.win.contentView.addChildView(this.uiShell);

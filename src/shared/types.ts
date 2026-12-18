@@ -52,10 +52,13 @@ export interface Preferences {
 }
 
 export interface WindowBounds {
+  /** Normal (non-maximized, non-fullscreen) bounds, from `BrowserWindow.getNormalBounds()`. */
   x: number;
   y: number;
   width: number;
   height: number;
+  /** Optional: data saved by older versions has no flag. */
+  isMaximized?: boolean;
 }
 
 export interface StoredData {
