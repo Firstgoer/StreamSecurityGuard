@@ -8,17 +8,18 @@
   "scripts": {
     "start": "electron-forge start",
     "package": "electron-forge package",
+    "package:win": "electron-forge package --platform=win32 --arch=x64 && node scripts/inject-app-update-yml.js",
+    "smoke-test": "node scripts/smoke-test.mjs",
     "make": "electron-forge make",
-    "make:win": "electron-forge package --platform=win32 --arch=x64 && node scripts/inject-app-update-yml.js && electron-builder --win --prepackaged out/StreamSecurityGuard-win32-x64",
+    "make:win": "npm run package:win && electron-builder --win --prepackaged out/StreamSecurityGuard-win32-x64",
     "make:mac": "electron-forge make --targets=@electron-forge/maker-dmg",
     "make:linux": "electron-forge make --targets=@electron-forge/maker-deb,@electron-forge/maker-rpm",
-    "publish:win": "electron-forge package --platform=win32 --arch=x64 && node scripts/inject-app-update-yml.js && electron-builder --win --prepackaged out/StreamSecurityGuard-win32-x64 --publish always",
+    "publish:win": "npm run package:win && npm run smoke-test && electron-builder --win --prepackaged out/StreamSecurityGuard-win32-x64 --publish always",
     "publish": "electron-forge publish",
     "lint": "eslint --ext .ts,.tsx .",
     "ts-lint": "npx tsc --noEmit",
     "test": "jest",
-    "test:coverage": "jest --coverage",
-    "create-release": "npm version patch && git push origin main --follow-tags"
+    "test:coverage": "jest --coverage"
   },
   "jest": {
     "preset": "ts-jest",

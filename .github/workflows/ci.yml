@@ -42,3 +42,27 @@ jobs:
 
       - name: Tests (fails below 95% coverage)
         run: npm run test:coverage -- --ci
+
+  package-smoke:
+    # Packaging can break the app while lint and tests stay green (e.g. the webpack minifier
+    # once shipped a blank window). Build the real Windows app and launch it in smoke-test mode.
+    name: Package and launch (Windows)
+    runs-on: windows-2025-vs2026   # same image as the release build
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Package
+        run: npm run package:win
+
+      - name: Launch packaged app (smoke test)
+        run: npm run smoke-test
