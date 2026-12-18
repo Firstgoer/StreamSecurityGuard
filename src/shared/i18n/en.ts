@@ -27,13 +27,13 @@ export const en = {
   // HelpOverlay - keyboard descriptions
   help_title: 'Controls',
   help_colKeyboard: 'Keyboard',
-  help_colMouse: 'Mouse',
+  help_colMouse: 'Mouse / trackpad',
   help_keyQuestion: 'Toggle this help overlay',
   help_keyEsc: 'Close overlay / close settings',
   help_keyE: 'Enter / exit edit mode',
   help_keyC: 'Toggle chat panel',
-  help_keyMMulti: 'Toggle mute (main stream)',
-  help_keyMSingle: 'Set audio source (main stream)',
+  help_keyMMulti: 'Toggle mute (focused tile, else main)',
+  help_keyMSingle: 'Set audio source (focused tile, else main)',
   help_keyR: 'Refresh main stream',
   help_keyD: 'Deselect main - return to equal grid',
 
@@ -149,6 +149,39 @@ export const en = {
   topbar_alwaysOnTop: 'Always on top',
   topbar_live: '{n} live',
   topbar_paused: '{n} paused',
+
+  // Help: new keyboard / trackpad rows
+  help_keyDigits: 'Make tile 1–9 (0 = tile 10) main',
+  help_keyArrows: 'Move focus between tiles',
+  help_keyEnter: 'Make the focused tile main',
+  help_mouseMuteButton: 'Speaker button on a tile (hover)',
+
+  // Accessible names and tooltips of icon-only buttons
+  a11y_close: 'Close',
+  a11y_dismiss: 'Dismiss',
+  a11y_help: 'Help (?)',
+  a11y_settings: 'Settings',
+  a11y_tile: 'Tile {n}: {channel}',
+  a11y_tileMain: 'Tile {n}: {channel} (main)',
+  a11y_tileEmpty: 'Tile {n}: empty',
+  a11y_grid: 'Back to grid (D)',
+  a11y_mute: 'Mute',
+  a11y_unmute: 'Unmute',
+  a11y_volume: 'Volume',
+  a11y_chat: 'Toggle chat (C)',
+  a11y_pause: 'Pause',
+  a11y_resume: 'Resume',
+  a11y_refresh: 'Refresh stream',
+  a11y_quality: 'Quality',
+  a11y_addSlot: 'Add slot',
+  a11y_removeSlot: 'Remove slot',
+  a11y_addStream: 'Add stream to slot {n}',
+  a11y_removeStream: 'Remove {channel}',
+  a11y_renameList: 'Rename list',
+  a11y_saveName: 'Save name',
+  a11y_updateList: 'Replace list with current streams',
+  a11y_deleteList: 'Delete list',
+  a11y_cancel: 'Cancel',
 
 } as const;
 

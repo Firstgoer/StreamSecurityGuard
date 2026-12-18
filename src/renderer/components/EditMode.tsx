@@ -55,13 +55,13 @@ export default function EditMode() {
       <div style={styles.panel}>
         <div style={styles.header}>
           <span style={{ color: '#f9fafb', fontSize: 18, fontWeight: 600 }}>{t('edit_title')}</span>
-          <button style={styles.closeBtn} onClick={handleDone}><X size={16} /></button>
+          <button style={styles.closeBtn} aria-label={t('a11y_close')} title={t('a11y_close')} onClick={handleDone}><X size={16} /></button>
         </div>
 
         <div style={styles.counter}>
-          <button style={styles.counterBtn} onClick={() => handleSlotCountChange(-1)}><Minus size={16} /></button>
+          <button style={styles.counterBtn} aria-label={t('a11y_removeSlot')} title={t('a11y_removeSlot')} onClick={() => handleSlotCountChange(-1)}><Minus size={16} /></button>
           <span style={styles.counterVal}>{t('edit_slots').replace('{n}', String(slotCount))}</span>
-          <button style={styles.counterBtn} onClick={() => handleSlotCountChange(1)}><Plus size={16} /></button>
+          <button style={styles.counterBtn} aria-label={t('a11y_addSlot')} title={t('a11y_addSlot')} onClick={() => handleSlotCountChange(1)}><Plus size={16} /></button>
         </div>
 
         <div style={styles.grid}>
@@ -69,9 +69,19 @@ export default function EditMode() {
             <div key={i} style={styles.slotCard}>
               <div style={styles.slotName}>{slot.channel ?? t('edit_slotLabel').replace('{n}', String(i + 1))}</div>
               {slot.channel ? (
-                <button style={styles.removeBtn} onClick={() => handleRemove(i)}><X size={13} /></button>
+                <button
+                  style={styles.removeBtn}
+                  aria-label={t('a11y_removeStream').replace('{channel}', slot.channel)}
+                  title={t('a11y_removeStream').replace('{channel}', slot.channel)}
+                  onClick={() => handleRemove(i)}
+                ><X size={13} /></button>
               ) : (
-                <button style={styles.addBtn} onClick={() => setAddingSlot(i)}><Tv size={13} /></button>
+                <button
+                  style={styles.addBtn}
+                  aria-label={t('a11y_addStream').replace('{n}', String(i + 1))}
+                  title={t('a11y_addStream').replace('{n}', String(i + 1))}
+                  onClick={() => setAddingSlot(i)}
+                ><Tv size={13} /></button>
               )}
             </div>
           ))}

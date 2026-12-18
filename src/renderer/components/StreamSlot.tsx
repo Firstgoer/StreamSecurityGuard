@@ -7,7 +7,8 @@ import { audioStore } from '../store/audio-store';
 import { uiStore } from '../store/ui-store';
 import { statsStore } from '../store/stats-store';
 import { magnifierRect } from '../layout/compute-layout';
-import { syncAllMutes, toggleMute } from '../actions/audio';
+import { toggleMute } from '../actions/audio';
+import { makeMain } from '../actions/tiles';
 import QualityPicker from './QualityPicker';
 import { useTranslation } from '../hooks/useTranslation';
 import { formatDelay } from './stream-slot/format';
@@ -36,7 +37,11 @@ function TwitchIcon({ size }: { size: number }) {
 
 export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   const t = useTranslation();
-  const [hovered, setHovered] = useState(false);
+  const [mouseOver, setMouseOver] = useState(false);
+  // Keyboard focus on the tile or one of its buttons shows the controls like hover does.
+  // Mouse clicks also focus, but must not keep the controls over the video after the pointer leaves.
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
+  const hovered = mouseOver || keyboardFocus;
   const [qualityOpen, setQualityOpen] = useState(false);
   const streamStats = statsStore(s => s.stats[slotIndex] ?? null);
   const slot = streamsStore(s => s.slots[slotIndex]);
@@ -81,10 +86,26 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
 
   function handleClick() {
     if (isMain) return;
-    setMainSlot(slotIndex);
-    audioStore.getState().setMainSlot(slotIndex);
-    // Re-apply mute states to all slots now that the audio main changed
-    syncAllMutes();
+    makeMain(slotIndex);
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent) {
+    // Only on the tile itself: Enter on a button inside activates that button.
+    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    makeMain(slotIndex);
+  }
+
+  function handleFocus(e: React.FocusEvent) {
+    setKeyboardFocus((e.target as HTMLElement).matches(':focus-visible'));
+  }
+
+  function handleBlur(e: React.FocusEvent) {
+    // Focus moving between the tile and its own buttons keeps the controls up.
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setKeyboardFocus(false);
+      setQualityOpen(false);
+    }
   }
 
   function handleDoubleClick() {
@@ -134,15 +155,29 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
     transition: 'background 0.15s',
   };
 
+  const tileLabel = !hasChannel
+    ? t('a11y_tileEmpty').replace('{n}', String(slotIndex + 1))
+    : t(isMain ? 'a11y_tileMain' : 'a11y_tile').replace('{n}', String(slotIndex + 1)).replace('{channel}', slot.channel!);
+  const muted = isSlotMuted(slotIndex);
+  const label = (key: Parameters<typeof t>[0]) => ({ 'aria-label': t(key), title: t(key) });
+
   return (
     <div
+      data-slot-index={slotIndex}
+      className="ssg-tile"
+      role="group"
+      tabIndex={0}
+      aria-label={tileLabel}
       style={overlayStyle}
+      onKeyDown={handleKeyDown}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
       onContextMenu={handleRightClick}
       onMouseDown={handleMouseDown}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => { setHovered(false); setQualityOpen(false); }}
+      onMouseEnter={() => setMouseOver(true)}
+      onMouseLeave={() => { setMouseOver(false); if (!keyboardFocus) setQualityOpen(false); }}
     >
       {!hasChannel && (
         <div style={styles.emptySlot}><Plus size={28} color="#374151" /></div>
@@ -175,10 +210,12 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
       {hovered && hasChannel && (
         <div style={ctrlSt}>
           {isMain && (
-            <button style={btnSt} onClick={e => { e.stopPropagation(); setMainSlot(null); }}><LayoutGrid size={S} /></button>
+            <button style={btnSt} {...label('a11y_grid')} onClick={e => { e.stopPropagation(); setMainSlot(null); }}><LayoutGrid size={S} /></button>
           )}
           <VolumeControl
-            muted={isSlotMuted(slotIndex)}
+            muted={muted}
+            muteLabel={t(muted ? 'a11y_unmute' : 'a11y_mute')}
+            volumeLabel={t('a11y_volume')}
             volume={slotVolume}
             isMain={isMain}
             bounds={bounds}
@@ -188,13 +225,13 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
             onVolumeChange={handleVolumeChange}
           />
           {isMain && (
-            <button style={btnSt} onClick={e => { e.stopPropagation(); setChatOpen(!chatOpen); }}><MessageSquare size={S} /></button>
+            <button style={btnSt} {...label('a11y_chat')} aria-pressed={chatOpen} onClick={e => { e.stopPropagation(); setChatOpen(!chatOpen); }}><MessageSquare size={S} /></button>
           )}
           {canPause && (
-            <button style={btnSt} onClick={e => { e.stopPropagation(); handleTogglePause(); }}>{isPaused ? <Play size={S} /> : <Pause size={S} />}</button>
+            <button style={btnSt} {...label(isPaused ? 'a11y_resume' : 'a11y_pause')} onClick={e => { e.stopPropagation(); handleTogglePause(); }}>{isPaused ? <Play size={S} /> : <Pause size={S} />}</button>
           )}
-          <button style={btnSt} onClick={e => { e.stopPropagation(); handleRefresh(); }}><RotateCcw size={S} /></button>
-          <button style={btnSt} onClick={e => { e.stopPropagation(); setQualityOpen(v => !v); }}><SlidersHorizontal size={S} /></button>
+          <button style={btnSt} {...label('a11y_refresh')} onClick={e => { e.stopPropagation(); handleRefresh(); }}><RotateCcw size={S} /></button>
+          <button style={btnSt} {...label('a11y_quality')} aria-haspopup="true" aria-expanded={qualityOpen} onClick={e => { e.stopPropagation(); setQualityOpen(v => !v); }}><SlidersHorizontal size={S} /></button>
         </div>
       )}
 

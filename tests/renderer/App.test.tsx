@@ -754,6 +754,17 @@ describe('App', () => {
     expect(preventDefaultSpy).toHaveBeenCalled();
   });
 
+  it('Space is left alone on a button reached with the keyboard', async () => {
+    await act(async () => { render(<App />); });
+    const button = document.createElement('button');
+    document.body.appendChild(button);
+    button.focus(); // jsdom treats every focus as :focus-visible
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    act(() => { button.dispatchEvent(event); });
+    expect(event.defaultPrevented).toBe(false);
+    document.body.removeChild(button);
+  });
+
   it('mouseup with button=2 and magnifiedSlot set calls demagnifySlot', async () => {
     await act(async () => { render(<App />); });
     act(() => { uiStore.setState({ magnifiedSlot: 1 }); });
@@ -1122,5 +1133,130 @@ describe('App', () => {
 
     act(() => { statusCb!(7, 'offline'); });
     expect(streamsStore.getState().slots).toHaveLength(4);
+  });
+});
+
+describe('App keyboard tile selection', () => {
+  function playing(channel: string) {
+    return { channel, quality: 'best' as const, volume: 1, delay: null, status: 'playing' as const, availableQualities: null };
+  }
+  const press = (key: string, init: Partial<KeyboardEventInit> = {}, target: Element | Window = document.activeElement ?? window) =>
+    act(() => { fireEvent.keyDown(target, { key, ...init }); });
+  const focusedIndex = () => (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-slot-index]')?.dataset.slotIndex;
+
+  async function renderWithTiles(count = 4) {
+    mockUseRealStreamSlot = true;
+    mockElectronAPI.getStreamInfo.mockReturnValue(new Promise(() => undefined));
+    await act(async () => { render(<App />); });
+    act(() => {
+      layoutStore.setState({ slotCount: count, mainSlot: null });
+      streamsStore.setState({ slots: Array.from({ length: count }, (_, i) => playing(`ch${i}`)) });
+      audioStore.setState({ mode: 'multi', mainSlot: 0, audioSlot: 0, unmutedSlots: new Set([0]), singleMuted: false });
+    });
+    mockElectronAPI.setMute.mockClear();
+  }
+
+  afterEach(() => { act(() => { (document.activeElement as HTMLElement | null)?.blur?.(); }); });
+
+  it('number keys make that tile main and sync audio; 0 is tile 10', async () => {
+    await renderWithTiles(10);
+    press('3', {}, window);
+    expect(layoutStore.getState().mainSlot).toBe(2);
+    expect(audioStore.getState().mainSlot).toBe(2);
+    expect(mockElectronAPI.setMute).toHaveBeenCalled();
+    press('0', {}, window);
+    expect(layoutStore.getState().mainSlot).toBe(9);
+    // Pressing the current main again changes nothing.
+    mockElectronAPI.setMute.mockClear();
+    press('0', {}, window);
+    expect(mockElectronAPI.setMute).not.toHaveBeenCalled();
+  });
+
+  it('ignores numbers past the last tile and with modifier keys', async () => {
+    await renderWithTiles(4);
+    press('7', {}, window);
+    press('0', {}, window);
+    press('2', { metaKey: true }, window);
+    press('2', { ctrlKey: true }, window);
+    press('2', { altKey: true }, window);
+    expect(layoutStore.getState().mainSlot).toBeNull();
+  });
+
+  it('ignores tile keys while typing in a text field', async () => {
+    await renderWithTiles(4);
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    press('2', {}, input);
+    press('ArrowRight', {}, input);
+    press('M', {}, input);
+    expect(layoutStore.getState().mainSlot).toBeNull();
+    expect(focusedIndex()).toBeUndefined();
+    expect(mockElectronAPI.setMute).not.toHaveBeenCalled();
+    document.body.removeChild(input);
+  });
+
+  it('ignores tile keys while a modal is open', async () => {
+    await renderWithTiles(4);
+    act(() => { uiStore.setState({ settingsOpen: true }); });
+    press('2', {}, window);
+    press('ArrowRight', {}, window);
+    expect(layoutStore.getState().mainSlot).toBeNull();
+    expect(focusedIndex()).toBeUndefined();
+  });
+
+  it('arrow keys move focus between tiles by position and Enter makes the focused tile main', async () => {
+    await renderWithTiles(4); // equal 2x2 grid: 0 1 / 2 3
+    press('ArrowRight', {}, window);
+    expect(focusedIndex()).toBe('0'); // first arrow focuses a tile (main, else tile 1)
+    press('ArrowRight');
+    expect(focusedIndex()).toBe('1');
+    press('ArrowDown');
+    expect(focusedIndex()).toBe('3');
+    press('ArrowLeft');
+    expect(focusedIndex()).toBe('2');
+    press('ArrowLeft'); // nothing further left: stays
+    expect(focusedIndex()).toBe('2');
+    press('ArrowUp');
+    expect(focusedIndex()).toBe('0');
+    press('ArrowDown');
+    press('Enter');
+    expect(layoutStore.getState().mainSlot).toBe(2);
+  });
+
+  it('first arrow press focuses the main tile when there is one', async () => {
+    await renderWithTiles(4);
+    press('2', {}, window);
+    press('ArrowUp', {}, window);
+    expect(focusedIndex()).toBe('1');
+  });
+
+  it('number keys move an existing focus ring to the chosen tile', async () => {
+    await renderWithTiles(4);
+    press('ArrowRight', {}, window);
+    press('4');
+    expect(layoutStore.getState().mainSlot).toBe(3);
+    expect(focusedIndex()).toBe('3');
+  });
+
+  it('M mutes the focused tile (keyboard / trackpad path), else the main tile', async () => {
+    await renderWithTiles(4);
+    act(() => { layoutStore.setState({ mainSlot: 0 }); });
+    press('ArrowRight', {}, window); // focus main (0)
+    press('ArrowRight'); // to the right of main
+    const target = Number(focusedIndex());
+    expect(target).not.toBe(0);
+    press('m');
+    expect(audioStore.getState().isSlotMuted(target)).toBe(false);
+    expect(mockElectronAPI.setMute).toHaveBeenLastCalledWith(target, false);
+    press('Escape'); // drops the focus ring
+    expect(focusedIndex()).toBeUndefined();
+    press('M', {}, window);
+    expect(mockElectronAPI.setMute).toHaveBeenLastCalledWith(0, true);
+  });
+
+  it('M does nothing with no focused tile and no main', async () => {
+    await renderWithTiles(4);
+    press('M', {}, window);
+    expect(mockElectronAPI.setMute).not.toHaveBeenCalled();
   });
 });

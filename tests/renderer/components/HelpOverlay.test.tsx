@@ -21,7 +21,7 @@ describe('HelpOverlay', () => {
     render(<HelpOverlay />);
     expect(screen.getByText('Controls')).toBeInTheDocument();
     expect(screen.getByText('Keyboard')).toBeInTheDocument();
-    expect(screen.getByText('Mouse')).toBeInTheDocument();
+    expect(screen.getByText('Mouse / trackpad')).toBeInTheDocument();
   });
 
   it('renders keyboard shortcut keys', () => {
@@ -54,15 +54,13 @@ describe('HelpOverlay', () => {
   it('shows single-mode M key description when mode=single', () => {
     audioStore.setState({ mode: 'single' });
     render(<HelpOverlay />);
-    // help_keyMSingle = 'Set audio source (main stream)'
-    expect(screen.getByText('Set audio source (main stream)')).toBeInTheDocument();
+    expect(screen.getByText('Set audio source (focused tile, else main)')).toBeInTheDocument();
   });
 
   it('shows multi-mode M key description when mode=multi', () => {
     audioStore.setState({ mode: 'multi' });
     render(<HelpOverlay />);
-    // help_keyMMulti = 'Toggle mute (main stream)'
-    expect(screen.getByText('Toggle mute (main stream)')).toBeInTheDocument();
+    expect(screen.getByText('Toggle mute (focused tile, else main)')).toBeInTheDocument();
   });
 
   it('close button calls setHelpOpen(false)', () => {
@@ -87,6 +85,23 @@ describe('HelpOverlay', () => {
     const modal = backdrop.firstChild as HTMLElement;
     fireEvent.click(modal);
     expect(uiStore.getState().helpOpen).toBe(true);
+  });
+
+  it('lists the tile-selection keys and the trackpad mute button', () => {
+    render(<HelpOverlay />);
+    expect(screen.getByText('1–9, 0')).toBeInTheDocument();
+    expect(screen.getByText('Make tile 1–9 (0 = tile 10) main')).toBeInTheDocument();
+    expect(screen.getByText('← ↑ → ↓')).toBeInTheDocument();
+    expect(screen.getByText('Enter')).toBeInTheDocument();
+    expect(screen.getByText('Speaker button on a tile (hover)')).toBeInTheDocument();
+  });
+
+  it('labels the close button and translates the new rows into Russian', () => {
+    uiStore.setState({ locale: 'ru' });
+    render(<HelpOverlay />);
+    expect(screen.getByRole('button', { name: 'Закрыть' })).toHaveAttribute('title', 'Закрыть');
+    expect(screen.getByText('Сделать главным слот 1–9 (0 = слот 10)')).toBeInTheDocument();
+    expect(screen.getByText('Мышь / тачпад')).toBeInTheDocument();
   });
 
   it('renders mouse action rows', () => {

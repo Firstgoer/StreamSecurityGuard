@@ -4,6 +4,10 @@ import type { SlotBounds } from '../../../shared/types';
 
 interface Props {
   muted: boolean;
+  /** Accessible name and tooltip of the mute button ("Mute" / "Unmute"). */
+  muteLabel: string;
+  /** Accessible name of the volume slider. */
+  volumeLabel: string;
   volume: number;
   isMain: boolean;
   /** The tile's bounds in window coordinates, to decide whether the slider opens up or down. */
@@ -18,8 +22,11 @@ interface Props {
 const VOLUME_POPUP_HEIGHT = 96;
 
 /** Mute button of a tile, with a vertical volume slider that pops up while it is hovered. */
-export default function VolumeControl({ muted, volume, isMain, bounds, buttonStyle, iconSize, onToggleMute, onVolumeChange }: Props) {
-  const [hovered, setHovered] = useState(false);
+export default function VolumeControl({ muted, muteLabel, volumeLabel, volume, isMain, bounds, buttonStyle, iconSize, onToggleMute, onVolumeChange }: Props) {
+  const [mouseOver, setMouseOver] = useState(false);
+  // Keyboard users reach the slider by tabbing from the mute button.
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
+  const hovered = mouseOver || keyboardFocus;
 
   // Same window-edge logic as QualityPicker: open upward only if the popup top
   // would land at least 40px below the window top, otherwise flip to downward.
@@ -34,10 +41,12 @@ export default function VolumeControl({ muted, volume, isMain, bounds, buttonSty
   return (
     <div
       style={{ position: 'relative' }}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onMouseEnter={() => setMouseOver(true)}
+      onMouseLeave={() => setMouseOver(false)}
+      onFocus={e => setKeyboardFocus((e.target as HTMLElement).matches(':focus-visible'))}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKeyboardFocus(false); }}
     >
-      <button style={buttonStyle} onClick={e => { e.stopPropagation(); onToggleMute(); }}>
+      <button style={buttonStyle} aria-label={muteLabel} title={muteLabel} onClick={e => { e.stopPropagation(); onToggleMute(); }}>
         {muted ? <VolumeX size={iconSize} /> : <Volume2 size={iconSize} />}
       </button>
       {hovered && (
@@ -48,6 +57,8 @@ export default function VolumeControl({ muted, volume, isMain, bounds, buttonSty
             max={1}
             step={0.05}
             value={volume}
+            aria-label={volumeLabel}
+            title={volumeLabel}
             onChange={e => onVolumeChange(parseFloat(e.target.value))}
             style={styles.slider}
           />

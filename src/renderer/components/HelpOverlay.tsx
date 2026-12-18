@@ -18,6 +18,9 @@ export default function HelpOverlay() {
     ['Esc', t('help_keyEsc')],
     ['E', t('help_keyE')],
     ['C', t('help_keyC')],
+    ['1–9, 0', t('help_keyDigits')],
+    ['← ↑ → ↓', t('help_keyArrows')],
+    ['Enter', t('help_keyEnter')],
     ['M', mKeyDesc],
     ['R', t('help_keyR')],
     ['D', t('help_keyD')],
@@ -28,6 +31,7 @@ export default function HelpOverlay() {
     [t('help_mouseDblMain'), t('help_mouseDblMainDesc')],
     [t('help_mouseRightHold'), t('help_mouseRightHoldDesc')],
     [t('help_mouseMidClick'), muteDesc],
+    [t('help_mouseMuteButton'), muteDesc],
     [t('help_mouseRightMain'), muteDesc],
     [t('help_mouseHoverMain'), t('help_mouseHoverMainDesc')],
     [t('help_mouseHoverSecondary'), t('help_mouseHoverSecondaryDesc')],
@@ -40,7 +44,7 @@ export default function HelpOverlay() {
         <div style={styles.content}>
         <div style={styles.header}>
           <span style={{ color: '#f9fafb', fontWeight: 600 }}>{t('help_title')}</span>
-          <button style={styles.closeBtn} onClick={() => setHelpOpen(false)}><X size={16} /></button>
+          <button style={styles.closeBtn} aria-label={t('a11y_close')} title={t('a11y_close')} onClick={() => setHelpOpen(false)}><X size={16} /></button>
         </div>
         <div style={styles.cols}>
           <div>
