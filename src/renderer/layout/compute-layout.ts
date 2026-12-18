@@ -5,6 +5,15 @@ import { CHAT_PANEL_WIDTH } from '../../shared/types';
 
 const GAP = 8;
 
+/**
+ * Whether the chat panel actually takes space. The chat view only exists while a
+ * main slot with a channel is selected (see ChatManager.update), so the layout
+ * must not reserve CHAT_PANEL_WIDTH otherwise.
+ */
+export function isChatShown(chatOpen: boolean, mainChannel: string | null | undefined): boolean {
+  return chatOpen && !!mainChannel;
+}
+
 export function computeLayout(input: LayoutInput): LayoutOutput {
   const { slotCount, windowWidth, windowHeight, chatOpen } = input;
   const W = windowWidth - (chatOpen ? CHAT_PANEL_WIDTH : 0);
@@ -42,21 +51,26 @@ export function computeLayout(input: LayoutInput): LayoutOutput {
 
 function rightRailLayout(slotCount: number, mainSlot: number, W: number, H: number): LayoutOutput {
   const secondaryCount = slotCount - 1;
-  const mainW = Math.round(W * 0.75) - Math.round(GAP / 2);
-  const secW = W - mainW - GAP;
-  const secH = Math.round((secW * 9) / 16);
-  const mainH = Math.round((mainW * 9) / 16);
+  // Main takes ~75% of the width and the rail the rest, each shrunk to the
+  // largest 16:9 frame the window height allows (the pair is then centered).
+  const mainW75 = Math.round(W * 0.75) - Math.round(GAP / 2);
+  const mainW = Math.max(0, Math.min(mainW75, Math.floor((H * 16) / 9)));
+  const mainH = Math.min(Math.round((mainW * 9) / 16), H);
+  const secAvailH = (H - (secondaryCount - 1) * GAP) / secondaryCount;
+  const secW = Math.max(0, Math.min(W - mainW75 - GAP, Math.floor((secAvailH * 16) / 9)));
+  const secH = Math.max(0, Math.min(Math.round((secW * 9) / 16), Math.floor(secAvailH)));
   const totalSecH = secondaryCount * secH + (secondaryCount - 1) * GAP;
+  const startX = Math.max(0, Math.floor((W - (mainW + GAP + secW)) / 2));
 
   const slots: SlotBounds[] = new Array(slotCount);
-  slots[mainSlot] = { x: 0, y: Math.round((H - mainH) / 2), width: mainW, height: mainH };
+  slots[mainSlot] = { x: startX, y: Math.round((H - mainH) / 2), width: mainW, height: mainH };
 
   const secStartY = Math.round((H - totalSecH) / 2);
   let secIdx = 0;
   for (let i = 0; i < slotCount; i++) {
     if (i === mainSlot) continue;
     slots[i] = {
-      x: mainW + GAP,
+      x: startX + mainW + GAP,
       y: secStartY + secIdx * (secH + GAP),
       width: secW,
       height: secH,
@@ -68,9 +82,14 @@ function rightRailLayout(slotCount: number, mainSlot: number, W: number, H: numb
 
 function bottomRowLayout(slotCount: number, mainSlot: number, W: number, H: number): LayoutOutput {
   const secondaryCount = slotCount - 1;
-  const cellW = (W - GAP * (secondaryCount - 1)) / secondaryCount;
-  const cellH = (cellW * 9) / 16;
-  const mainH = H - Math.round(cellH) - GAP;
+  // Row cells span the width, but the row never takes more than half the height.
+  const byWidth = (W - GAP * (secondaryCount - 1)) / secondaryCount;
+  const maxRowH = (H - GAP) / 2;
+  const cellW = Math.max(0, Math.floor(Math.min(byWidth, (maxRowH * 16) / 9)));
+  const cellH = Math.max(0, Math.min(Math.round((cellW * 9) / 16), Math.floor(maxRowH)));
+  const mainH = H - cellH - GAP;
+  const rowW = secondaryCount * cellW + (secondaryCount - 1) * GAP;
+  const startX = Math.max(0, Math.floor((W - rowW) / 2));
 
   const slots: SlotBounds[] = new Array(slotCount);
   slots[mainSlot] = { x: 0, y: 0, width: W, height: mainH };
@@ -79,10 +98,10 @@ function bottomRowLayout(slotCount: number, mainSlot: number, W: number, H: numb
   for (let i = 0; i < slotCount; i++) {
     if (i === mainSlot) continue;
     slots[i] = {
-      x: Math.round(secIdx * (cellW + GAP)),
+      x: startX + secIdx * (cellW + GAP),
       y: mainH + GAP,
-      width: Math.round(cellW),
-      height: Math.round(cellH),
+      width: cellW,
+      height: cellH,
     };
     secIdx++;
   }

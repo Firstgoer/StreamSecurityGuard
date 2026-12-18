@@ -1,4 +1,5 @@
-import { computeLayout } from '../../src/renderer/layout/compute-layout';
+import { computeLayout, isChatShown } from '../../src/renderer/layout/compute-layout';
+import { CHAT_PANEL_WIDTH } from '../../src/shared/types';
 
 const W = 1920, H = 1080;
 
@@ -86,5 +87,72 @@ describe('computeLayout', () => {
     const layout = computeLayout({ slotCount: 7, mainSlot: 0, windowWidth: 1280, windowHeight: 720, chatOpen: false });
     expect(layout.slots).toHaveLength(7);
     expect(layout.slots[0].width).toBeLessThan(1280);
+  });
+
+  it('3 streams with main on an ultrawide window: main is limited by height, pair centered', () => {
+    const r = computeLayout({ slotCount: 3, mainSlot: 0, windowWidth: 3440, windowHeight: 1400, chatOpen: false });
+    // 75% would be 2576 wide (1449 tall); height allows 2488. Rail keeps its 856 px.
+    expect(r.slots[0]).toEqual({ x: 44, y: 0, width: 2488, height: 1400 });
+    expect(r.slots[1]).toEqual({ x: 2540, y: 214, width: 856, height: 482 });
+  });
+
+  it('2 streams with main on a very wide window: the pair is centered horizontally', () => {
+    const r = computeLayout({ slotCount: 2, mainSlot: 0, windowWidth: 4000, windowHeight: 900, chatOpen: false });
+    expect(r.slots[0].height).toBe(900);
+    expect(r.slots[0].x).toBeGreaterThan(0);
+    expect(r.slots[1].x + r.slots[1].width).toBeLessThan(4000);
+  });
+
+  it('bottom row never takes more than half the height on a very wide window', () => {
+    const r = computeLayout({ slotCount: 4, mainSlot: 0, windowWidth: 4000, windowHeight: 800, chatOpen: false });
+    expect(r.slots[1].height).toBeLessThanOrEqual((800 - 8) / 2);
+    expect(r.slots[0].height).toBeGreaterThanOrEqual(r.slots[1].height);
+  });
+});
+
+describe('computeLayout: every slot fits the window', () => {
+  // Common content sizes: maximized 1080p Windows, 720p, maximized 1440p, maximized 1366x768.
+  const sizes: Array<[number, number]> = [[1920, 1009], [1280, 720], [2560, 1400], [1366, 705], [1920, 1080]];
+  const cases: Array<[number, number, number, boolean, boolean]> = [];
+  for (const [w, h] of sizes) {
+    for (let n = 1; n <= 20; n++) {
+      for (const withMain of [false, true]) {
+        for (const chat of [false, true]) cases.push([w, h, n, withMain, chat]);
+      }
+    }
+  }
+
+  it.each(cases)('%ix%i, %i slots, main=%s, chat=%s', (w, h, n, withMain, chat) => {
+    const layout = computeLayout({
+      slotCount: n, mainSlot: withMain ? 0 : null, windowWidth: w, windowHeight: h, chatOpen: chat,
+    });
+    const areaW = w - (chat ? CHAT_PANEL_WIDTH : 0);
+    expect(layout.slots).toHaveLength(n);
+    for (const s of layout.slots) {
+      expect(s.width).toBeGreaterThan(0);
+      expect(s.height).toBeGreaterThan(0);
+      expect(s.x).toBeGreaterThanOrEqual(0);
+      expect(s.y).toBeGreaterThanOrEqual(0);
+      expect(s.x + s.width).toBeLessThanOrEqual(areaW);
+      expect(s.y + s.height).toBeLessThanOrEqual(h);
+    }
+    // No two slots overlap
+    for (let a = 0; a < n; a++) {
+      for (let b = a + 1; b < n; b++) {
+        const p = layout.slots[a], q = layout.slots[b];
+        const overlap = p.x < q.x + q.width && q.x < p.x + p.width && p.y < q.y + q.height && q.y < p.y + p.height;
+        expect(overlap).toBe(false);
+      }
+    }
+  });
+});
+
+describe('isChatShown', () => {
+  it('reserves chat space only when chat is open and the main slot has a channel', () => {
+    expect(isChatShown(true, 'somechannel')).toBe(true);
+    expect(isChatShown(true, null)).toBe(false);
+    expect(isChatShown(true, undefined)).toBe(false);
+    expect(isChatShown(true, '')).toBe(false);
+    expect(isChatShown(false, 'somechannel')).toBe(false);
   });
 });

@@ -4,7 +4,7 @@ import { streamsStore } from './store/streams-store';
 import { audioStore } from './store/audio-store';
 import { uiStore } from './store/ui-store';
 import { QUALITIES, Quality, StreamStatus, SlotBounds, CHAT_PANEL_WIDTH } from '../shared/types';
-import { computeLayout } from './layout/compute-layout';
+import { computeLayout, isChatShown } from './layout/compute-layout';
 import StreamSlot from './components/StreamSlot';
 import TopBar from './components/TopBar';
 import EditMode from './components/EditMode';
@@ -23,7 +23,11 @@ export default function App() {
   const pausedOnRestoreRef = useRef<Set<number>>(new Set());
   const prevStatsSlotRef = useRef<number | null>(null);
 
-  const layout = computeLayout({ slotCount, mainSlot, windowWidth, windowHeight, chatOpen });
+  const mainChannel = mainSlot !== null ? (slots[mainSlot]?.channel ?? null) : null;
+  const layout = computeLayout({
+    slotCount, mainSlot, windowWidth, windowHeight,
+    chatOpen: isChatShown(chatOpen, mainChannel),
+  });
 
   useEffect(() => {
     const update = () => setWindowSize(window.innerWidth, window.innerHeight);

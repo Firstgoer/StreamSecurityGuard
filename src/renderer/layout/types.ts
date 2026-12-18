@@ -6,11 +6,9 @@ export interface SlotBounds {
 }
 
 export interface LShapeResult {
-  c: number;
   main: SlotBounds;
   // ordered: right column top-to-bottom, then bottom row left-to-right, then corner if used
   secondaries: SlotBounds[];
-  cornerIsStream: boolean;
 }
 
 export interface LayoutInput {
@@ -18,7 +16,7 @@ export interface LayoutInput {
   mainSlot: number | null;
   windowWidth: number;
   windowHeight: number;
-  chatOpen: boolean;
+  chatOpen: boolean; // panel actually shown: pass isChatShown(...), not the raw toggle
 }
 
 export interface LayoutOutput {

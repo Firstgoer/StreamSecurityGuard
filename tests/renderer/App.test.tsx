@@ -8,6 +8,7 @@ import { uiStore } from '../../src/renderer/store/ui-store';
 import { layoutStore } from '../../src/renderer/store/layout-store';
 import { streamsStore } from '../../src/renderer/store/streams-store';
 import { audioStore } from '../../src/renderer/store/audio-store';
+import { CHAT_PANEL_WIDTH } from '../../src/shared/types';
 
 // Mock heavy child components so App renders without needing their full dependencies.
 // Tests that need the real tile overlays (magnify) set mockUseRealStreamSlot = true.
@@ -411,6 +412,24 @@ describe('App', () => {
     await waitFor(() => {
       expect(mockElectronAPI.updateBounds).toHaveBeenCalledWith(expect.any(Object));
     });
+  });
+
+  it('chat open without a main channel does not reserve the chat strip; with one it does', async () => {
+    const rightEdge = () => {
+      const calls = mockElectronAPI.updateBounds.mock.calls;
+      const map = calls[calls.length - 1][0] as Record<number, { x: number; width: number }>;
+      return Math.max(...Object.values(map).map(b => b.x + b.width));
+    };
+    await act(async () => { render(<App />); });
+    act(() => { uiStore.setState({ chatOpen: true }); });
+    // No main slot: the chat view stays closed, so the grid may use the full 1280 px
+    await waitFor(() => expect(rightEdge()).toBeGreaterThan(1280 - CHAT_PANEL_WIDTH));
+
+    act(() => {
+      layoutStore.setState({ mainSlot: 0 });
+      streamsStore.getState().setChannel(0, 'xqc', 'best');
+    });
+    await waitFor(() => expect(rightEdge()).toBeLessThanOrEqual(1280 - CHAT_PANEL_WIDTH));
   });
 
   it('chatUpdate is called on initial render', async () => {
