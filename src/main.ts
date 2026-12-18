@@ -116,14 +116,14 @@ function createWindow() {
       autoUpdater.setFeedURL({
         provider: 'github',
         owner: 'Firstgoer',
-        repo: 'StreamSecurityGuard-releases',
+        repo: 'StreamSecurityGuard',
       });
       autoUpdater.on('update-available', (info) => {
         try {
           uiShell.webContents.send(IPC.UPDATE_AVAILABLE, {
             app: {
               latestVersion: info.version,
-              releaseUrl: `https://github.com/Firstgoer/StreamSecurityGuard-releases/releases/tag/v${info.version}`,
+              releaseUrl: `https://github.com/Firstgoer/StreamSecurityGuard/releases/tag/v${info.version}`,
             },
           });
         } catch { /* renderer closed */ }

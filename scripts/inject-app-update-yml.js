@@ -7,7 +7,7 @@ import path from "path";
 const content = [
   'provider: github',
   'owner: Firstgoer',
-  'repo: StreamSecurityGuard-releases',
+  'repo: StreamSecurityGuard',
   'updaterCacheDirName: stream-security-guard-updater',
   '',
 ].join('\n');
