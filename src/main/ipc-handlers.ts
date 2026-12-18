@@ -176,6 +176,7 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.AUTH_LOGOUT, () => {
     twitch.cancelLogin();
     twitch.stopFollowingPoll();
+    twitch.stopTokenCheck();
     store.setAuth(null);
     slm.setToken('');
     ui.send(IPC.AUTH_CHANGED, null);

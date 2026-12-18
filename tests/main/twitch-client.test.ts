@@ -20,10 +20,10 @@ function mockStatusGet(statusCode: number) {
   };
 }
 
-function mockJsonGet(data: unknown) {
+function mockJsonGet(data: unknown, statusCode = 200) {
   return (_url: any, _opts: any, cb: any) => {
     const res = new EventEmitter() as any;
-    res.statusCode = 200;
+    res.statusCode = statusCode;
     cb(res);
     process.nextTick(() => {
       res.emit('data', JSON.stringify(data));
@@ -33,9 +33,10 @@ function mockJsonGet(data: unknown) {
   };
 }
 
-function mockJsonPost(data: unknown) {
+function mockJsonPost(data: unknown, statusCode = 200) {
   return (_opts: any, cb: any) => {
     const res = new EventEmitter() as any;
+    res.statusCode = statusCode;
     cb(res);
     process.nextTick(() => {
       res.emit('data', JSON.stringify(data));
@@ -76,15 +77,92 @@ describe('TwitchClient', () => {
     expect(mockStore.setAuth).not.toHaveBeenCalled();
   });
 
-  test('validateAndRefresh clears auth and returns empty string when refresh fails', async () => {
+  test('validateAndRefresh logs out only when Twitch rejects the refresh token (400)', async () => {
     mockStore.getAuth.mockReturnValue({ twitchToken: 'bad', refreshToken: 'bad', username: 'u', avatar: '' });
-    // Token invalid (401)
     (https.get as jest.Mock).mockImplementationOnce(mockStatusGet(401));
-    // Refresh returns no access_token
-    (https.request as jest.Mock).mockImplementationOnce(mockJsonPost({}));
+    (https.request as jest.Mock).mockImplementationOnce(mockJsonPost({ status: 400, message: 'Invalid refresh token' }, 400));
     const result = await client.validateAndRefresh();
     expect(result).toBe('');
     expect(mockStore.setAuth).toHaveBeenCalledWith(null);
+    expect(mockUi.send).toHaveBeenCalledWith(IPC.AUTH_CHANGED, null);
+  });
+
+  test('validateAndRefresh keeps the login when the refresh fails for another reason (e.g. server error)', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'old', refreshToken: 'ref', username: 'u', avatar: '' });
+    (https.get as jest.Mock).mockImplementationOnce(mockStatusGet(401));
+    (https.request as jest.Mock).mockImplementationOnce(mockJsonPost({ message: 'oops' }, 503));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const result = await client.validateAndRefresh();
+    expect(result).toBe('old');
+    expect(mockStore.setAuth).not.toHaveBeenCalled();
+  });
+
+  test('validateAndRefresh keeps the login when the refresh request fails (offline)', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'old', refreshToken: 'ref', username: 'u', avatar: '' });
+    (https.get as jest.Mock).mockImplementationOnce(mockStatusGet(401));
+    (https.request as jest.Mock).mockImplementationOnce(() => {
+      const req = new EventEmitter() as any;
+      req.write = jest.fn();
+      req.end = jest.fn(() => process.nextTick(() => req.emit('error', new Error('ENOTFOUND'))));
+      return req;
+    });
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(client.validateAndRefresh()).resolves.toBe('old');
+    expect(mockStore.setAuth).not.toHaveBeenCalled();
+  });
+
+  test('validateAndRefresh keeps the token without refreshing when validation is inconclusive (5xx)', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
+    (https.get as jest.Mock).mockImplementationOnce(mockStatusGet(503));
+    await expect(client.validateAndRefresh()).resolves.toBe('tok');
+    expect(https.request).not.toHaveBeenCalled();
+    expect(mockStore.setAuth).not.toHaveBeenCalled();
+  });
+
+  test('a Helix 401 refreshes the token once and retries with the new one', async () => {
+    let auth = { twitchToken: 'old', refreshToken: 'ref', username: 'u', avatar: '' };
+    mockStore.getAuth.mockImplementation(() => auth);
+    mockStore.setAuth.mockImplementation((a) => { auth = a; });
+    (https.get as jest.Mock)
+      .mockImplementationOnce(mockJsonGet({ status: 401 }, 401))          // streams -> 401
+      .mockImplementationOnce(mockStatusGet(401))                          // validate -> invalid
+      .mockImplementationOnce(mockJsonGet({ data: [{ viewer_count: 7, started_at: 'x' }] })); // retry
+    (https.request as jest.Mock).mockImplementationOnce(mockJsonPost({ access_token: 'new', refresh_token: 'ref2' }));
+
+    await expect(client.getStreamInfo('chan')).resolves.toEqual({ viewerCount: 7, startedAt: 'x' });
+    const retryHeaders = (https.get as jest.Mock).mock.calls[2][1].headers;
+    expect(retryHeaders.Authorization).toBe('Bearer new');
+    expect(auth).toMatchObject({ twitchToken: 'new', refreshToken: 'ref2' });
+  });
+
+  test('a Helix 401 is not retried when the refresh gives no new token', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'old', refreshToken: 'ref', username: 'u', avatar: '' });
+    (https.get as jest.Mock)
+      .mockImplementationOnce(mockJsonGet({ status: 401 }, 401))
+      .mockImplementationOnce(mockStatusGet(503)); // validate inconclusive -> same token back
+    await expect(client.getStreamInfo('chan')).resolves.toBeNull();
+    expect(https.get).toHaveBeenCalledTimes(2);
+  });
+
+  test('Helix errors other than 401 are not retried', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
+    (https.get as jest.Mock).mockImplementationOnce(mockJsonGet({ status: 500 }, 500));
+    await expect(client.getStreamInfo('chan')).resolves.toBeNull();
+    expect(https.get).toHaveBeenCalledTimes(1);
+  });
+
+  test('startTokenCheck validates the token every hour until stopTokenCheck', () => {
+    jest.useFakeTimers();
+    const spy = jest.spyOn(client, 'validateAndRefresh').mockResolvedValue('tok');
+    client.startTokenCheck();
+    client.startTokenCheck(); // idempotent
+    jest.advanceTimersByTime(60 * 60 * 1000);
+    expect(spy).toHaveBeenCalledTimes(1);
+    client.stopTokenCheck();
+    client.stopTokenCheck(); // no-op
+    jest.advanceTimersByTime(2 * 60 * 60 * 1000);
+    expect(spy).toHaveBeenCalledTimes(1);
+    jest.useRealTimers();
   });
 
   test('getStreamInfo returns null when not authenticated', async () => {
@@ -146,7 +224,7 @@ describe('TwitchClient', () => {
     jest.useRealTimers();
   });
 
-  test('validateToken resolves false when the request times out', async () => {
+  test('a validation timeout keeps the login (offline start must not log out)', async () => {
     jest.useFakeTimers();
     mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
 
@@ -167,7 +245,8 @@ describe('TwitchClient', () => {
     timeoutCb?.();
 
     const result = await resultPromise;
-    expect(result).toBe('');  // validateToken returned false → validateAndRefresh returns ''
+    expect(result).toBe('tok');
+    expect(mockStore.setAuth).not.toHaveBeenCalled();
     jest.useRealTimers();
   });
   test('stopFollowingPoll clears the interval so it no longer fires', () => {

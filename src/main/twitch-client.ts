@@ -23,6 +23,17 @@ interface DeviceCodeResponse {
 /* istanbul ignore next */
 const CLIENT_ID = process.env.TWITCH_CLIENT_ID ?? 'TWITCH_CLIENT_ID';
 const SCOPES = 'user:read:follows chat:read';
+// Twitch requires apps to validate tokens hourly; it also refreshes ours before it expires.
+const TOKEN_CHECK_INTERVAL_MS = 60 * 60 * 1000;
+
+type TokenState = 'valid' | 'invalid' | 'unknown';
+
+/** A Helix call answered with an HTTP error (401 = token expired or revoked). */
+export class HelixError extends Error {
+  constructor(readonly status: number, path: string) {
+    super(`Helix ${path} returned HTTP ${status}`);
+  }
+}
 
 export class TwitchClient {
   private store: SessionStore;
@@ -31,6 +42,7 @@ export class TwitchClient {
   private loginGeneration = 0;
   private loginPollTimer: ReturnType<typeof setTimeout> | null = null;
   private followingPollTimer: ReturnType<typeof setInterval> | null = null;
+  private tokenCheckTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(store: SessionStore, ui: WebContents) {
     this.store = store;
@@ -50,17 +62,27 @@ export class TwitchClient {
     const auth = this.store.getAuth();
     if (!auth) return '';
 
-    const valid = await this.validateToken(auth.twitchToken);
-    if (valid) return auth.twitchToken;
+    const state = await this.validateToken(auth.twitchToken);
+    if (state === 'valid') return auth.twitchToken;
+    // Offline, timed out or Twitch is having trouble: keep the login and try again later.
+    if (state === 'unknown') return auth.twitchToken;
 
     console.log('[twitch] token invalid, attempting refresh...');
     try {
-      const tokens = await this.post<TokenResponse>('https://id.twitch.tv/oauth2/token', {
+      const { status, body: tokens } = await this.postWithStatus<TokenResponse>('https://id.twitch.tv/oauth2/token', {
         client_id: CLIENT_ID,
         grant_type: 'refresh_token',
         refresh_token: auth.refreshToken,
       });
-      if (!tokens.access_token) throw new Error('no access_token in refresh response');
+      if (status === 400 || status === 401) {
+        // Twitch rejected the refresh token itself (expired after 30 days, revoked, or the
+        // app was disconnected): only now is the login really gone.
+        console.error('[twitch] refresh token rejected:', tokens.message ?? status);
+        this.store.setAuth(null);
+        this.ui.send(IPC.AUTH_CHANGED, null);
+        return '';
+      }
+      if (!tokens.access_token) throw new Error(`no access_token in refresh response (HTTP ${status})`);
       const newAuth = {
         ...auth,
         twitchToken: tokens.access_token,
@@ -71,23 +93,40 @@ export class TwitchClient {
       console.log('[twitch] token refreshed');
       return newAuth.twitchToken;
     } catch (err) {
-      console.error('[twitch] token refresh failed:', (err as Error).message);
-      this.store.setAuth(null);
-      this.ui.send(IPC.AUTH_CHANGED, null);
-      return '';
+      // Network error or server trouble: the refresh token was not used up, so keep the
+      // login; the next hourly check or Twitch call tries again.
+      console.error('[twitch] token refresh failed, will retry:', (err as Error).message);
+      return auth.twitchToken;
     }
   }
 
-  private validateToken(token: string): Promise<boolean> {
+  /** valid: 200. invalid: 401 (expired/revoked). unknown: offline, timeout or server error. */
+  private validateToken(token: string): Promise<TokenState> {
     return new Promise((resolve) => {
       const req = https.get(
         'https://id.twitch.tv/oauth2/validate',
         { headers: { Authorization: `OAuth ${token}` } },
-        (res) => { res.resume(); resolve(res.statusCode === 200); },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode === 200 ? 'valid' : res.statusCode === 401 ? 'invalid' : 'unknown');
+        },
       );
-      req.on('error', () => resolve(false));
+      req.on('error', () => resolve('unknown'));
       req.setTimeout(5000, () => req.destroy());
     });
+  }
+
+  /** Hourly token check while logged in (keeps long sessions working). */
+  startTokenCheck(): void {
+    if (this.tokenCheckTimer) return;
+    this.tokenCheckTimer = setInterval(() => { void this.validateAndRefresh(); }, TOKEN_CHECK_INTERVAL_MS);
+  }
+
+  stopTokenCheck(): void {
+    if (this.tokenCheckTimer) {
+      clearInterval(this.tokenCheckTimer);
+      this.tokenCheckTimer = null;
+    }
   }
 
   // Device Code Grant Flow: no client secret, no local redirect server.
@@ -185,7 +224,8 @@ export class TwitchClient {
   }
 
   private async completeLogin(accessToken: string, refreshToken: string): Promise<void> {
-    const user = await this.fetchUser(accessToken);
+    // The new token isn't stored yet, so call Helix with it directly.
+    const user = (await this.helixGet<HelixUserEntry>('/helix/users', accessToken)).data[0];
     const auth = {
       twitchToken: accessToken,
       refreshToken,
@@ -195,20 +235,18 @@ export class TwitchClient {
     this.store.setAuth(auth);
     this.ui.send(IPC.AUTH_CHANGED, auth);
     this.startFollowingPoll();
+    this.startTokenCheck();
   }
 
   async getFollowingLive(): Promise<{ login: string; title: string }[]> {
     const auth = this.store.getAuth();
     if (!auth) return [];
     try {
-      const user = await this.fetchUser(auth.twitchToken);
-      const followed = await this.helixGet<HelixFollowEntry>(
-        `/helix/channels/followed?user_id=${user.id}&first=100`,
-        auth.twitchToken,
-      );
+      const user = await this.fetchUser();
+      const followed = await this.helix<HelixFollowEntry>(`/helix/channels/followed?user_id=${user.id}&first=100`);
       const ids = followed.data.map((c) => c.broadcaster_id).join('&user_id=');
       if (!ids) return [];
-      const live = await this.helixGet<HelixStreamEntry>(`/helix/streams?user_id=${ids}`, auth.twitchToken);
+      const live = await this.helix<HelixStreamEntry>(`/helix/streams?user_id=${ids}`);
       return live.data.map((s) => ({ login: s.user_login, title: s.title }));
     } catch {
       return [];
@@ -219,15 +257,12 @@ export class TwitchClient {
     const auth = this.store.getAuth();
     if (!auth) return { live: [], offline: [] };
     try {
-      const user = await this.fetchUser(auth.twitchToken);
-      const followed = await this.helixGet<HelixFollowEntry>(
-        `/helix/channels/followed?user_id=${user.id}&first=100`,
-        auth.twitchToken,
-      );
+      const user = await this.fetchUser();
+      const followed = await this.helix<HelixFollowEntry>(`/helix/channels/followed?user_id=${user.id}&first=100`);
       const allLogins: string[] = followed.data.map((c) => c.broadcaster_login);
       if (allLogins.length === 0) return { live: [], offline: [] };
       const ids = followed.data.map((c) => c.broadcaster_id).join('&user_id=');
-      const liveRes = await this.helixGet<HelixStreamEntry>(`/helix/streams?user_id=${ids}`, auth.twitchToken);
+      const liveRes = await this.helix<HelixStreamEntry>(`/helix/streams?user_id=${ids}`);
       const live: { login: string; title: string }[] = liveRes.data.map((s) => ({ login: s.user_login, title: s.title }));
       const liveSet = new Set(live.map(s => s.login));
       const offline = allLogins.filter(l => !liveSet.has(l)).sort();
@@ -241,7 +276,7 @@ export class TwitchClient {
     const auth = this.store.getAuth();
     if (!auth) return null;
     try {
-      const res = await this.helixGet<HelixStreamEntry>(`/helix/streams?user_login=${encodeURIComponent(channel.toLowerCase())}`, auth.twitchToken);
+      const res = await this.helix<HelixStreamEntry>(`/helix/streams?user_login=${encodeURIComponent(channel.toLowerCase())}`);
       const stream = res.data?.[0];
       if (!stream) return null;
       return { viewerCount: stream.viewer_count, startedAt: stream.started_at };
@@ -265,8 +300,21 @@ export class TwitchClient {
     }
   }
 
-  private fetchUser(token: string): Promise<HelixUserEntry> {
-    return this.helixGet<HelixUserEntry>('/helix/users', token).then((r) => r.data[0]);
+  private fetchUser(): Promise<HelixUserEntry> {
+    return this.helix<HelixUserEntry>('/helix/users').then((r) => r.data[0]);
+  }
+
+  /** Helix call with the stored token; on 401 refreshes the token once and retries. */
+  private async helix<T>(path: string): Promise<HelixResponse<T>> {
+    const token = this.store.getAuth()?.twitchToken ?? '';
+    try {
+      return await this.helixGet<T>(path, token);
+    } catch (err) {
+      if (!(err instanceof HelixError) || err.status !== 401) throw err;
+      const fresh = await this.validateAndRefresh();
+      if (!fresh || fresh === token) throw err;
+      return this.helixGet<T>(path, fresh);
+    }
   }
 
   private helixGet<T>(path: string, token: string): Promise<HelixResponse<T>> {
@@ -278,6 +326,7 @@ export class TwitchClient {
           let data = '';
           res.on('data', d => (data += d));
           res.on('end', () => {
+            if (res.statusCode && res.statusCode >= 400) return reject(new HelixError(res.statusCode, path.split('?')[0]));
             try { resolve(JSON.parse(data)); } catch (e) { reject(e); }
           });
         },
@@ -287,6 +336,10 @@ export class TwitchClient {
   }
 
   private post<T>(url: string, body: Record<string, string>): Promise<T> {
+    return this.postWithStatus<T>(url, body).then(r => r.body);
+  }
+
+  private postWithStatus<T>(url: string, body: Record<string, string>): Promise<{ status: number; body: T }> {
     const payload = new URLSearchParams(body).toString();
     return new Promise((resolve, reject) => {
       const u = new URL(url);
@@ -303,7 +356,9 @@ export class TwitchClient {
         (res) => {
           let data = '';
           res.on('data', d => (data += d));
-          res.on('end', () => { try { resolve(JSON.parse(data)); } catch (e) { reject(e); } });
+          res.on('end', () => {
+            try { resolve({ status: res.statusCode ?? 0, body: JSON.parse(data) }); } catch (e) { reject(e); }
+          });
         },
       );
       req.on('error', reject);
