@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { uiStore } from '../store/ui-store';
 import { layoutStore } from '../store/layout-store';
 import { streamsStore } from '../store/streams-store';
-import { computeLayout } from '../layout/compute-layout';
+import { computeLayout, isChatShown } from '../layout/compute-layout';
 import { Preset, MAX_SLOTS, SlotBounds } from '../../shared/types';
 import { useTranslation } from '../hooks/useTranslation';
 
@@ -52,7 +52,7 @@ export default function ImportPresetModal({ onClose }: Props) {
     const removedSlots: number[] = [];
     for (let i = newCount; i < currentCount; i++) removedSlots.push(i);
 
-    const layout = computeLayout({ slotCount: newCount, mainSlot: null, windowWidth, windowHeight, chatOpen });
+    const layout = computeLayout({ slotCount: newCount, mainSlot: null, windowWidth, windowHeight, chatOpen: isChatShown(chatOpen, null) });
     const boundsMap: Record<number, SlotBounds> = {};
     layout.slots.forEach((b, i) => { boundsMap[i] = b; });
 

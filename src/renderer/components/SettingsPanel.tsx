@@ -5,7 +5,7 @@ import { uiStore } from '../store/ui-store';
 import { audioStore } from '../store/audio-store';
 import { layoutStore } from '../store/layout-store';
 import { streamsStore } from '../store/streams-store';
-import { computeLayout } from '../layout/compute-layout';
+import { computeLayout, isChatShown } from '../layout/compute-layout';
 import { QUALITIES, Quality, AudioMode, Preset, SlotBounds } from '../../shared/types';
 import { useTranslation } from '../hooks/useTranslation';
 
@@ -70,7 +70,7 @@ export default function SettingsPanel() {
     const newCount = preset.slotCount;
     const removedSlots: number[] = [];
     for (let i = newCount; i < slotCount; i++) removedSlots.push(i);
-    const layout = computeLayout({ slotCount: newCount, mainSlot: null, windowWidth, windowHeight, chatOpen });
+    const layout = computeLayout({ slotCount: newCount, mainSlot: null, windowWidth, windowHeight, chatOpen: isChatShown(chatOpen, null) });
     const boundsMap: Record<number, SlotBounds> = {};
     layout.slots.forEach((b, i) => { boundsMap[i] = b; });
     await window.electronAPI.setSlotCount(boundsMap, removedSlots);
