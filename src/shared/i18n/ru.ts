@@ -13,6 +13,7 @@ export const ru: Translations = {
   // StreamSlot
   slot_offline: 'оффлайн',
   slot_network_error: 'ошибка сети',
+  slot_retryIn: 'Повтор через {time}',
   slot_delay: '{n} с',
   slot_durationHms: '{h} ч {m} мин {s} с',
   slot_durationMs: '{m} мин {s} с',

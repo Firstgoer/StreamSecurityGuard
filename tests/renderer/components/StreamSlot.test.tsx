@@ -108,6 +108,47 @@ describe('StreamSlot', () => {
 
   // ---- Offline / network error overlays ----
 
+  describe('retry countdown', () => {
+    const deadSlot = (status: 'offline' | 'network_error', retryAt: number | null) =>
+      ({ channel: 'shroud', quality: 'best' as const, volume: 1, delay: null, status, availableQualities: null, retryAt });
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.setSystemTime(1_000_000);
+    });
+    afterEach(() => jest.useRealTimers());
+
+    it('ticks down under the network error label', () => {
+      streamsStore.setState({ slots: [deadSlot('network_error', 1_035_000), emptySlot(1), emptySlot(2), emptySlot(3)] });
+      render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+      expect(screen.getByText('Retrying in 0:35')).toBeInTheDocument();
+      act(() => { jest.advanceTimersByTime(1000); });
+      expect(screen.getByText('Retrying in 0:34')).toBeInTheDocument();
+    });
+
+    it('is translated (ru) and shown on the main tile', () => {
+      uiStore.setState({ locale: 'ru' });
+      streamsStore.setState({ slots: [deadSlot('offline', 1_000_000 + 125_000), emptySlot(1), emptySlot(2), emptySlot(3)] });
+      render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+      expect(screen.getByText('Повтор через 2:05')).toBeInTheDocument();
+    });
+
+    it('is hidden while the next check is 5 minutes or more away, then appears', () => {
+      streamsStore.setState({ slots: [deadSlot('offline', 1_000_000 + 5 * 60_000), emptySlot(1), emptySlot(2), emptySlot(3)] });
+      render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+      expect(screen.queryByText(/Retrying in/)).toBeNull();
+      act(() => { jest.advanceTimersByTime(1000); });
+      expect(screen.getByText('Retrying in 4:59')).toBeInTheDocument();
+    });
+
+    it('shows 0:00 once overdue and nothing without a scheduled retry', () => {
+      streamsStore.setState({ slots: [deadSlot('offline', 990_000), deadSlot('offline', null), emptySlot(2), emptySlot(3)] });
+      render(<><StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} /><StreamSlot slotIndex={1} bounds={defaultBounds} isMain={false} /></>);
+      expect(screen.getAllByText(/Retrying in/)).toHaveLength(1);
+      expect(screen.getByText('Retrying in 0:00')).toBeInTheDocument();
+    });
+  });
+
   it('shows channel name and offline label when status is offline', () => {
     streamsStore.setState({
       slots: [

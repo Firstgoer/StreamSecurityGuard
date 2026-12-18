@@ -1,6 +1,7 @@
 import './logger';
 // eslint-disable-next-line import/no-named-as-default
 import Hls, { type Loader, type LoaderContext, type LoaderCallbacks, type LoaderConfiguration, type LoaderStats } from 'hls.js';
+import { HlsRecoveryPolicy } from './hls-recovery';
 // hls.js exports `Events` and `isSupported` as ES named exports in its .mjs
 // build, but webpack here resolves the CJS `main` (./dist/hls.js) where they
 // are not reachable that way — they come through as `undefined`. Access them
@@ -102,6 +103,16 @@ const video = document.getElementById('video') as HTMLVideoElement;
 let hls: Hls | null = null;
 let delayInterval: ReturnType<typeof setInterval> | null = null;
 let statsInterval: ReturnType<typeof setInterval> | null = null;
+// Paused by main (the user or edit mode): a recovered player must not start playing by itself.
+let pausedByMain = false;
+
+/** After hls.js recovered from a fatal error, play again once media is ready (unless paused). */
+function playWhenReady() {
+  video.addEventListener('canplay', () => {
+    if (!hls || pausedByMain) return;
+    video.play().catch((e: DOMException) => console.warn('[player] play after recovery rejected:', e.name, e.message));
+  }, { once: true });
+}
 
 function sampleStats() {
   if (!hls || !video) return;
@@ -145,12 +156,26 @@ function loadUrl(url: string) {
 
     // Register listeners BEFORE loadSource/attachMedia so we don't miss
     // events fired during the bootstrap chain.
+    const recovery = new HlsRecoveryPolicy();
     hls.on(Events.MANIFEST_PARSED, () => { video.muted = true; });
+    // Media is flowing again: an earlier recovery worked.
+    hls.on(Events.FRAG_BUFFERED, () => recovery.reset());
     hls.on(Events.ERROR, (_e, data) => {
       console.warn('[player] hls error:', data.type, data.details, 'fatal:', data.fatal);
-      if (data.fatal) {
+      if (!data.fatal || !hls) return;
+      const action = recovery.onFatal(data.type);
+      if (action === 'recover-media') {
+        console.warn('[player] recovering from media error');
+        hls.recoverMediaError();
+        playWhenReady();
+      } else if (action === 'restart-load') {
+        console.warn('[player] restarting load after network error');
+        hls.startLoad();
+        playWhenReady();
+      } else {
+        // Out of recovery attempts: main re-resolves the stream with backoff (stream-recovery.ts).
         document.body.classList.add('offline');
-        window.streamAPI.reportStatus('offline');
+        window.streamAPI.reportStatus('network_error');
         stopHls();
       }
     });
@@ -178,8 +203,9 @@ function loadUrl(url: string) {
 window.streamAPI.onLoad(loadUrl);
 window.streamAPI.onMute((muted) => { video.muted = muted; });
 window.streamAPI.onVolume((volume) => { video.volume = volume; });
-window.streamAPI.onPause(() => { video.pause(); video.style.filter = 'blur(10px)'; });
+window.streamAPI.onPause(() => { pausedByMain = true; video.pause(); video.style.filter = 'blur(10px)'; });
 window.streamAPI.onResume(() => {
+  pausedByMain = false;
   video.style.filter = '';
   if (video.src) video.play().catch((err: unknown) => { console.error('[player] resume failed:', err); });
 });

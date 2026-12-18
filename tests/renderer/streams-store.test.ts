@@ -20,6 +20,15 @@ describe('streamsStore', () => {
     expect(store.getState().slots[2].delay).toBe(14);
   });
 
+  it('setRetryAt stores the next retry time; setChannel clears it', () => {
+    const store = createStreamsStore(4);
+    store.getState().setRetryAt(1, 5000);
+    expect(store.getState().slots[1].retryAt).toBe(5000);
+    store.getState().setRetryAt(9, 5000); // out of range: ignored
+    store.getState().setChannel(1, 'xqc', 'best');
+    expect(store.getState().slots[1].retryAt).toBeNull();
+  });
+
   it('setChannel preserves availableQualities when switching quality on same channel', () => {
     const store = createStreamsStore(4);
     store.getState().setChannel(0, 'xqc', 'best');

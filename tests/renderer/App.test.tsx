@@ -506,6 +506,18 @@ describe('App', () => {
     });
   });
 
+  it('onStreamRetry stores the next retry time on the slot', async () => {
+    let retryCb: ((idx: number, at: number | null) => void) | null = null;
+    mockElectronAPI.onStreamRetry.mockImplementation((cb) => { retryCb = cb; });
+
+    await act(async () => { render(<App />); });
+
+    act(() => { retryCb!(0, 123_456); });
+    expect(streamsStore.getState().slots[0].retryAt).toBe(123_456);
+    act(() => { retryCb!(0, null); });
+    expect(streamsStore.getState().slots[0].retryAt).toBeNull();
+  });
+
   it('onAuthChanged fires and updates uiStore auth', async () => {
     let authCb: ((auth: any) => void) | null = null;
     mockElectronAPI.onAuthChanged.mockImplementation((cb) => { authCb = cb; });

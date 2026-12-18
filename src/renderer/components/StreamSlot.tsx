@@ -231,6 +231,7 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
             >
               {isNetworkError ? t('slot_network_error') : t('slot_offline')}
             </div>
+            {slot.retryAt != null && <RetryCountdown at={slot.retryAt} isMain={isMain} t={t} />}
           </div>
         </div>
       )}
@@ -414,6 +415,8 @@ const styles: Record<string, React.CSSProperties> = {
     color: '#9ca3af', fontSize: 22, fontWeight: 600,
     textTransform: 'uppercase' as const, letterSpacing: 1,
   },
+  retryLabel: { color: '#9ca3af', fontSize: 11, fontVariantNumeric: 'tabular-nums' },
+  retryLabelMain: { color: '#9ca3af', fontSize: 18, fontVariantNumeric: 'tabular-nums' },
   nameLabel: {
     position: 'absolute', bottom: 8, left: 8,
     maxWidth: 'calc(100% - 16px)',
@@ -496,6 +499,30 @@ const styles: Record<string, React.CSSProperties> = {
 };
 
 type T = (key: keyof Translations) => string;
+
+/** The countdown is shown only once the next retry is closer than this. */
+export const RETRY_COUNTDOWN_MAX_MS = 5 * 60_000;
+
+/** Ticking "Retrying in 0:35" under a dead tile's label; hidden while the retry is ≥ 5 min away. */
+function RetryCountdown({ at, isMain, t }: { at: number; isMain: boolean; t: T }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [at]);
+  const label = formatRetryIn(at - now, t);
+  if (label === null) return null;
+  return <div style={isMain ? styles.retryLabelMain : styles.retryLabel}>{label}</div>;
+}
+
+/** "Retrying in m:ss" for a retry `remainingMs` away, or null when it is ≥ 5 min away. */
+export function formatRetryIn(remainingMs: number, t: T): string | null {
+  if (remainingMs >= RETRY_COUNTDOWN_MAX_MS) return null;
+  const secs = Math.max(0, Math.ceil(remainingMs / 1000));
+  const time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  return t('slot_retryIn').replace('{time}', time);
+}
 
 function formatNumber(n: number, digits: number, locale: string): string {
   return n.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });

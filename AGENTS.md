@@ -62,11 +62,13 @@ State is managed with four Zustand stores:
 
 Each slot loads `player.ts` + its own preload (`stream-view/preload.ts`). A custom `IpcLoader` for hls.js routes every HLS segment fetch through `IPC.PLAYER_FETCH_HLS` → main process `getBuffer` (`src/main/http.ts`) to avoid CORS. Each fetch carries a request id; `loader.abort()` sends `PLAYER_ABORT_HLS` so main destroys the request. Resuming a slot that would be more than 60 s behind live reloads it instead (`resumeSlot` in `ipc-handlers.ts`). Hardware acceleration is a user preference (`hardwareAcceleration`, on by default; turning it off helps when streams flicker or go black): `src/main.ts` reads it synchronously from `userData/hw-prefs.json` before the app is ready and either adds the GPU/video-decode switches or calls `app.disableHardwareAcceleration()`, so a change applies only after a restart.
 
+Dead streams recover in two layers. In the player, a fatal hls.js error first gets hls.js's own recovery (`recoverMediaError()` / `startLoad()`, a few attempts each, decided by `stream-view/hls-recovery.ts`); only then does it report `network_error`. In main, `StreamRecovery` (`src/main/stream-recovery.ts`) sees every slot status that goes through `sendStatus` in `ipc-handlers.ts`: `network_error` retries with backoff 10 s → 20 s → … capped at 5 min, `offline` is re-checked every 5 min. A retry is `startStream` started quietly (no `loading` flash). User-paused slots are never retried, retries wait out edit mode, and playing, a user restart (`userStart`: add/refresh/quality), removal or a slot-count cut cancel the schedule. Main pushes the due time on `STREAM_RETRY`; `StreamSlot` shows a "Retrying in m:ss" countdown once it is under 5 min away.
+
 ### IPC
 
 All channel strings are defined in `src/shared/ipc-channels.ts` as the `IPC` const (exception: the `prefs:init` push is a literal string in `src/main.ts`). Four categories:
 - **Renderer → Main** (`ipcRenderer.invoke`): stream control, auth, prefs, session
-- **Main → Renderer** (one-way push via `ui.send`): status updates, auth changes
+- **Main → Renderer** (one-way push via `ui.send`): status updates (incl. `STREAM_RETRY` next-retry times), auth changes
 - **Main → Stream view**: `PLAYER_LOAD`, `PLAYER_MUTE`, `PLAYER_VOLUME`, `PLAYER_PAUSE`, `PLAYER_RESUME`, `PLAYER_STATS_TOGGLE`
 - **Stream view → Main**: `PLAYER_FETCH_HLS` (invoke) and the `PLAYER_*_REPORT` channels (delay, status, stats)
 

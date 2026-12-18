@@ -41,6 +41,7 @@ export const mockElectronAPI: jest.Mocked<ElectronAPI> = {
   onStreamStatus:          jest.fn(),
   onStreamDelay:           jest.fn(),
   onStreamStats:           jest.fn(),
+  onStreamRetry:           jest.fn(),
   onAuthChanged:           jest.fn(),
   onLoginFailed:           jest.fn(),
   onTokenRefreshed:        jest.fn(),

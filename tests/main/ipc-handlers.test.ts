@@ -617,6 +617,102 @@ describe('registerIpcHandlers', () => {
     expect(mockSlm.killSlot).toHaveBeenCalledWith(0);
   });
 
+  describe('background retry of dead tiles', () => {
+    const flush = () => new Promise(r => setImmediate(r));
+    const retrySends = (slot: number) => mockUi.send.mock.calls
+      .filter(([ch, i]) => ch === IPC.STREAM_RETRY && i === slot).map(([, , at]) => at);
+    const statusSends = (slot: number) => mockUi.send.mock.calls
+      .filter(([ch, i]) => ch === IPC.STREAM_STATUS && i === slot).map(([, , st]) => st);
+    const report = (slot: number, status: string) => {
+      mockWcm.getSlotByWebContentsId.mockReturnValueOnce(slot);
+      listeners[IPC.PLAYER_STATUS_REPORT]({ sender: { id: 100 + slot } }, status);
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+      jest.setSystemTime(1_000_000);
+    });
+    afterEach(() => jest.useRealTimers());
+
+    test('a player network error retries after 10 s quietly through the refresh path', async () => {
+      await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', '720p60');
+      report(0, 'network_error');
+      expect(retrySends(0)).toEqual([1_010_000]);
+      mockSlm.getHlsUrl.mockClear();
+      mockUi.send.mockClear();
+      jest.advanceTimersByTime(10_000);
+      await flush();
+      expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('xqc', '720p60', false);
+      expect(retrySends(0)).toEqual([null]);
+      // The tile keeps its dead status while the background check runs.
+      expect(statusSends(0)).toEqual([]);
+    });
+
+    test('streamlink saying offline schedules a check in 5 minutes', async () => {
+      mockSlm.getHlsUrl.mockRejectedValueOnce(new Error('STREAM_OFFLINE'));
+      await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', 'best');
+      expect(statusSends(0)).toEqual(['loading', 'offline']);
+      expect(retrySends(0)).toEqual([1_000_000 + 5 * 60_000]);
+      mockSlm.getHlsUrl.mockRejectedValueOnce(new Error('STREAM_OFFLINE'));
+      jest.advanceTimersByTime(5 * 60_000);
+      await flush();
+      expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(2);
+      // Still offline: the next check is scheduled.
+      expect(retrySends(0).at(-1)).toBe(Date.now() + 5 * 60_000);
+    });
+
+    test('streamlink network errors back off and playing resets it', async () => {
+      mockSlm.getHlsUrl.mockRejectedValue(new Error('NETWORK_ERROR'));
+      await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', 'best');
+      jest.advanceTimersByTime(10_000);
+      await flush();
+      expect(retrySends(0).at(-1)).toBe(Date.now() + 20_000);
+      mockSlm.getHlsUrl.mockResolvedValue('https://example.com/stream.m3u8');
+      jest.advanceTimersByTime(20_000);
+      await flush();
+      report(0, 'playing');
+      report(0, 'network_error');
+      expect(retrySends(0).at(-1)).toBe(Date.now() + 10_000);
+    });
+
+    test('removing the stream, a manual refresh or a slot-count cut cancels the retry', async () => {
+      for (const i of [0, 1, 2]) await handlers[IPC.ADD_STREAM](ev, i, 'c' + i, 'best');
+      for (const i of [0, 1, 2]) report(i, 'network_error');
+      await handlers[IPC.REMOVE_STREAM](ev, 0);
+      await handlers[IPC.SET_SLOT_COUNT](ev, {}, [1]);
+      mockSlm.getHlsUrl.mockClear();
+      await handlers[IPC.REFRESH_STREAM](ev, 2, 'c2', 'best');
+      expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(60_000);
+      await flush();
+      expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(1);
+    });
+
+    test('user-paused slots are never retried', async () => {
+      await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', 'best');
+      await handlers[IPC.SET_PAUSED](ev, 0, true);
+      report(0, 'network_error');
+      mockSlm.getHlsUrl.mockClear();
+      jest.advanceTimersByTime(10 * 60_000);
+      await flush();
+      expect(mockSlm.getHlsUrl).not.toHaveBeenCalled();
+    });
+
+    test('a retry due in edit mode waits until edit mode ends', async () => {
+      await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', 'best');
+      report(0, 'network_error');
+      await handlers[IPC.ENTER_EDIT_MODE](ev);
+      mockSlm.getHlsUrl.mockClear();
+      jest.advanceTimersByTime(30_000);
+      await flush();
+      expect(mockSlm.getHlsUrl).not.toHaveBeenCalled();
+      await handlers[IPC.EXIT_EDIT_MODE](ev);
+      jest.advanceTimersByTime(10_000);
+      await flush();
+      expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(1);
+    });
+  });
+
   test('SET_ALWAYS_ON_TOP does not throw when BrowserWindow.fromWebContents returns null', () => {
     (BrowserWindow.fromWebContents as jest.Mock).mockReturnValue(null);
     expect(() => handlers[IPC.SET_ALWAYS_ON_TOP](ev, true)).not.toThrow();
