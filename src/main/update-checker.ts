@@ -1,7 +1,7 @@
-import * as https from 'https';
 import { WebContents } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import { isNewerVersion } from './version';
+import { getJson } from './http';
 
 export interface UpdateInfo {
   latestVersion: string;
@@ -52,22 +52,11 @@ export class UpdateChecker {
     }
   }
 
+  /** The latest release, or null when offline, rate limited (HTTP >= 400) or the body is not JSON. */
   private fetchLatest(repo: string): Promise<{ tag_name: string; html_url: string } | null> {
-    return new Promise(resolve => {
-      https.get(
-        `https://api.github.com/repos/${repo}/releases/latest`,
-        { headers: { 'User-Agent': 'StreamSecurityGuard' } },
-        res => {
-          const chunks: Buffer[] = [];
-          res.on('data', (c: Buffer) => chunks.push(c));
-          res.on('end', () => {
-            try {
-              if (res.statusCode && res.statusCode >= 400) return resolve(null);
-              resolve(JSON.parse(Buffer.concat(chunks).toString()));
-            } catch { resolve(null); }
-          });
-        }
-      ).on('error', () => resolve(null));
-    });
+    return getJson<{ tag_name: string; html_url: string }>(
+      `https://api.github.com/repos/${repo}/releases/latest`,
+      { headers: { 'User-Agent': 'StreamSecurityGuard' } },
+    ).catch(() => null);
   }
 }

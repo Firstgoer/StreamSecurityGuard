@@ -42,6 +42,7 @@ The UI shell and each stream slot are separate `WebContentsView` instances insid
 | `session-store.ts` | Persists auth, last session, presets, preferences, per-channel qualities and window bounds via `electron-store`. The store is encrypted with a random key kept in `userData/ssg-key.enc`, itself protected by Electron `safeStorage` (OS keychain/DPAPI); only when `safeStorage` is unavailable does it fall back to the fixed legacy key `ssg-v1`. |
 | `twitch-client.ts` | Twitch OAuth login flow, token validation/refresh, following-list polling. |
 | `ipc-handlers.ts` | All `ipcMain.handle` registrations. Single `startStream` function drives add/refresh/quality-change. |
+| `http.ts` | The one HTTPS GET helper (`getBuffer`/`getJson`): keep-alive agent, 15 s idle timeout, `AbortSignal`, `HttpError(status)` on >= 400. Use it instead of hand-rolling `https.get`. |
 | `chat-manager.ts` | The Twitch chat `WebContentsView` (partition `persist:chat`) with the 7TV extension. |
 | `update-checker.ts` | Periodic app/streamlink update checks. |
 | `smoke-test.ts` | `--smoke-test` self-check mode for the packaged app (see Tests). |
@@ -59,7 +60,7 @@ State is managed with four Zustand stores:
 
 ### Stream view (`src/stream-view/`)
 
-Each slot loads `player.ts` + its own preload (`stream-view/preload.ts`). A custom `IpcLoader` for hls.js routes every HLS segment fetch through `IPC.PLAYER_FETCH_HLS` → main process `https.get` to avoid CORS. Hardware acceleration is a user preference (`hardwareAcceleration`, on by default; turning it off helps when streams flicker or go black): `src/main.ts` reads it synchronously from `userData/hw-prefs.json` before the app is ready and either adds the GPU/video-decode switches or calls `app.disableHardwareAcceleration()`, so a change applies only after a restart.
+Each slot loads `player.ts` + its own preload (`stream-view/preload.ts`). A custom `IpcLoader` for hls.js routes every HLS segment fetch through `IPC.PLAYER_FETCH_HLS` → main process `getBuffer` (`src/main/http.ts`) to avoid CORS. Each fetch carries a request id; `loader.abort()` sends `PLAYER_ABORT_HLS` so main destroys the request. Resuming a slot that would be more than 60 s behind live reloads it instead (`resumeSlot` in `ipc-handlers.ts`). Hardware acceleration is a user preference (`hardwareAcceleration`, on by default; turning it off helps when streams flicker or go black): `src/main.ts` reads it synchronously from `userData/hw-prefs.json` before the app is ready and either adds the GPU/video-decode switches or calls `app.disableHardwareAcceleration()`, so a change applies only after a restart.
 
 ### IPC
 
