@@ -184,7 +184,7 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
       )}
 
       {isInactive && (
-        <OfflineCard channel={slot.channel} networkError={isNetworkError} retryAt={slot.retryAt} isMain={isMain} t={t} />
+        <OfflineCard channel={slot.channel} networkError={isNetworkError} retryAt={slot.retryAt} isMain={isMain} hovered={hovered} t={t} />
       )}
 
       {hasChannel && !isInactive && (

@@ -7,11 +7,17 @@ interface Props {
   /** When main retries this tile next (epoch ms), or null/undefined when no retry is planned. */
   retryAt: number | null | undefined;
   isMain: boolean;
+  /** Mouse over or keyboard focus on the tile. */
+  hovered: boolean;
   t: T;
 }
 
-/** Centred "OFFLINE" / "NETWORK ERROR" label over a dead tile, with the retry countdown. */
-export default function OfflineCard({ channel, networkError, retryAt, isMain, t }: Props) {
+/**
+ * Centred "OFFLINE" / "NETWORK ERROR" label over a dead tile. The retry countdown is shown
+ * only for disconnects (network error) and only while the tile is hovered, so a wall of
+ * offline tiles doesn't fill up with ticking timers.
+ */
+export default function OfflineCard({ channel, networkError, retryAt, isMain, hovered, t }: Props) {
   return (
     <div style={styles.offlineOverlay}>
       <div style={isMain ? styles.offlineCardMain : styles.offlineCard}>
@@ -24,7 +30,7 @@ export default function OfflineCard({ channel, networkError, retryAt, isMain, t 
         >
           {networkError ? t('slot_network_error') : t('slot_offline')}
         </div>
-        {retryAt != null && <RetryCountdown at={retryAt} isMain={isMain} t={t} />}
+        {networkError && hovered && retryAt != null && <RetryCountdown at={retryAt} isMain={isMain} t={t} />}
       </div>
     </div>
   );
