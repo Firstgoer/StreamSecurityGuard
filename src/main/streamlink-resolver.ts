@@ -5,6 +5,7 @@ import * as path from 'path';
 import { WebContents } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import { isNewerVersion, normalizeVersion } from './version';
+import { getJson } from './http';
 
 interface GithubRelease {
   tag_name?: string;
@@ -225,16 +226,7 @@ export class StreamlinkResolver {
   }
 
   private fetchJson<T>(url: string): Promise<T> {
-    return new Promise((resolve, reject) => {
-      https.get(url, { headers: { 'User-Agent': 'StreamSecurityGuard' } }, res => {
-        const chunks: Buffer[] = [];
-        res.on('data', (c: Buffer) => chunks.push(c));
-        res.on('end', () => {
-          try { resolve(JSON.parse(Buffer.concat(chunks).toString())); }
-          catch (e) { reject(e); }
-        });
-      }).on('error', reject);
-    });
+    return getJson<T>(url, { headers: { 'User-Agent': 'StreamSecurityGuard' } });
   }
 
   private downloadFile(url: string, dest: string, onProgress: (p: number) => void): Promise<void> {

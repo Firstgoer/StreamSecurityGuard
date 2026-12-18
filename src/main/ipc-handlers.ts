@@ -1,5 +1,4 @@
 import { ipcMain, WebContents, BrowserWindow, shell, app, clipboard } from 'electron';
-import * as https from 'https';
 import * as fs from 'fs';
 import * as path from 'path';
 import { IPC } from '../shared/ipc-channels';
@@ -10,18 +9,10 @@ import { TwitchClient } from './twitch-client';
 import { ChatManager, ChatUpdateArgs } from './chat-manager';
 import { SlotBounds, Quality, Session, Preset } from '../shared/types';
 
-function fetchBuffer(url: string): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    https.get(url, { headers: { 'User-Agent': 'Mozilla/5.0' } }, (res) => {
-      const chunks: Buffer[] = [];
-      res.on('data', (c: Buffer) => chunks.push(c));
-      res.on('end', () => {
-        if (res.statusCode && res.statusCode >= 400) return reject(new Error(`HTTP ${res.statusCode}`));
-        resolve(Buffer.concat(chunks));
-      });
-    }).on('error', reject);
-  });
-}
+import { getBuffer } from './http';
+
+/** A resumed stream this far behind live (seconds) is reloaded instead of played from where it stopped. */
+export const STALE_RESUME_DELAY_S = 60;
 
 export function registerIpcHandlers(
   ui: WebContents,
@@ -43,11 +34,55 @@ export function registerIpcHandlers(
   // Slots the user paused (SET_PAUSED). Edit mode pauses every view, so leaving it must not
   // resume these. A new start, a removal or a slot-count cut ends the user's pause.
   const userPaused = new Set<number>();
+  // What each slot plays, so a stale resume can restart it (see resumeSlot).
+  const slotStreams = new Map<number, { channel: string; quality: Quality }>();
+  // Latest delay behind live the player reported, and when/at what delay the slot was paused
+  // (by the user or by edit mode). A paused player may stop reporting, so the pause time counts too.
+  const lastDelay = new Map<number, number>();
+  const pausedAt = new Map<number, { at: number; delay: number }>();
+
+  function forgetSlot(slotIndex: number) {
+    userPaused.delete(slotIndex);
+    lastDelay.delete(slotIndex);
+    pausedAt.delete(slotIndex);
+  }
+
+  function markPaused(slotIndex: number) {
+    if (!pausedAt.has(slotIndex)) pausedAt.set(slotIndex, { at: Date.now(), delay: lastDelay.get(slotIndex) ?? 0 });
+  }
+
+  /**
+   * Seconds behind live the slot would be if it resumed where it stopped. 0 for a slot whose
+   * player never reported a delay (offline, error, still loading): there is nothing to catch up.
+   */
+  function behindLive(slotIndex: number): number {
+    const last = lastDelay.get(slotIndex);
+    if (last === undefined) return 0;
+    const p = pausedAt.get(slotIndex);
+    return p ? Math.max(last, p.delay + (Date.now() - p.at) / 1000) : last;
+  }
+
+  /**
+   * Resume a paused slot. A long pause leaves it far behind live, so then the stream is reloaded
+   * (the same path as refresh) instead. Returns true when it was reloaded.
+   */
+  function resumeSlot(slotIndex: number, sendResume: boolean): boolean {
+    const stream = slotStreams.get(slotIndex);
+    const stale = stream !== undefined && behindLive(slotIndex) > STALE_RESUME_DELAY_S;
+    pausedAt.delete(slotIndex);
+    if (stream && stale) {
+      void startStream(slotIndex, stream.channel, stream.quality);
+      return true;
+    }
+    if (sendResume) wcm.sendToView(slotIndex, IPC.PLAYER_RESUME);
+    return false;
+  }
 
   async function startStream(slotIndex: number, channel: string, quality: Quality, retried = false) {
     const gen = (streamGeneration.get(slotIndex) ?? 0) + 1;
     streamGeneration.set(slotIndex, gen);
-    userPaused.delete(slotIndex);
+    forgetSlot(slotIndex);
+    slotStreams.set(slotIndex, { channel, quality });
 
     slm.killSlot(slotIndex);
     wcm.destroyView(slotIndex);
@@ -94,7 +129,8 @@ export function registerIpcHandlers(
 
   ipcMain.handle(IPC.REMOVE_STREAM, (_e, slotIndex: number) => {
     streamGeneration.set(slotIndex, (streamGeneration.get(slotIndex) ?? 0) + 1);
-    userPaused.delete(slotIndex);
+    forgetSlot(slotIndex);
+    slotStreams.delete(slotIndex);
     slm.killSlot(slotIndex);
     wcm.destroyView(slotIndex);
     ui.send(IPC.STREAM_STATUS, slotIndex, 'empty');
@@ -115,9 +151,14 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle(IPC.SET_PAUSED, (_e, slotIndex: number, paused: boolean) => {
-    if (paused) userPaused.add(slotIndex);
-    else userPaused.delete(slotIndex);
-    wcm.sendToView(slotIndex, paused ? IPC.PLAYER_PAUSE : IPC.PLAYER_RESUME);
+    if (paused) {
+      userPaused.add(slotIndex);
+      markPaused(slotIndex);
+      wcm.sendToView(slotIndex, IPC.PLAYER_PAUSE);
+    } else {
+      userPaused.delete(slotIndex);
+      resumeSlot(slotIndex, true);
+    }
   });
 
   ipcMain.handle(IPC.MAGNIFY_SLOT, (_e, slotIndex: number, bounds: SlotBounds) => {
@@ -128,13 +169,24 @@ export function registerIpcHandlers(
     wcm.demagnify(slotIndex);
   });
 
-  ipcMain.handle(IPC.ENTER_EDIT_MODE, () => wcm.pauseAll());
-  ipcMain.handle(IPC.EXIT_EDIT_MODE, () => wcm.resumeAll(userPaused));
+  ipcMain.handle(IPC.ENTER_EDIT_MODE, () => {
+    for (const idx of slotStreams.keys()) markPaused(idx);
+    wcm.pauseAll();
+  });
+  ipcMain.handle(IPC.EXIT_EDIT_MODE, () => {
+    // User-paused slots stay paused (and keep their pause time); stale ones reload.
+    const skip = new Set(userPaused);
+    for (const idx of [...slotStreams.keys()]) {
+      if (!userPaused.has(idx) && resumeSlot(idx, false)) skip.add(idx);
+    }
+    wcm.resumeAll(skip);
+  });
 
   ipcMain.handle(IPC.SET_SLOT_COUNT, (_e, boundsMap: Record<number, SlotBounds>, removedSlots: number[]) => {
     for (const idx of removedSlots) {
       streamGeneration.set(idx, (streamGeneration.get(idx) ?? 0) + 1);
-      userPaused.delete(idx);
+      forgetSlot(idx);
+      slotStreams.delete(idx);
       slm.killSlot(idx);
       wcm.destroyView(idx);
     }
@@ -165,7 +217,9 @@ export function registerIpcHandlers(
 
   ipcMain.on(IPC.PLAYER_DELAY_REPORT, (event, delay: number) => {
     const slotIndex = wcm.getSlotByWebContentsId(event.sender.id);
-    if (slotIndex !== null) ui.send(IPC.STREAM_DELAY, slotIndex, delay);
+    if (slotIndex === null) return;
+    lastDelay.set(slotIndex, delay);
+    ui.send(IPC.STREAM_DELAY, slotIndex, delay);
   });
 
   ipcMain.on(IPC.PLAYER_STATS_REPORT, (event, stats: { width: number; height: number; bufferLength: number; bandwidth: number }) => {
@@ -190,8 +244,26 @@ export function registerIpcHandlers(
   });
   ipcMain.handle(IPC.GET_FOLLOWING, () => twitch.getFollowingAll());
 
-  ipcMain.handle(IPC.PLAYER_FETCH_HLS, async (_event, url: string) => {
-    return fetchBuffer(url);
+  // In-flight HLS fetches by `<webContents id>:<request id>`, so the player's loader.abort()
+  // (PLAYER_ABORT_HLS) destroys the request instead of letting it run on.
+  const hlsRequests = new Map<string, AbortController>();
+
+  ipcMain.handle(IPC.PLAYER_FETCH_HLS, async (event, url: string, requestId?: number) => {
+    const key = `${event.sender.id}:${requestId}`;
+    const ctrl = new AbortController();
+    if (requestId !== undefined) hlsRequests.set(key, ctrl);
+    try {
+      const buf = await getBuffer(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: ctrl.signal });
+      // getBuffer's Buffer owns its whole ArrayBuffer: send that, so the player hands it to
+      // hls.js as is (a Buffer arrives as a Uint8Array, which hls.js copies again).
+      return buf.buffer;
+    } finally {
+      if (hlsRequests.get(key) === ctrl) hlsRequests.delete(key);
+    }
+  });
+
+  ipcMain.on(IPC.PLAYER_ABORT_HLS, (event, requestId: number) => {
+    hlsRequests.get(`${event.sender.id}:${requestId}`)?.abort();
   });
 
   ipcMain.handle(IPC.OPEN_EXTERNAL, (_e, url: string) => shell.openExternal(url));

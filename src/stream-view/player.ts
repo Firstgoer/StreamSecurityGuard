@@ -20,13 +20,18 @@ interface StreamAPI {
   reportDelay:  (delay: number) => void;
   reportStatus: (status: string) => void;
   reportStats:  (stats: { width: number; height: number; bufferLength: number; bandwidth: number }) => void;
-  fetchHls: (url: string) => Promise<ArrayBuffer>;
+  fetchHls: (url: string, requestId: number) => Promise<ArrayBuffer>;
+  abortHls: (requestId: number) => void;
 }
 
 declare const window: Window & { streamAPI: StreamAPI };
 
+let nextRequestId = 1;
+
 // Custom hls.js loader: routes all requests through main process IPC to
-// avoid CORS restrictions in the Electron renderer.
+// avoid CORS restrictions in the Electron renderer. Main gives up on a stalled
+// request after 15 s of silence; on top of that the loader keeps hls.js's own
+// load timeout (calls onTimeout so hls.js retries) and passes abort() to main.
 class IpcLoader implements Loader<LoaderContext> {
   context: LoaderContext | null = null;
   stats: LoaderStats = {
@@ -34,16 +39,31 @@ class IpcLoader implements Loader<LoaderContext> {
     bwEstimate: 0, loading: { start: 0, first: 0, end: 0 },
     parsing: { start: 0, end: 0 }, buffering: { start: 0, first: 0, end: 0 },
   };
-  private aborted = false;
+  private requestId = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
 
   getResponseHeader(_name: string): string | null { return null; }
 
-  load(context: LoaderContext, _config: LoaderConfiguration, callbacks: LoaderCallbacks<LoaderContext>): void {
+  load(context: LoaderContext, config: LoaderConfiguration, callbacks: LoaderCallbacks<LoaderContext>): void {
     this.context = context;
     this.stats.loading.start = performance.now();
+    const id = nextRequestId++;
+    this.requestId = id;
+    const current = () => this.requestId === id;
 
-    window.streamAPI.fetchHls(context.url).then((buffer: ArrayBuffer) => {
-      if (this.aborted) return;
+    const policy = config.loadPolicy;
+    const timeoutMs = policy ? policy.maxLoadTimeMs : config.timeout;
+    if (timeoutMs > 0 && isFinite(timeoutMs)) {
+      this.timer = setTimeout(() => {
+        if (!current()) return;
+        this.cancel();
+        callbacks.onTimeout(this.stats, context, null);
+      }, timeoutMs);
+    }
+
+    window.streamAPI.fetchHls(context.url, id).then((buffer: ArrayBuffer) => {
+      if (!current()) return;
+      this.finish();
       const now = performance.now();
       this.stats.loading.first = now;
       this.stats.loading.end = now;
@@ -54,14 +74,28 @@ class IpcLoader implements Loader<LoaderContext> {
         : new TextDecoder().decode(buffer);
       callbacks.onSuccess({ data, url: context.url }, this.stats, context, null);
     }).catch((err: Error) => {
-      if (this.aborted) return;
+      if (!current()) return;
+      this.finish();
       console.warn('[player] ipc-error', err.message);
       callbacks.onError({ code: 0, text: err.message }, context, null, this.stats);
     });
   }
 
-  abort(): void { this.aborted = true; this.stats.aborted = true; }
-  destroy(): void { this.aborted = true; }
+  /** The request settled: stop the timer and forget it. */
+  private finish(): void {
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    this.requestId = 0;
+  }
+
+  /** Drop the in-flight request, if any, and tell main to destroy it. */
+  private cancel(): void {
+    const id = this.requestId;
+    this.finish();
+    if (id) window.streamAPI.abortHls(id);
+  }
+
+  abort(): void { this.cancel(); this.stats.aborted = true; }
+  destroy(): void { this.cancel(); this.context = null; }
 }
 
 const video = document.getElementById('video') as HTMLVideoElement;

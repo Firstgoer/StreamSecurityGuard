@@ -3,6 +3,7 @@ import * as https from 'https';
 import { SessionStore } from './session-store';
 import { IPC } from '../shared/ipc-channels';
 import { DeviceCodeInfo } from '../shared/types';
+import { getJson, HttpError } from './http';
 
 interface HelixResponse<T> { data: T[]; pagination?: { cursor?: string } }
 interface HelixFollowEntry { broadcaster_id: string; broadcaster_login: string }
@@ -321,20 +322,11 @@ export class TwitchClient {
   }
 
   private helixGet<T>(path: string, token: string): Promise<HelixResponse<T>> {
-    return new Promise((resolve, reject) => {
-      const req = https.get(
-        `https://api.twitch.tv${path}`,
-        { headers: { Authorization: `Bearer ${token}`, 'Client-Id': CLIENT_ID } },
-        (res) => {
-          let data = '';
-          res.on('data', d => (data += d));
-          res.on('end', () => {
-            if (res.statusCode && res.statusCode >= 400) return reject(new HelixError(res.statusCode, path.split('?')[0]));
-            try { resolve(JSON.parse(data)); } catch (e) { reject(e); }
-          });
-        },
-      );
-      req.on('error', reject);
+    return getJson<HelixResponse<T>>(
+      `https://api.twitch.tv${path}`,
+      { headers: { Authorization: `Bearer ${token}`, 'Client-Id': CLIENT_ID } },
+    ).catch((err: unknown) => {
+      throw err instanceof HttpError ? new HelixError(err.status, path.split('?')[0]) : err;
     });
   }
 

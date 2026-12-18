@@ -1,12 +1,11 @@
 import { ipcMain, shell, BrowserWindow, app, clipboard } from 'electron';
-import * as https from 'https';
+import { getBuffer } from '../../src/main/http';
 import * as fs from 'fs';
-import { EventEmitter } from 'events';
-import { registerIpcHandlers } from '../../src/main/ipc-handlers';
+import { registerIpcHandlers, STALE_RESUME_DELAY_S } from '../../src/main/ipc-handlers';
 import { IPC } from '../../src/shared/ipc-channels';
 import type { WebContents } from 'electron';
 
-jest.mock('https');
+jest.mock('../../src/main/http', () => ({ getBuffer: jest.fn() }));
 jest.mock('fs');
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -94,6 +93,56 @@ describe('registerIpcHandlers', () => {
       mockTwitch as any, // eslint-disable-line @typescript-eslint/no-explicit-any
       mockChat as any, // eslint-disable-line @typescript-eslint/no-explicit-any
     );
+  });
+
+  // Handlers that only forward their arguments: [channel, args, target, expected call args].
+  // A sentinel return value checks that the handler passes the target's result back.
+  const bounds = { x: 0, y: 0, width: 400, height: 225 };
+  const session = { slotCount: 4, streams: [], mainSlot: null, audioSlot: 0, mutedSlots: [], volumes: [], pausedSlots: [] };
+  const preset = { name: 'Morning', streams: [], slotCount: 4 };
+  const chatArgs = { open: true, channel: 'xqc', x: 0, y: 0, width: 300, height: 600 };
+  const wiring: [string, unknown[], () => jest.Mock, unknown[]][] = [
+    [IPC.UPDATE_BOUNDS,          [{ 0: bounds }],       () => mockWcm.updateAllBounds,       [{ 0: bounds }]],
+    [IPC.SET_MUTE,               [1, true],             () => mockWcm.sendToView,            [1, IPC.PLAYER_MUTE, true]],
+    [IPC.SET_VOLUME,             [2, 0.75],             () => mockWcm.sendToView,            [2, IPC.PLAYER_VOLUME, 0.75]],
+    [IPC.SET_STATS_ENABLED,      [0, true],             () => mockWcm.sendToView,            [0, IPC.PLAYER_STATS_TOGGLE, true]],
+    [IPC.MAGNIFY_SLOT,           [2, bounds],           () => mockWcm.magnify,               [2, bounds]],
+    [IPC.DEMAGNIFY_SLOT,         [3],                   () => mockWcm.demagnify,             [3]],
+    [IPC.SET_DEFAULT_QUALITY,    ['720p60'],            () => mockStore.setDefaultQuality,   ['720p60']],
+    [IPC.SET_AUDIO_MODE,         ['single'],            () => mockStore.setAudioMode,        ['single']],
+    [IPC.SET_LOW_LATENCY,        [true],                () => mockStore.setLowLatency,       [true]],
+    [IPC.SET_STREAM_QUALITY,     ['xqc', '1080p60'],    () => mockStore.setStreamQuality,    ['xqc', '1080p60']],
+    [IPC.CLEAR_STREAM_QUALITIES, [],                    () => mockStore.clearStreamQualities, []],
+    [IPC.SET_SAVE_PAUSE_STATE,   [false],               () => mockStore.setSavePauseState,   [false]],
+    [IPC.SET_SAVE_QUALITY_STATE, [false],               () => mockStore.setSaveQualityState, [false]],
+    [IPC.SET_CHAT_PANEL_OPEN,    [true],                () => mockStore.setChatPanelOpen,    [true]],
+    [IPC.SET_LOCALE,             ['ru'],                () => mockStore.setLocale,           ['ru']],
+    [IPC.SAVE_SESSION,           [session],             () => mockStore.saveLastSession,     [session]],
+    [IPC.LOAD_SESSION,           [],                    () => mockStore.getLastSession,      []],
+    [IPC.SAVE_PRESET,            [preset],              () => mockStore.savePreset,          [preset]],
+    [IPC.LOAD_PRESET,            ['Morning'],           () => mockStore.loadPreset,          ['Morning']],
+    [IPC.DELETE_PRESET,          ['Morning'],           () => mockStore.deletePreset,        ['Morning']],
+    [IPC.AUTH_GET,               [],                    () => mockStore.getAuth,             []],
+    [IPC.GET_AVAILABLE_QUALITIES, ['xqc'],              () => mockSlm.listQualities,         ['xqc']],
+    [IPC.GET_STREAM_INFO,        ['xqc'],               () => mockTwitch.getStreamInfo,      ['xqc']],
+    [IPC.AUTH_LOGIN,             [],                    () => mockTwitch.startLoginFlow,     []],
+    [IPC.AUTH_LOGIN_CANCEL,      [],                    () => mockTwitch.cancelLogin,        []],
+    [IPC.GET_FOLLOWING,          [],                    () => mockTwitch.getFollowingAll,    []],
+    [IPC.OPEN_EXTERNAL,          ['https://x.test'],    () => shell.openExternal as jest.Mock, ['https://x.test']],
+    [IPC.CLIPBOARD_WRITE,        ['ABCD1234'],          () => clipboard.writeText as jest.Mock, ['ABCD1234']],
+    [IPC.CHAT_UPDATE,            [chatArgs],            () => mockChat.update,               [chatArgs]],
+    [IPC.SET_MODAL_OPEN,         [true],                () => mockChat.setModalOpen,         [true]],
+  ];
+
+  test.each(wiring)('%s forwards to its target', async (channel, args, target, expected) => {
+    const sentinel = { result: channel };
+    target().mockReturnValueOnce(sentinel);
+    const result = await handlers[channel](ev, ...args);
+    expect(target()).toHaveBeenCalledTimes(1);
+    expect(target()).toHaveBeenCalledWith(...expected);
+    // The view and bounds handlers return nothing.
+    const isVoid = [mockWcm.sendToView, mockWcm.updateAllBounds, mockWcm.magnify, mockWcm.demagnify].includes(target());
+    expect(result).toBe(isVoid ? undefined : sentinel);
   });
 
   test('ADD_STREAM kills old slot, creates view, sends loading, then sends PLAYER_LOAD', async () => {
@@ -185,12 +234,6 @@ describe('registerIpcHandlers', () => {
     expect(mockUi.send).toHaveBeenCalledWith(IPC.AUTH_CHANGED, null);
   });
 
-  test('UPDATE_BOUNDS calls wcm.updateAllBounds', async () => {
-    const bounds = { 0: { x: 0, y: 0, width: 100, height: 100 } };
-    await handlers[IPC.UPDATE_BOUNDS](ev, bounds);
-    expect(mockWcm.updateAllBounds).toHaveBeenCalledWith(bounds);
-  });
-
   test('ADD_STREAM when view is loading schedules load via once(did-finish-load)', async () => {
     fakeView.webContents.isLoading.mockReturnValueOnce(true);
     await handlers[IPC.ADD_STREAM](ev, 0, 'ch', 'best');
@@ -208,16 +251,6 @@ describe('registerIpcHandlers', () => {
     expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8');
   });
 
-  test('SET_MUTE calls wcm.sendToView with PLAYER_MUTE', async () => {
-    await handlers[IPC.SET_MUTE](ev, 1, true);
-    expect(mockWcm.sendToView).toHaveBeenCalledWith(1, IPC.PLAYER_MUTE, true);
-  });
-
-  test('SET_VOLUME calls wcm.sendToView with PLAYER_VOLUME', async () => {
-    await handlers[IPC.SET_VOLUME](ev, 2, 0.75);
-    expect(mockWcm.sendToView).toHaveBeenCalledWith(2, IPC.PLAYER_VOLUME, 0.75);
-  });
-
   test('SET_PAUSED with paused=true sends PLAYER_PAUSE', async () => {
     await handlers[IPC.SET_PAUSED](ev, 0, true);
     expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_PAUSE);
@@ -226,17 +259,6 @@ describe('registerIpcHandlers', () => {
   test('SET_PAUSED with paused=false sends PLAYER_RESUME', async () => {
     await handlers[IPC.SET_PAUSED](ev, 0, false);
     expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_RESUME);
-  });
-
-  test('MAGNIFY_SLOT calls wcm.magnify', async () => {
-    const bounds = { x: 0, y: 0, width: 400, height: 225 };
-    await handlers[IPC.MAGNIFY_SLOT](ev, 2, bounds);
-    expect(mockWcm.magnify).toHaveBeenCalledWith(2, bounds);
-  });
-
-  test('DEMAGNIFY_SLOT calls wcm.demagnify', async () => {
-    await handlers[IPC.DEMAGNIFY_SLOT](ev, 3);
-    expect(mockWcm.demagnify).toHaveBeenCalledWith(3);
   });
 
   test('ENTER_EDIT_MODE calls wcm.pauseAll', async () => {
@@ -288,99 +310,6 @@ describe('registerIpcHandlers', () => {
     expect(mockWcm.updateAllBounds).toHaveBeenCalledWith(bounds);
   });
 
-  test('SET_DEFAULT_QUALITY calls store.setDefaultQuality', async () => {
-    await handlers[IPC.SET_DEFAULT_QUALITY](ev, '720p60');
-    expect(mockStore.setDefaultQuality).toHaveBeenCalledWith('720p60');
-  });
-
-  test('SET_AUDIO_MODE calls store.setAudioMode', async () => {
-    await handlers[IPC.SET_AUDIO_MODE](ev, 'single');
-    expect(mockStore.setAudioMode).toHaveBeenCalledWith('single');
-  });
-
-  test('SET_LOW_LATENCY calls store.setLowLatency', async () => {
-    await handlers[IPC.SET_LOW_LATENCY](ev, true);
-    expect(mockStore.setLowLatency).toHaveBeenCalledWith(true);
-  });
-
-  test('SET_STREAM_QUALITY calls store.setStreamQuality', async () => {
-    await handlers[IPC.SET_STREAM_QUALITY](ev, 'xqc', '1080p60');
-    expect(mockStore.setStreamQuality).toHaveBeenCalledWith('xqc', '1080p60');
-  });
-
-  test('CLEAR_STREAM_QUALITIES calls store.clearStreamQualities', async () => {
-    await handlers[IPC.CLEAR_STREAM_QUALITIES](ev);
-    expect(mockStore.clearStreamQualities).toHaveBeenCalledTimes(1);
-  });
-
-  test('SET_SAVE_PAUSE_STATE calls store.setSavePauseState', async () => {
-    await handlers[IPC.SET_SAVE_PAUSE_STATE](ev, false);
-    expect(mockStore.setSavePauseState).toHaveBeenCalledWith(false);
-  });
-
-  test('SET_SAVE_QUALITY_STATE calls store.setSaveQualityState', async () => {
-    await handlers[IPC.SET_SAVE_QUALITY_STATE](ev, false);
-    expect(mockStore.setSaveQualityState).toHaveBeenCalledWith(false);
-  });
-
-  test('SET_CHAT_PANEL_OPEN calls store.setChatPanelOpen', async () => {
-    await handlers[IPC.SET_CHAT_PANEL_OPEN](ev, true);
-    expect(mockStore.setChatPanelOpen).toHaveBeenCalledWith(true);
-  });
-
-  test('SET_LOCALE calls store.setLocale', async () => {
-    await handlers[IPC.SET_LOCALE](ev, 'ru');
-    expect(mockStore.setLocale).toHaveBeenCalledWith('ru');
-  });
-
-  test('GET_AVAILABLE_QUALITIES calls slm.listQualities', async () => {
-    mockSlm.listQualities.mockResolvedValueOnce(['1080p60', 'best']);
-    const result = await handlers[IPC.GET_AVAILABLE_QUALITIES](ev, 'xqc');
-    expect(mockSlm.listQualities).toHaveBeenCalledWith('xqc');
-    expect(result).toEqual(['1080p60', 'best']);
-  });
-
-  test('GET_STREAM_INFO calls twitch.getStreamInfo', async () => {
-    mockTwitch.getStreamInfo.mockResolvedValueOnce({ viewerCount: 100, startedAt: '2024-01-01T00:00:00Z' });
-    const result = await handlers[IPC.GET_STREAM_INFO](ev, 'xqc');
-    expect(result?.viewerCount).toBe(100);
-  });
-
-  test('SAVE_SESSION calls store.saveLastSession', async () => {
-    const session = { slotCount: 4, streams: [], mainSlot: null, audioSlot: 0, mutedSlots: [], volumes: [], pausedSlots: [] };
-    await handlers[IPC.SAVE_SESSION](ev, session);
-    expect(mockStore.saveLastSession).toHaveBeenCalledWith(session);
-  });
-
-  test('LOAD_SESSION calls store.getLastSession', async () => {
-    mockStore.getLastSession.mockReturnValueOnce(null);
-    const result = await handlers[IPC.LOAD_SESSION](ev);
-    expect(mockStore.getLastSession).toHaveBeenCalledTimes(1);
-    expect(result).toBeNull();
-  });
-
-  test('SAVE_PRESET calls store.savePreset', async () => {
-    const preset = { name: 'Morning', streams: [], slotCount: 4 };
-    await handlers[IPC.SAVE_PRESET](ev, preset);
-    expect(mockStore.savePreset).toHaveBeenCalledWith(preset);
-  });
-
-  test('LOAD_PRESET calls store.loadPreset', async () => {
-    mockStore.loadPreset.mockReturnValueOnce({ name: 'Morning', streams: [], slotCount: 4 });
-    const result = await handlers[IPC.LOAD_PRESET](ev, 'Morning');
-    expect(result?.name).toBe('Morning');
-  });
-
-  test('DELETE_PRESET calls store.deletePreset', async () => {
-    await handlers[IPC.DELETE_PRESET](ev, 'Morning');
-    expect(mockStore.deletePreset).toHaveBeenCalledWith('Morning');
-  });
-
-  test('SET_STATS_ENABLED calls wcm.sendToView with PLAYER_STATS_TOGGLE', async () => {
-    await handlers[IPC.SET_STATS_ENABLED](ev, 0, true);
-    expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_STATS_TOGGLE, true);
-  });
-
   test('PLAYER_STATS_REPORT forwards stats to ui when slot is known', () => {
     mockWcm.getSlotByWebContentsId.mockReturnValueOnce(2);
     const stats = { width: 1920, height: 1080, bufferLength: 1.5, bandwidth: 5000 };
@@ -394,96 +323,170 @@ describe('registerIpcHandlers', () => {
     expect(mockUi.send).not.toHaveBeenCalled();
   });
 
-  test('AUTH_GET calls store.getAuth', async () => {
-    mockStore.getAuth.mockReturnValueOnce({ twitchToken: 't', refreshToken: 'r', username: 'u', avatar: '' });
-    const result = await handlers[IPC.AUTH_GET](ev);
-    expect(result?.username).toBe('u');
-  });
-
-  test('AUTH_LOGIN starts the device flow and returns the code info', async () => {
-    const info = { userCode: 'ABCD', verificationUri: 'https://www.twitch.tv/activate', expiresIn: 1800 };
-    mockTwitch.startLoginFlow.mockResolvedValueOnce(info);
-    const result = await handlers[IPC.AUTH_LOGIN](ev);
-    expect(mockTwitch.startLoginFlow).toHaveBeenCalledTimes(1);
-    expect(result).toEqual(info);
-  });
-
-  test('AUTH_LOGIN_CANCEL cancels the device flow', async () => {
-    await handlers[IPC.AUTH_LOGIN_CANCEL](ev);
-    expect(mockTwitch.cancelLogin).toHaveBeenCalledTimes(1);
-  });
-
-  test('GET_FOLLOWING calls twitch.getFollowingAll', async () => {
-    await handlers[IPC.GET_FOLLOWING](ev);
-    expect(mockTwitch.getFollowingAll).toHaveBeenCalledTimes(1);
-  });
-
-  test('PLAYER_FETCH_HLS fetches buffer via https.get', async () => {
-    const mockReq = { on: jest.fn() };
-    (https.get as jest.Mock).mockImplementationOnce((_url: unknown, _opts: unknown, cb: (res: any) => void) => {
-      const res = new EventEmitter() as any;
-      res.statusCode = 200;
-      cb(res);
-      process.nextTick(() => {
-        res.emit('data', Buffer.from('HLS data'));
-        res.emit('end');
-      });
-      return mockReq;
-    });
-
-    const result = await handlers[IPC.PLAYER_FETCH_HLS]({ sender: {} }, 'https://example.com/seg.ts');
-    expect(result).toBeInstanceOf(Buffer);
-    expect(result.toString()).toBe('HLS data');
-  });
-
-  test('PLAYER_FETCH_HLS rejects on non-200 status', async () => {
-    (https.get as jest.Mock).mockImplementationOnce((_url: unknown, _opts: unknown, cb: (res: any) => void) => {
-      const res = new EventEmitter() as any;
-      res.statusCode = 404;
-      cb(res);
-      process.nextTick(() => res.emit('end'));
-      return { on: jest.fn() };
-    });
-
-    await expect(handlers[IPC.PLAYER_FETCH_HLS]({ sender: {} }, 'https://example.com/seg.ts')).rejects.toThrow('HTTP 404');
-  });
-
-  test('PLAYER_FETCH_HLS rejects on network error', async () => {
-    (https.get as jest.Mock).mockImplementationOnce((_url: unknown, _opts: unknown, _cb: unknown) => {
-      const req = new EventEmitter();
-      process.nextTick(() => req.emit('error', new Error('net::ERR_FAILED')));
-      return req;
-    });
-
-    await expect(handlers[IPC.PLAYER_FETCH_HLS]({ sender: {} }, 'https://example.com/seg.ts')).rejects.toThrow('net::ERR_FAILED');
-  });
-
-  test('OPEN_EXTERNAL calls shell.openExternal', async () => {
-    await handlers[IPC.OPEN_EXTERNAL](ev, 'https://example.com');
-    expect(shell.openExternal).toHaveBeenCalledWith('https://example.com');
-  });
-
-  test('CLIPBOARD_WRITE writes text to the system clipboard', async () => {
-    await handlers[IPC.CLIPBOARD_WRITE](ev, 'ABCD1234');
-    expect(clipboard.writeText).toHaveBeenCalledWith('ABCD1234');
-  });
-
-  test('CHAT_UPDATE calls chat.update', async () => {
-    const args = { open: true, channel: 'xqc', x: 0, y: 0, width: 300, height: 600 };
-    await handlers[IPC.CHAT_UPDATE](ev, args);
-    expect(mockChat.update).toHaveBeenCalledWith(args);
-  });
-
-  test('SET_MODAL_OPEN calls chat.setModalOpen', async () => {
-    await handlers[IPC.SET_MODAL_OPEN](ev, true);
-    expect(mockChat.setModalOpen).toHaveBeenCalledWith(true);
-  });
-
   test('SET_ALWAYS_ON_TOP calls BrowserWindow setAlwaysOnTop', async () => {
     const mockWin = { setAlwaysOnTop: jest.fn() };
     (BrowserWindow.fromWebContents as jest.Mock) = jest.fn().mockReturnValue(mockWin);
     await handlers[IPC.SET_ALWAYS_ON_TOP](ev, true);
     expect(mockWin.setAlwaysOnTop).toHaveBeenCalledWith(true, 'floating');
+  });
+
+  describe('PLAYER_FETCH_HLS', () => {
+    const sender = { id: 7 };
+    const mockGetBuffer = getBuffer as jest.Mock;
+
+    test('returns the body\'s ArrayBuffer (sent once, no extra copy)', async () => {
+      const body = Buffer.from(new Uint8Array([1, 2, 3]).buffer);
+      mockGetBuffer.mockResolvedValueOnce(body);
+      const result = await handlers[IPC.PLAYER_FETCH_HLS]({ sender }, 'https://example.com/seg.ts', 1);
+      expect(result).toBe(body.buffer);
+      expect(mockGetBuffer).toHaveBeenCalledWith('https://example.com/seg.ts', expect.objectContaining({
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+        signal: expect.any(AbortSignal),
+      }));
+    });
+
+    test('passes errors (HTTP status, timeout, network) on so hls.js retries', async () => {
+      mockGetBuffer.mockRejectedValueOnce(new Error('HTTP 404'));
+      await expect(handlers[IPC.PLAYER_FETCH_HLS]({ sender }, 'https://example.com/seg.ts', 1)).rejects.toThrow('HTTP 404');
+    });
+
+    test('PLAYER_ABORT_HLS aborts the matching request only', async () => {
+      const signals: AbortSignal[] = [];
+      mockGetBuffer.mockImplementation((_url: string, opts: { signal: AbortSignal }) => {
+        signals.push(opts.signal);
+        return new Promise((_res, rej) => opts.signal.addEventListener('abort', () => rej(new Error('aborted'))));
+      });
+      const a = handlers[IPC.PLAYER_FETCH_HLS]({ sender }, 'https://example.com/a.ts', 1);
+      handlers[IPC.PLAYER_FETCH_HLS]({ sender }, 'https://example.com/b.ts', 2);
+      handlers[IPC.PLAYER_FETCH_HLS]({ sender: { id: 8 } }, 'https://example.com/c.ts', 1);
+      listeners[IPC.PLAYER_ABORT_HLS]({ sender }, 1);
+      await expect(a).rejects.toThrow('aborted');
+      expect(signals.map(s => s.aborted)).toEqual([true, false, false]);
+      // Settled requests are forgotten: a late abort is a no-op.
+      expect(() => listeners[IPC.PLAYER_ABORT_HLS]({ sender }, 1)).not.toThrow();
+      mockGetBuffer.mockReset();
+    });
+
+    test('works without a request id (nothing to abort)', async () => {
+      mockGetBuffer.mockResolvedValueOnce(Buffer.from('x'));
+      await handlers[IPC.PLAYER_FETCH_HLS]({ sender }, 'https://example.com/seg.ts');
+      expect(() => listeners[IPC.PLAYER_ABORT_HLS]({ sender }, undefined)).not.toThrow();
+    });
+  });
+
+  describe('resuming a long-paused stream reloads it', () => {
+    const loads = () => (mockWcm.sendToView as jest.Mock).mock.calls.filter(([, ch]) => ch === IPC.PLAYER_LOAD).length;
+    const resumes = (slot: number) => (mockWcm.sendToView as jest.Mock).mock.calls
+      .filter(([i, ch]) => i === slot && ch === IPC.PLAYER_RESUME).length;
+    const reportDelay = (slot: number, delay: number) => {
+      mockWcm.getSlotByWebContentsId.mockReturnValueOnce(slot);
+      listeners[IPC.PLAYER_DELAY_REPORT]({ sender: { id: 100 + slot } }, delay);
+    };
+    const flush = () => new Promise(r => setImmediate(r));
+
+    beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(1_000_000));
+    afterEach(() => jest.restoreAllMocks());
+
+    test('a short pause just resumes', async () => {
+      await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', 'best');
+      reportDelay(0, 4);
+      await handlers[IPC.SET_PAUSED](ev, 0, true);
+      expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_PAUSE);
+      (Date.now as jest.Mock).mockReturnValue(1_000_000 + 30_000);
+      await handlers[IPC.SET_PAUSED](ev, 0, false);
+      expect(resumes(0)).toBe(1);
+      expect(loads()).toBe(1);
+    });
+
+    test('a reported delay over the limit reloads through the refresh path', async () => {
+      await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', '720p60');
+      await handlers[IPC.SET_PAUSED](ev, 0, true);
+      reportDelay(0, STALE_RESUME_DELAY_S + 1);
+      mockSlm.getHlsUrl.mockClear();
+      await handlers[IPC.SET_PAUSED](ev, 0, false);
+      await flush();
+      expect(resumes(0)).toBe(0);
+      expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('xqc', '720p60', false);
+      expect(loads()).toBe(2);
+    });
+
+    test('pause time counts even when the player stops reporting', async () => {
+      await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', 'best');
+      reportDelay(0, 10);
+      await handlers[IPC.SET_PAUSED](ev, 0, true);
+      (Date.now as jest.Mock).mockReturnValue(1_000_000 + 51_000); // 10 s + 51 s behind
+      await handlers[IPC.SET_PAUSED](ev, 0, false);
+      await flush();
+      expect(resumes(0)).toBe(0);
+      expect(loads()).toBe(2);
+    });
+
+    test('a resume without a pause uses the reported delay alone', async () => {
+      await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', 'best');
+      reportDelay(0, 4);
+      await handlers[IPC.SET_PAUSED](ev, 0, false);
+      expect(resumes(0)).toBe(1);
+    });
+
+    test('a slot with no stream just gets the resume message', async () => {
+      reportDelay(4, 500);
+      await handlers[IPC.SET_PAUSED](ev, 4, false);
+      expect(resumes(4)).toBe(1);
+    });
+
+    test('a restart forgets the old delay', async () => {
+      await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', 'best');
+      reportDelay(0, 500);
+      await handlers[IPC.REFRESH_STREAM](ev, 0, 'xqc', 'best');
+      await handlers[IPC.SET_PAUSED](ev, 0, true);
+      await handlers[IPC.SET_PAUSED](ev, 0, false);
+      expect(resumes(0)).toBe(1);
+    });
+
+    test('removing a stream or cutting the slot count forgets it', async () => {
+      await handlers[IPC.ADD_STREAM](ev, 0, 'a', 'best');
+      await handlers[IPC.ADD_STREAM](ev, 1, 'b', 'best');
+      reportDelay(0, 500);
+      reportDelay(1, 500);
+      await handlers[IPC.REMOVE_STREAM](ev, 0);
+      await handlers[IPC.SET_SLOT_COUNT](ev, {}, [1]);
+      await handlers[IPC.SET_PAUSED](ev, 0, false);
+      await handlers[IPC.SET_PAUSED](ev, 1, false);
+      expect(loads()).toBe(2);
+    });
+
+    test('edit-mode exit reloads stale slots, resumes the rest, keeps user-paused ones paused', async () => {
+      for (const [i, ch] of [[0, 'a'], [1, 'b'], [2, 'c']] as const) await handlers[IPC.ADD_STREAM](ev, i, ch, 'best');
+      reportDelay(0, 5);
+      reportDelay(1, 5);
+      reportDelay(2, 5);
+      await handlers[IPC.SET_PAUSED](ev, 2, true);
+      await handlers[IPC.ENTER_EDIT_MODE](ev);
+      reportDelay(1, STALE_RESUME_DELAY_S + 5);
+      reportDelay(2, STALE_RESUME_DELAY_S + 5);
+      mockSlm.getHlsUrl.mockClear();
+      await handlers[IPC.EXIT_EDIT_MODE](ev);
+      await flush();
+      expect([...(mockWcm.resumeAll.mock.calls[0][0] as Set<number>)].sort()).toEqual([1, 2]);
+      expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(1);
+      expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('b', 'best', false);
+      // The user-paused slot keeps its pause: resuming it later still sees it as stale.
+      await handlers[IPC.SET_PAUSED](ev, 2, false);
+      await flush();
+      expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('c', 'best', false);
+    });
+
+    test('a long edit mode counts as a pause; slots that never played are left alone', async () => {
+      await handlers[IPC.ADD_STREAM](ev, 0, 'a', 'best');
+      await handlers[IPC.ADD_STREAM](ev, 1, 'offline', 'best');
+      reportDelay(0, 3);
+      await handlers[IPC.ENTER_EDIT_MODE](ev);
+      (Date.now as jest.Mock).mockReturnValue(1_000_000 + (STALE_RESUME_DELAY_S + 1) * 1000);
+      await handlers[IPC.EXIT_EDIT_MODE](ev);
+      await flush();
+      expect(loads()).toBe(3); // two starts + the reload of slot 0
+      expect([...mockWcm.resumeAll.mock.calls[0][0]]).toEqual([0]);
+    });
   });
 
   test('SET_HARDWARE_ACCELERATION calls store and writes hw-prefs.json', async () => {

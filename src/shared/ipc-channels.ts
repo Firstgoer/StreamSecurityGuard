@@ -73,5 +73,6 @@ export const IPC = {
   PLAYER_DELAY_REPORT:  'player:delay-report',
   PLAYER_STATUS_REPORT: 'player:status-report',
   PLAYER_FETCH_HLS:     'player:fetch-hls',
+  PLAYER_ABORT_HLS:     'player:abort-hls',
   PLAYER_STATS_REPORT:  'player:stats-report',
 } as const;
