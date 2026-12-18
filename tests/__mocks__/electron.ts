@@ -1,5 +1,5 @@
 export const ipcMain = { handle: jest.fn(), on: jest.fn(), emit: jest.fn() };
-export const ipcRenderer = { invoke: jest.fn(), send: jest.fn(), on: jest.fn() };
+export const ipcRenderer = { invoke: jest.fn(), send: jest.fn(), on: jest.fn(), removeListener: jest.fn() };
 export const app = {
   getPath: jest.fn(() => '/tmp'),
   on: jest.fn(),

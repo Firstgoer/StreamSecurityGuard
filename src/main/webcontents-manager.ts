@@ -7,7 +7,7 @@ declare const STREAM_VIEW_PRELOAD_WEBPACK_ENTRY: string;
 
 export class WebContentsManager {
   private views = new Map<number, WebContentsView>();
-  private knownBounds = new Map<number, { x: number; y: number; width: number; height: number }>();
+  private knownBounds = new Map<number, SlotBounds>();
   private win: BrowserWindow;
   private uiShell: WebContentsView;
 
@@ -25,10 +25,7 @@ export class WebContentsManager {
         webSecurity: true,
       },
     });
-    // Insert just before the uiShell so streams always stay below it regardless
-    // of what other views (chat) may have been added above uiShell.
-    const uiShellIdx = this.win.contentView.children.indexOf(this.uiShell);
-    this.win.contentView.addChildView(view, Math.max(0, uiShellIdx));
+    this.placeBelowUiShell(view);
     view.setBackgroundColor('#000000');
     const known = this.knownBounds.get(slotIndex);
     if (known) view.setBounds(known);
@@ -95,13 +92,12 @@ export class WebContentsManager {
     return null;
   }
 
-  magnify(slotIndex: number, bounds: { x: number; y: number; width: number; height: number }): void {
+  magnify(slotIndex: number, bounds: SlotBounds): void {
     const view = this.views.get(slotIndex);
     if (!view) return;
     // Move view to highest z-order among stream views (just before uiShell).
     this.win.contentView.removeChildView(view);
-    const uiShellIdx = this.win.contentView.children.indexOf(this.uiShell);
-    this.win.contentView.addChildView(view, Math.max(0, uiShellIdx));
+    this.placeBelowUiShell(view);
     view.setBounds(bounds);
   }
 
@@ -114,5 +110,14 @@ export class WebContentsManager {
 
   destroyAll(): void {
     for (const [idx] of [...this.views]) this.destroyView(idx);
+  }
+
+  /**
+   * Insert `view` just before the uiShell, so streams always stay below it regardless
+   * of what other views (chat) may have been added above uiShell.
+   */
+  private placeBelowUiShell(view: WebContentsView): void {
+    const uiShellIdx = this.win.contentView.children.indexOf(this.uiShell);
+    this.win.contentView.addChildView(view, Math.max(0, uiShellIdx));
   }
 }

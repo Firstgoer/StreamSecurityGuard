@@ -53,12 +53,8 @@ export interface Preferences {
   hardwareAcceleration: boolean;
 }
 
-export interface WindowBounds {
-  /** Normal (non-maximized, non-fullscreen) bounds, from `BrowserWindow.getNormalBounds()`. */
-  x: number;
-  y: number;
-  width: number;
-  height: number;
+/** Normal (non-maximized, non-fullscreen) bounds, from `BrowserWindow.getNormalBounds()`. */
+export interface WindowBounds extends SlotBounds {
   /** Optional: data saved by older versions has no flag. */
   isMaximized?: boolean;
 }
@@ -67,6 +63,50 @@ export interface WindowBounds {
 export interface PublicAuth {
   username: string;
   avatar: string;
+}
+
+/** Live numbers from a stream's player (Stats panel). */
+export interface StreamStats {
+  width: number;
+  height: number;
+  /** Seconds of media buffered ahead. */
+  bufferLength: number;
+  /** Estimated bandwidth, kbps. */
+  bandwidth: number;
+}
+
+/** Viewer count and start time of a live stream (Helix). */
+export interface StreamInfo {
+  viewerCount: number;
+  startedAt: string;
+}
+
+/** Where the chat panel goes, and for which channel. */
+export interface ChatUpdateArgs extends SlotBounds {
+  open: boolean;
+  channel: string | null;
+}
+
+export interface StreamlinkStatus {
+  available: boolean;
+  version?: string;
+  checking?: boolean;
+  downloading?: boolean;
+  progress?: number;
+  extracting?: boolean;
+  /** Background update of the app-managed copy (Windows); streams keep playing meanwhile. */
+  updating?: boolean;
+}
+
+export interface UpdateInfo {
+  latestVersion: string;
+  releaseUrl: string;
+}
+
+/** Payload of `IPC.UPDATE_AVAILABLE`. */
+export interface AvailableUpdates {
+  app?: UpdateInfo;
+  streamlink?: UpdateInfo;
 }
 
 export interface StoredData {

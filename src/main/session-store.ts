@@ -94,9 +94,6 @@ export class SessionStore {
     const presets = this.getPresets().filter(p => p.name !== preset.name);
     this.store.set('presets', [...presets, preset]);
   }
-  loadPreset(name: string): Preset | undefined {
-    return this.getPresets().find(p => p.name === name);
-  }
   deletePreset(name: string): void {
     this.store.set('presets', this.getPresets().filter(p => p.name !== name));
   }

@@ -21,7 +21,6 @@ export const IPC = {
   SAVE_SESSION:        'session:save',
   LOAD_SESSION:        'session:load',
   SAVE_PRESET:         'session:save-preset',
-  LOAD_PRESET:         'session:load-preset',
   DELETE_PRESET:       'session:delete-preset',
   SET_DEFAULT_QUALITY:    'prefs:set-default-quality',
   SET_AUDIO_MODE:         'prefs:set-audio-mode',
@@ -60,6 +59,7 @@ export const IPC = {
   STREAM_RETRY:        'stream:retry',   // (slotIndex, nextRetryAt epoch ms | null)
   AUTH_CHANGED:        'auth:changed',
   AUTH_LOGIN_FAILED:   'auth:login-failed',
+  PREFS_INIT:          'prefs:init',        // (prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration)
 
   // Main → Stream view WebContentsView
   PLAYER_LOAD:         'player:load',

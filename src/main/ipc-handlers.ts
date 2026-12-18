@@ -6,8 +6,8 @@ import { WebContentsManager } from './webcontents-manager';
 import { StreamlinkManager } from './streamlink-manager';
 import { SessionStore } from './session-store';
 import { TwitchClient } from './twitch-client';
-import { ChatManager, ChatUpdateArgs } from './chat-manager';
-import { SlotBounds, Quality, Session, Preset } from '../shared/types';
+import { ChatManager } from './chat-manager';
+import { SlotBounds, Quality, Session, Preset, StreamStats, ChatUpdateArgs } from '../shared/types';
 
 import { getBuffer } from './http';
 import { StreamRecovery } from './stream-recovery';
@@ -263,7 +263,6 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.SAVE_SESSION, (_e, session: Session) => store.saveLastSession(session));
   ipcMain.handle(IPC.LOAD_SESSION, () => store.getLastSession());
   ipcMain.handle(IPC.SAVE_PRESET, (_e, preset: Preset) => store.savePreset(preset));
-  ipcMain.handle(IPC.LOAD_PRESET, (_e, name: string) => store.loadPreset(name));
   ipcMain.handle(IPC.DELETE_PRESET, (_e, name: string) => store.deletePreset(name));
 
   ipcMain.handle(IPC.SET_STATS_ENABLED, (_e, slotIndex: number, enabled: boolean) => {
@@ -277,7 +276,7 @@ export function registerIpcHandlers(
     ui.send(IPC.STREAM_DELAY, slotIndex, delay);
   });
 
-  ipcMain.on(IPC.PLAYER_STATS_REPORT, (event, stats: { width: number; height: number; bufferLength: number; bandwidth: number }) => {
+  ipcMain.on(IPC.PLAYER_STATS_REPORT, (event, stats: StreamStats) => {
     const slotIndex = wcm.getSlotByWebContentsId(event.sender.id);
     if (slotIndex !== null) ui.send(IPC.STREAM_STATS, slotIndex, stats);
   });

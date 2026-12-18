@@ -49,14 +49,19 @@ The UI shell and each stream slot are separate `WebContentsView` instances insid
 
 ### Renderer (`src/renderer/`)
 
-State is managed with four Zustand stores:
+State is managed with Zustand stores:
 
 - **`streamsStore`** — per-slot `StreamSlotState` (channel, quality, status, delay, mute, available qualities)
 - **`layoutStore`** — `slotCount`, `mainSlot`, window dimensions
 - **`audioStore`** — per-slot mute state; `multi` vs `single` audio mode
 - **`uiStore`** — transient UI flags (editMode, settingsOpen, chatOpen, magnifiedSlot) plus persisted auth, presets, and preferences
+- **`statsStore`** — latest player stats per slot (Stats panel)
 
-`App.tsx` reads from all four stores, calls `computeLayout()`, and passes pixel bounds back to main via `window.electronAPI.updateBounds()`.
+`App.tsx` reads from the stores, calls `computeLayout()`, and passes pixel bounds back to main via `window.electronAPI.updateBounds(toBoundsMap(layout))`.
+
+Actions that touch several stores plus IPC live in `src/renderer/actions/`: `applySlotsAndStreams` (`apply-preset.ts`, loading/importing a preset) and `toggleMute` / `syncAllMutes` (`audio.ts`; use them instead of calling `setMute` per slot). `StreamSlot`'s info card, stats card, volume control and offline card are in `components/stream-slot/`.
+
+Push events: every `electronAPI.on*` returns an unsubscribe function; an effect that subscribes must return it as cleanup. App is the only subscriber (it fans stats out to `statsStore`, so tiles do not subscribe one by one).
 
 ### Stream view (`src/stream-view/`)
 
@@ -66,13 +71,13 @@ Dead streams recover in two layers. In the player, a fatal hls.js error first ge
 
 ### IPC
 
-All channel strings are defined in `src/shared/ipc-channels.ts` as the `IPC` const (exception: the `prefs:init` push is a literal string in `src/main.ts`). Four categories:
+All channel strings are defined in `src/shared/ipc-channels.ts` as the `IPC` const. Four categories:
 - **Renderer → Main** (`ipcRenderer.invoke`): stream control, auth, prefs, session
-- **Main → Renderer** (one-way push via `ui.send`): status updates (incl. `STREAM_RETRY` next-retry times), auth changes
+- **Main → Renderer** (one-way push via `ui.send`): status updates (incl. `STREAM_RETRY` next-retry times), auth changes, `PREFS_INIT`
 - **Main → Stream view**: `PLAYER_LOAD`, `PLAYER_MUTE`, `PLAYER_VOLUME`, `PLAYER_PAUSE`, `PLAYER_RESUME`, `PLAYER_STATS_TOGGLE`
 - **Stream view → Main**: `PLAYER_FETCH_HLS` (invoke) and the `PLAYER_*_REPORT` channels (delay, status, stats)
 
-The renderer preload (`src/preload.ts`) exposes `window.electronAPI`. The stream-view preload exposes `window.streamAPI`.
+The renderer preload (`src/preload.ts`) exposes `window.electronAPI`; it imports types only from `src/shared/`, never from renderer modules. The stream-view preload exposes `window.streamAPI`.
 
 ### Layout engine (`src/renderer/layout/`)
 
@@ -86,7 +91,7 @@ Pure functions in `compute-layout.ts` dispatch to different strategies based on 
 
 ### Shared types (`src/shared/`)
 
-`types.ts` defines all domain types (`StreamSlotState`, `Session`, `Preset`, `Preferences`, `StoredData`). `ipc-channels.ts` defines all IPC channel strings. Both are imported by main and renderer.
+`types.ts` defines all domain types (`StreamSlotState`, `Session`, `Preset`, `Preferences`, `StoredData`, `SlotBounds`, IPC payloads such as `StreamStats`, `StreamInfo`, `StreamlinkStatus`, `AvailableUpdates`, `PublicAuth`). `ipc-channels.ts` defines all IPC channel strings. Both are imported by main and renderer. `renderer-logger.ts` routes console output to electron-log; both renderer bundles (UI shell, stream view) import it first.
 
 ### Twitch tokens
 
@@ -110,16 +115,16 @@ Touches up to 9 files in order:
 3. `src/shared/ipc-channels.ts` — add `SET_*` channel
 4. `src/main/ipc-handlers.ts` — `ipcMain.handle` for setter
 5. `src/preload.ts` — expose on `electronAPI`
-6. `src/main.ts` — pass in `prefs:init` send if needed
+6. `src/main.ts` — pass in the `IPC.PREFS_INIT` send if needed
 7. `src/renderer/store/ui-store.ts` — state + setter
 8. `src/renderer/App.tsx` — wire in `onPrefsInit` callback
 9. `src/renderer/components/SettingsPanel.tsx` — UI control
 
-Note: `prefs:init` arrives before `loadSession` resolves in practice, so reading uiStore inside `loadSession.then()` for prefs set by `onPrefsInit` is safe.
+Note: `PREFS_INIT` arrives before `loadSession` resolves in practice, so reading uiStore inside `loadSession.then()` for prefs set by `onPrefsInit` is safe.
 
 ### Changing slot count
 
-Must update three things in order: `electronAPI.setSlotCount(boundsMap, removedSlots)` (main-side bounds + view teardown), then `layoutStore.setSlotCount(n)`, then `streamsStore.getState().setSlotCount(n)`. See `SettingsPanel.handleLoadPreset` for the canonical sequence (`computeLayout` → boundsMap → IPC → both stores → re-add streams).
+Must update three things in order: `electronAPI.setSlotCount(boundsMap, removedSlots)` (main-side bounds + view teardown), then `layoutStore.setSlotCount(n)`, then `streamsStore.getState().setSlotCount(n)`. See `applySlotsAndStreams` (`src/renderer/actions/apply-preset.ts`, used by Settings' preset load and the import modal) for the canonical sequence (`computeLayout` → `toBoundsMap` → IPC → both stores → re-add streams, each muted). Presets are read from `uiStore.presets`; there is no load-preset IPC.
 
 ### streamlink quirks
 
@@ -127,7 +132,7 @@ Must update three things in order: `electronAPI.setSlotCount(boundsMap, removedS
 
 - Exit code 1 means stream offline **or** auth error — disambiguate by checking stderr for `unauthorized` (shown as a plain `error`, not `offline`).
 - `getHlsUrl(channel, quality, lowLatency, slotIndex)` tracks the slot's streamlink process: a new start on the slot, `killSlot` (remove, slot-count cut) or `killAll` kills it, and the killed run rejects with `CANCELLED` so a late result never overrides a newer start; `startStream` ignores `CANCELLED` (no status, no recovery scheduling). `unauthorized` and other start failures go through `sendStatus` as `error`, which ends any recovery schedule.
-- `streamlink --json twitch.tv/<channel>` lists available qualities; keys often have parenthetical suffixes like `"1080p60 (source)"` that need stripping.
+- `streamlink --json twitch.tv/<channel>` lists available qualities; keys often have parenthetical suffixes like `"1080p60 (source)"` that `StreamlinkManager.listQualities` strips (the renderer gets clean names).
 
 ### i18n
 
@@ -135,7 +140,7 @@ Translation files live in `src/shared/i18n/` (`en.ts` defines `Translations` typ
 
 To translate a component: `import { useTranslation } from '../hooks/useTranslation'` → `const t = useTranslation()` → `{t('key')}`. Interpolation: `t('key').replace('{n}', String(value))`.
 
-Any place that renders a raw `Quality` value must translate `'best'` → `t('quality_best')` and `'worst'` → `t('quality_worst')`; other quality strings (e.g. `'720p60'`) pass through unchanged.
+Any place that renders a raw `Quality` value must go through `displayQuality(q, t)` (`src/renderer/display-quality.ts`): it translates `'best'` / `'worst'`; other quality strings (e.g. `'720p60'`) pass through unchanged.
 
 ## Security
 
@@ -177,7 +182,7 @@ CI (`.github/workflows/ci.yml`) runs on every PR and push to `main`:
 3. `.github/workflows/release.yml` checks the tag equals the `package.json` version and is on `main`, runs `npm ci`, lint, types and tests, packages, runs the smoke test, then uploads the installer to a **draft** release.
 4. Install the draft's installer and check it. Then click **Publish release** on GitHub: only then does the auto-updater offer it to users (it ignores drafts).
 
-Tests live in `tests/` and use `ts-jest` with `isolatedModules: true` set in `tsconfig.json` (no type-checking during test runs — use `npm run ts-lint` for that). `tests/__mocks__/` provides manual mocks for `electron` and `electron-store`. Tests cover layout algorithms (`tests/layout/`), the main-process modules (`tests/main/`), the renderer stores, `App` and components (`tests/renderer/`), and the stream-view logger (`tests/stream-view/`).
+Tests live in `tests/` and use `ts-jest` with `isolatedModules: true` set in `tsconfig.json` (no type-checking during test runs — use `npm run ts-lint` for that). `tests/__mocks__/` provides manual mocks for `electron` and `electron-store`. Tests cover layout algorithms (`tests/layout/`), the main-process modules (`tests/main/`), the renderer stores, actions, `App` and components (`tests/renderer/`), the preload's subscribe/unsubscribe (`tests/preload.test.ts`) and stream-view recovery (`tests/stream-view/`). `tests/__mocks__/window-electron-api.ts` makes every `on*` mock return an unsubscribe `jest.fn()`; a test that overrides one with `mockImplementation` must return one too.
 
 ## npm overrides
 

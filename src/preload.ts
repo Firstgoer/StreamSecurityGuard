@@ -1,8 +1,24 @@
 import 'electron-log/preload';
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IPC } from './shared/ipc-channels';
-import type {SlotBounds, Quality, AudioMode, Session, Preset, Preferences, DeviceCodeInfo} from './shared/types';
-import type {AuthInfo, StreamlinkStatus, UpdateInfo} from "./renderer/store/ui-store";
+import type {
+  SlotBounds, Quality, AudioMode, Session, Preset, Preferences, DeviceCodeInfo, PublicAuth,
+  StreamlinkStatus, AvailableUpdates, StreamStats, StreamInfo, ChatUpdateArgs,
+} from './shared/types';
+
+/** Unsubscribes a push-event listener added by one of the `on*` functions below. */
+export type Unsubscribe = () => void;
+
+/**
+ * Listen to a main → renderer push channel. Returns a function that removes exactly this
+ * listener (the wrapper registered with ipcRenderer), so effects can clean up on unmount.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function subscribe<A extends any[]>(channel: string, listener: (...args: A) => void): Unsubscribe {
+  const wrapper = (_e: IpcRendererEvent, ...args: unknown[]) => listener(...(args as A));
+  ipcRenderer.on(channel, wrapper);
+  return () => { ipcRenderer.removeListener(channel, wrapper); };
+}
 
 const electronApi = {
   // Stats
@@ -50,13 +66,12 @@ const electronApi = {
   setHardwareAcceleration:  (enabled: boolean) => ipcRenderer.invoke(IPC.SET_HARDWARE_ACCELERATION, enabled),
   restartApp:               () => ipcRenderer.invoke(IPC.RESTART_APP),
   getAvailableQualities:    (channel: string) => ipcRenderer.invoke(IPC.GET_AVAILABLE_QUALITIES, channel),
-  getStreamInfo:            (channel: string): Promise<{ viewerCount: number; startedAt: string } | null> => ipcRenderer.invoke(IPC.GET_STREAM_INFO, channel),
+  getStreamInfo:            (channel: string): Promise<StreamInfo | null> => ipcRenderer.invoke(IPC.GET_STREAM_INFO, channel),
 
   // Session + presets
   saveSession:   (session: Session) => ipcRenderer.invoke(IPC.SAVE_SESSION, session),
   loadSession:   () => ipcRenderer.invoke(IPC.LOAD_SESSION),
   savePreset:    (preset: Preset) => ipcRenderer.invoke(IPC.SAVE_PRESET, preset),
-  loadPreset:    (name: string) => ipcRenderer.invoke(IPC.LOAD_PRESET, name),
   deletePreset:  (name: string) => ipcRenderer.invoke(IPC.DELETE_PRESET, name),
 
   // Auth
@@ -66,48 +81,37 @@ const electronApi = {
   logout:       () => ipcRenderer.invoke(IPC.AUTH_LOGOUT),
   getFollowing: (): Promise<{ live: { login: string; title: string }[]; offline: string[] }> => ipcRenderer.invoke(IPC.GET_FOLLOWING),
 
-  // Push events: main → renderer
-  onStreamStatus:   (cb: (slotIndex: number, status: string) => void) => {
-      ipcRenderer.on(IPC.STREAM_STATUS, (_e, idx, status) => cb(idx, status));
-    },
-  onStreamDelay:    (cb: (slotIndex: number, delay: number) => void) => {
-      ipcRenderer.on(IPC.STREAM_DELAY, (_e, idx, delay) => cb(idx, delay));
-    },
-  onStreamStats:    (cb: (slotIndex: number, stats: { width: number; height: number; bufferLength: number; bandwidth: number }) => void) => {
-      ipcRenderer.on(IPC.STREAM_STATS, (_e, idx, stats) => cb(idx, stats));
-    },
-  onStreamRetry:    (cb: (slotIndex: number, at: number | null) => void) => {
-      ipcRenderer.on(IPC.STREAM_RETRY, (_e, idx, at) => cb(idx, at));
-    },
-  onAuthChanged:    (cb: (auth: AuthInfo) => void) => {
-      ipcRenderer.on(IPC.AUTH_CHANGED, (_e, auth) => cb(auth));
-    },
-  onLoginFailed:    (cb: () => void) => {
-      ipcRenderer.on(IPC.AUTH_LOGIN_FAILED, () => cb());
-    },
-  onPrefsInit:      (cb: (prefs: Preferences, presets: Preset[], streamQualities: Record<string, Quality>, appVersion: string, appliedHardwareAcceleration: boolean) => void) => {
-      ipcRenderer.on('prefs:init', (_e, prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration) => cb(prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration));
-    },
-  onStreamlinkStatus: (cb: (status: StreamlinkStatus) => void) => {
-      ipcRenderer.on(IPC.STREAMLINK_STATUS, (_e, status) => cb(status));
-    },
-  onUpdateAvailable: (cb: (info: { app?: UpdateInfo; streamlink?: UpdateInfo }) => void) => {
-      ipcRenderer.on(IPC.UPDATE_AVAILABLE, (_e, info) => cb(info));
-    },
-  onUpdateReady: (cb: () => void) => {
-      ipcRenderer.on(IPC.UPDATE_READY, () => cb());
-    },
-  onUpdateProgress: (cb: (percent: number) => void) => {
-      ipcRenderer.on(IPC.UPDATE_PROGRESS, (_e, percent) => cb(percent));
-    },
-  onUpdateFailed: (cb: () => void) => {
-      ipcRenderer.on(IPC.UPDATE_FAILED, () => cb());
-    },
+  // Push events: main → renderer. Each returns a function that removes the listener.
+  onStreamStatus:     (cb: (slotIndex: number, status: string) => void) =>
+      subscribe(IPC.STREAM_STATUS, (idx: number, status: string) => cb(idx, status)),
+  onStreamDelay:      (cb: (slotIndex: number, delay: number) => void) =>
+      subscribe(IPC.STREAM_DELAY, (idx: number, delay: number) => cb(idx, delay)),
+  onStreamStats:      (cb: (slotIndex: number, stats: StreamStats) => void) =>
+      subscribe(IPC.STREAM_STATS, (idx: number, stats: StreamStats) => cb(idx, stats)),
+  onStreamRetry:      (cb: (slotIndex: number, at: number | null) => void) =>
+      subscribe(IPC.STREAM_RETRY, (idx: number, at: number | null) => cb(idx, at)),
+  onAuthChanged:      (cb: (auth: PublicAuth | null) => void) =>
+      subscribe(IPC.AUTH_CHANGED, (auth: PublicAuth | null) => cb(auth)),
+  onLoginFailed:      (cb: () => void) =>
+      subscribe(IPC.AUTH_LOGIN_FAILED, () => cb()),
+  onPrefsInit:        (cb: (prefs: Preferences, presets: Preset[], streamQualities: Record<string, Quality>, appVersion: string, appliedHardwareAcceleration: boolean) => void) =>
+      subscribe(IPC.PREFS_INIT, (prefs: Preferences, presets: Preset[], streamQualities: Record<string, Quality>, appVersion: string, appliedHardwareAcceleration: boolean) =>
+        cb(prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration)),
+  onStreamlinkStatus: (cb: (status: StreamlinkStatus) => void) =>
+      subscribe(IPC.STREAMLINK_STATUS, (status: StreamlinkStatus) => cb(status)),
+  onUpdateAvailable:  (cb: (info: AvailableUpdates) => void) =>
+      subscribe(IPC.UPDATE_AVAILABLE, (info: AvailableUpdates) => cb(info)),
+  onUpdateReady:      (cb: () => void) =>
+      subscribe(IPC.UPDATE_READY, () => cb()),
+  onUpdateProgress:   (cb: (percent: number) => void) =>
+      subscribe(IPC.UPDATE_PROGRESS, (percent: number) => cb(percent)),
+  onUpdateFailed:     (cb: () => void) =>
+      subscribe(IPC.UPDATE_FAILED, () => cb()),
   installUpdate: () => ipcRenderer.invoke(IPC.INSTALL_UPDATE),
 
   openExternal: (url: string) => ipcRenderer.invoke(IPC.OPEN_EXTERNAL, url),
   copyText:     (text: string) => ipcRenderer.invoke(IPC.CLIPBOARD_WRITE, text),
-  chatUpdate: (args: { open: boolean; channel: string | null; x: number; y: number; width: number; height: number }) =>
+  chatUpdate: (args: ChatUpdateArgs) =>
       ipcRenderer.invoke(IPC.CHAT_UPDATE, args),
   setModalOpen: (open: boolean) => ipcRenderer.invoke(IPC.SET_MODAL_OPEN, open),
   setAlwaysOnTop: (value: boolean) => ipcRenderer.invoke(IPC.SET_ALWAYS_ON_TOP, value),

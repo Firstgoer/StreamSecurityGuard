@@ -10,6 +10,7 @@ import { streamsStore } from '../../../src/renderer/store/streams-store';
 import { audioStore } from '../../../src/renderer/store/audio-store';
 import { layoutStore } from '../../../src/renderer/store/layout-store';
 import { uiStore } from '../../../src/renderer/store/ui-store';
+import { statsStore } from '../../../src/renderer/store/stats-store';
 
 const defaultBounds = { x: 0, y: 0, width: 800, height: 450 };
 
@@ -28,6 +29,7 @@ beforeEach(() => {
   audioStore.setState({ mode: 'multi', mainSlot: 0, audioSlot: 0, unmutedSlots: new Set([0]), singleMuted: false });
   layoutStore.setState({ slotCount: 4, mainSlot: 0, windowWidth: 1280, windowHeight: 720 });
   uiStore.setState({ chatOpen: false, statsOpen: false, magnifiedSlot: null, editMode: false, locale: 'en' });
+  statsStore.setState({ stats: {} });
 });
 
 describe('StreamSlot', () => {
@@ -238,23 +240,25 @@ describe('StreamSlot', () => {
 
   // ---- Stats panel ----
 
-  it('stats panel shows resolution when statsOpen=true and stats callback fires', () => {
+  it('stats panel shows the slot\'s stats from statsStore when statsOpen=true', () => {
     streamsStore.setState({ slots: [playingSlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
     uiStore.setState({ statsOpen: true });
 
-    let capturedCb: ((...args: unknown[]) => void) | null = null;
-    mockElectronAPI.onStreamStats.mockImplementation((cb) => {
-      capturedCb = cb as (...args: unknown[]) => void;
-      return undefined as any; // eslint-disable-line @typescript-eslint/no-explicit-any
-    });
-
     const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    expect(container.textContent).not.toContain('1920');
 
-    expect(capturedCb).not.toBeNull();
-    act(() => { capturedCb!(0, { width: 1920, height: 1080, bufferLength: 3, bandwidth: 5000 }); });
+    // Another slot's stats are not shown on this tile.
+    act(() => { statsStore.getState().setStats(1, { width: 1280, height: 720, bufferLength: 1, bandwidth: 100 }); });
+    expect(container.textContent).not.toContain('1280');
 
+    act(() => { statsStore.getState().setStats(0, { width: 1920, height: 1080, bufferLength: 3, bandwidth: 5000 }); });
     expect(container.textContent).toContain('1920');
     expect(container.textContent).toContain('1080');
+  });
+
+  it('does not subscribe to push events itself (App fans stats out)', () => {
+    render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    expect(mockElectronAPI.onStreamStats).not.toHaveBeenCalled();
   });
 
   // ---- Delay info ----

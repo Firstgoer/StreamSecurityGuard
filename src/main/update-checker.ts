@@ -1,12 +1,8 @@
 import { WebContents } from 'electron';
 import { IPC } from '../shared/ipc-channels';
+import type { AvailableUpdates } from '../shared/types';
 import { isNewerVersion } from './version';
 import { getJson } from './http';
-
-export interface UpdateInfo {
-  latestVersion: string;
-  releaseUrl: string;
-}
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 
@@ -39,12 +35,13 @@ export class UpdateChecker {
       if (slRelease && isNewerVersion(slRelease.tag_name, current)) {
         if (this.autoUpdate) { this.autoUpdate(); return; }
         try {
-          this.ui.send(IPC.UPDATE_AVAILABLE, {
+          const updates: AvailableUpdates = {
             streamlink: {
               latestVersion: slRelease.tag_name.replace(/^v/, ''),
               releaseUrl: slRelease.html_url,
             },
-          });
+          };
+          this.ui.send(IPC.UPDATE_AVAILABLE, updates);
         } catch { /* renderer closed */ }
       }
     } catch {

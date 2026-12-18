@@ -5,9 +5,11 @@ import { uiStore } from '../store/ui-store';
 import { audioStore } from '../store/audio-store';
 import { layoutStore } from '../store/layout-store';
 import { streamsStore } from '../store/streams-store';
-import { computeLayout, isChatShown } from '../layout/compute-layout';
-import { QUALITIES, Quality, AudioMode, Preset, SlotBounds } from '../../shared/types';
+import { QUALITIES, Quality, AudioMode, Preset } from '../../shared/types';
 import { useTranslation } from '../hooks/useTranslation';
+import { applySlotsAndStreams } from '../actions/apply-preset';
+import { syncAllMutes } from '../actions/audio';
+import { displayQuality } from '../display-quality';
 
 import type { ElectronAPI } from '../../preload';
 declare const window: Window & { electronAPI: ElectronAPI };
@@ -46,8 +48,7 @@ export default function SettingsPanel() {
           hardwareAcceleration, setHardwareAcceleration, appliedHardwareAcceleration,
           statsOpen, setStatsOpen, deviceLogin, setDeviceLogin, loginFailed, setLoginFailed } = uiStore();
   const { mode, setMode } = audioStore();
-  const { slotCount, windowWidth, windowHeight } = layoutStore();
-  const { chatOpen } = uiStore();
+  const slotCount = layoutStore(s => s.slotCount);
   const slots = streamsStore(s => s.slots);
   const [presetName, setPresetName] = useState('');
   const [editingPreset, setEditingPreset] = useState<string | null>(null);
@@ -65,31 +66,9 @@ export default function SettingsPanel() {
   }
 
   async function handleLoadPreset(name: string) {
-    const preset: Preset | undefined = await window.electronAPI.loadPreset(name);
+    const preset = presets.find(p => p.name === name);
     if (!preset) return;
-    const newCount = preset.slotCount;
-    const removedSlots: number[] = [];
-    for (let i = newCount; i < slotCount; i++) removedSlots.push(i);
-    const layout = computeLayout({ slotCount: newCount, mainSlot: null, windowWidth, windowHeight, chatOpen: isChatShown(chatOpen, null) });
-    const boundsMap: Record<number, SlotBounds> = {};
-    layout.slots.forEach((b, i) => { boundsMap[i] = b; });
-    await window.electronAPI.setSlotCount(boundsMap, removedSlots);
-    layoutStore.getState().setSlotCount(newCount);
-    streamsStore.getState().setSlotCount(newCount);
-    layoutStore.getState().setMainSlot(null);
-    for (let i = 0; i < newCount; i++) {
-      const ch = preset.streams[i] ?? null;
-      if (ch) {
-        const q = uiStore.getState().getSavedQuality(ch);
-        streamsStore.getState().setChannel(i, ch, q);
-        audioStore.getState().muteSlot(i);
-        window.electronAPI.addStream(i, ch, q);
-      } else if (streamsStore.getState().slots[i]?.channel) {
-        // The preset leaves this slot empty: stop whatever was playing there.
-        window.electronAPI.removeStream(i);
-        streamsStore.getState().removeSlot(i);
-      }
-    }
+    await applySlotsAndStreams(preset.slotCount, preset.streams);
     setSettingsOpen(false);
   }
 
@@ -132,10 +111,7 @@ export default function SettingsPanel() {
   async function handleSetAudioMode(m: AudioMode) {
     setMode(m);
     await window.electronAPI.setAudioMode(m);
-    const count = streamsStore.getState().slots.length;
-    for (let i = 0; i < count; i++) {
-      window.electronAPI.setMute(i, audioStore.getState().isSlotMuted(i));
-    }
+    syncAllMutes();
   }
 
   async function handleSetDefaultQuality(q: Quality) {
@@ -219,7 +195,7 @@ export default function SettingsPanel() {
             <Row label={t('settings_defaultQuality')}>
               <select style={styles.select} value={defaultQuality} onChange={e => handleSetDefaultQuality(e.target.value as Quality)}>
                 {QUALITIES.map(q => (
-                  <option key={q} value={q}>{q === 'best' ? t('quality_best') : q === 'worst' ? t('quality_worst') : q}</option>
+                  <option key={q} value={q}>{displayQuality(q, t)}</option>
                 ))}
               </select>
             </Row>

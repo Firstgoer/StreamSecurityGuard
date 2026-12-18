@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import React from 'react';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import SettingsPanel from '../../../src/renderer/components/SettingsPanel';
 import { mockElectronAPI } from '../../__mocks__/window-electron-api';
@@ -39,7 +39,6 @@ beforeEach(() => {
   layoutStore.setState({ slotCount: 4, mainSlot: null, windowWidth: 1280, windowHeight: 720 });
   streamsStore.setState({ slots: Array.from({ length: 4 }, (_, i) => emptySlot(i)) });
   audioStore.setState({ mode: 'multi', mainSlot: 0, audioSlot: 0, unmutedSlots: new Set([0]), singleMuted: false });
-  mockElectronAPI.loadPreset.mockResolvedValue(null);
   mockElectronAPI.savePreset.mockResolvedValue(undefined);
   mockElectronAPI.deletePreset.mockResolvedValue(undefined);
   mockElectronAPI.setSlotCount.mockResolvedValue(undefined);
@@ -98,10 +97,9 @@ describe('SettingsPanel', () => {
     expect(await screen.findByText('Evening')).toBeInTheDocument();
   });
 
-  it('clicking preset name shows confirm bar, then clicking Load calls electronAPI.loadPreset', async () => {
+  it('clicking preset name shows confirm bar, then clicking Load applies the stored preset', async () => {
     const user = userEvent.setup();
-    uiStore.setState({ presets: [{ name: 'TestPreset', streams: [], slotCount: 4 }] });
-    mockElectronAPI.loadPreset.mockResolvedValueOnce({ name: 'TestPreset', streams: [], slotCount: 4 });
+    uiStore.setState({ presets: [{ name: 'TestPreset', streams: [], slotCount: 4 }], settingsOpen: true });
     render(<SettingsPanel />);
 
     // Click the preset name button to show confirm bar
@@ -111,8 +109,9 @@ describe('SettingsPanel', () => {
     await user.click(loadBtn);
 
     await waitFor(() => {
-      expect(mockElectronAPI.loadPreset).toHaveBeenCalledWith('TestPreset');
+      expect(mockElectronAPI.setSlotCount).toHaveBeenCalledWith(expect.any(Object), []);
     });
+    expect(uiStore.getState().settingsOpen).toBe(false);
   });
 
   it('clicking delete (Trash2) calls electronAPI.deletePreset', async () => {
@@ -150,10 +149,9 @@ describe('SettingsPanel', () => {
     });
   });
 
-  it('loadPreset with streams adds those streams', async () => {
+  it('loading a preset with streams adds those streams', async () => {
     const user = userEvent.setup();
     uiStore.setState({ presets: [{ name: 'P', streams: ['xqc', null, null, null], slotCount: 4 }] });
-    mockElectronAPI.loadPreset.mockResolvedValueOnce({ name: 'P', streams: ['xqc', null, null, null], slotCount: 4 });
     render(<SettingsPanel />);
 
     await user.click(await screen.findByText('P'));
@@ -165,14 +163,14 @@ describe('SettingsPanel', () => {
     });
   });
 
-  it('loadPreset null is a no-op', async () => {
+  it('loading a preset that was deleted meanwhile is a no-op', async () => {
     const user = userEvent.setup();
     uiStore.setState({ presets: [{ name: 'Q', streams: [], slotCount: 4 }] });
-    mockElectronAPI.loadPreset.mockResolvedValueOnce(null);
     render(<SettingsPanel />);
 
     await user.click(await screen.findByText('Q'));
     const loadBtn = await screen.findByRole('button', { name: /^load$/i });
+    act(() => { uiStore.setState({ presets: [] }); });
     await user.click(loadBtn);
 
     await waitFor(() => {
@@ -726,7 +724,6 @@ describe('SettingsPanel', () => {
       streamQualities: { xqc: '720p60' as const },
       presets: [{ name: 'P', streams: ['xqc', 'shroud'], slotCount: 2 }],
     });
-    mockElectronAPI.loadPreset.mockResolvedValueOnce({ name: 'P', streams: ['xqc', 'shroud'], slotCount: 2 });
     render(<SettingsPanel />);
 
     await user.click(await screen.findByText('P'));
@@ -752,7 +749,6 @@ describe('SettingsPanel', () => {
     // Shorter streams array than slotCount: slot 3 has no entry at all.
     const preset = { name: 'P', streams: ['xqc', null, null], slotCount: 4 };
     uiStore.setState({ presets: [preset] });
-    mockElectronAPI.loadPreset.mockResolvedValueOnce(preset);
     render(<SettingsPanel />);
 
     await user.click(await screen.findByText('P'));

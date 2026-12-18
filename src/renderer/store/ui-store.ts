@@ -1,24 +1,5 @@
 import { create } from 'zustand';
-import { DeviceCodeInfo, Preset, PublicAuth, Quality } from '../../shared/types';
-
-export interface StreamlinkStatus {
-  available: boolean;
-  version?: string;
-  checking?: boolean;
-  downloading?: boolean;
-  progress?: number;
-  extracting?: boolean;
-  /** Background update of the app-managed copy (Windows); streams keep playing meanwhile. */
-  updating?: boolean;
-}
-
-export interface UpdateInfo {
-  latestVersion: string;
-  releaseUrl: string;
-}
-
-/** The login as the UI sees it: name and avatar only, the tokens stay in the main process. */
-export type AuthInfo = PublicAuth;
+import { AvailableUpdates, DeviceCodeInfo, Preset, PublicAuth, Quality, StreamlinkStatus } from '../../shared/types';
 
 interface UiState {
   chatOpen:       boolean;
@@ -28,7 +9,8 @@ interface UiState {
   importOpen:     boolean;
   statsOpen:      boolean;
   magnifiedSlot:  number | null;
-  auth:           AuthInfo | null;
+  /** The login as the UI sees it: name and avatar only, the tokens stay in the main process. */
+  auth:           PublicAuth | null;
   deviceLogin:    DeviceCodeInfo | null;
   loginFailed:    boolean;
   presets:        Preset[];
@@ -40,7 +22,7 @@ interface UiState {
   defaultQuality:   Quality;
   locale:           'en' | 'ru';
   streamlinkStatus: StreamlinkStatus | null;
-  updateInfo:       { app?: UpdateInfo; streamlink?: UpdateInfo } | null;
+  updateInfo:       AvailableUpdates | null;
   updateReady:      boolean;
   /** App update download progress (0-100) while it downloads in the background. */
   updateProgress:   number | null;
@@ -56,7 +38,7 @@ interface UiState {
   setImportOpen:          (v: boolean) => void;
   setStatsOpen:           (v: boolean) => void;
   setMagnifiedSlot:       (idx: number | null) => void;
-  setAuth:                (auth: AuthInfo | null) => void;
+  setAuth:                (auth: PublicAuth | null) => void;
   setDeviceLogin:         (info: DeviceCodeInfo | null) => void;
   setLoginFailed:         (v: boolean) => void;
   setPresets:             (presets: Preset[]) => void;
@@ -70,7 +52,7 @@ interface UiState {
   setDefaultQuality:      (q: Quality) => void;
   setLocale:              (locale: 'en' | 'ru') => void;
   setStreamlinkStatus:    (status: StreamlinkStatus | null) => void;
-  setUpdateInfo:          (info: { app?: UpdateInfo; streamlink?: UpdateInfo } | null) => void;
+  setUpdateInfo:          (info: AvailableUpdates | null) => void;
   setUpdateReady:         (v: boolean) => void;
   setUpdateProgress:      (percent: number | null) => void;
   setUpdateFailed:        (v: boolean) => void;
