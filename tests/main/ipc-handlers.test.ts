@@ -678,7 +678,7 @@ describe('registerIpcHandlers', () => {
       expect(retrySends(0).at(-1)).toBe(Date.now() + 5 * 60_000);
     });
 
-    test('streamlink network errors back off and playing resets it', async () => {
+    test('streamlink network errors back off; only a minute of playing resets it', async () => {
       mockSlm.getHlsUrl.mockRejectedValue(new Error('NETWORK_ERROR'));
       await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', 'best');
       jest.advanceTimersByTime(10_000);
@@ -687,7 +687,16 @@ describe('registerIpcHandlers', () => {
       mockSlm.getHlsUrl.mockResolvedValue('https://example.com/stream.m3u8');
       jest.advanceTimersByTime(20_000);
       await flush();
+      // Plays briefly, then dies: the backoff carries on.
       report(0, 'playing');
+      jest.advanceTimersByTime(59_000);
+      report(0, 'network_error');
+      expect(retrySends(0).at(-1)).toBe(Date.now() + 40_000);
+      jest.advanceTimersByTime(40_000);
+      await flush();
+      // Plays for a full minute: the next failure starts again at 10 s.
+      report(0, 'playing');
+      jest.advanceTimersByTime(60_000);
       report(0, 'network_error');
       expect(retrySends(0).at(-1)).toBe(Date.now() + 10_000);
     });
@@ -705,14 +714,119 @@ describe('registerIpcHandlers', () => {
       expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(1);
     });
 
-    test('user-paused slots are never retried', async () => {
+    test('a paused slot whose player dies is unpaused and retried', async () => {
       await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', 'best');
       await handlers[IPC.SET_PAUSED](ev, 0, true);
       report(0, 'network_error');
+      expect(retrySends(0).at(-1)).toBe(Date.now() + 10_000);
       mockSlm.getHlsUrl.mockClear();
-      jest.advanceTimersByTime(10 * 60_000);
+      mockWcm.sendToView.mockClear();
+      jest.advanceTimersByTime(10_000);
       await flush();
-      expect(mockSlm.getHlsUrl).not.toHaveBeenCalled();
+      expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(1);
+      expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8');
+      // No longer user-paused: leaving edit mode resumes it like any other slot.
+      await handlers[IPC.ENTER_EDIT_MODE](ev);
+      await handlers[IPC.EXIT_EDIT_MODE](ev);
+      expect(mockWcm.resumeAll).toHaveBeenLastCalledWith(new Set());
+    });
+
+    describe('paused slots are checked once a minute', () => {
+      const pauseXqc = async () => {
+        await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', '720p60');
+        await handlers[IPC.SET_PAUSED](ev, 0, true);
+        mockSlm.getHlsUrl.mockClear();
+        mockWcm.sendToView.mockClear();
+        mockWcm.destroyView.mockClear();
+        mockUi.send.mockClear();
+      };
+
+      test('still live: left paused, untouched', async () => {
+        await pauseXqc();
+        jest.advanceTimersByTime(59_999);
+        await flush();
+        expect(mockSlm.getHlsUrl).not.toHaveBeenCalled();
+        jest.advanceTimersByTime(1);
+        await flush();
+        expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('xqc', '720p60', false);
+        jest.advanceTimersByTime(60_000);
+        await flush();
+        expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(2);
+        expect(mockWcm.sendToView).not.toHaveBeenCalled();
+        expect(mockWcm.destroyView).not.toHaveBeenCalled();
+        expect(mockUi.send).not.toHaveBeenCalled();
+      });
+
+      test('a network error during the check leaves it paused', async () => {
+        await pauseXqc();
+        mockSlm.getHlsUrl.mockRejectedValueOnce(new Error('NETWORK_ERROR'));
+        jest.advanceTimersByTime(60_000);
+        await flush();
+        expect(mockUi.send).not.toHaveBeenCalled();
+        jest.advanceTimersByTime(60_000);
+        await flush();
+        expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(2);
+      });
+
+      test('gone offline: marked offline, unpaused, and started when live again', async () => {
+        await pauseXqc();
+        mockSlm.getHlsUrl.mockRejectedValueOnce(new Error('STREAM_OFFLINE'));
+        jest.advanceTimersByTime(60_000);
+        await flush();
+        expect(mockWcm.destroyView).toHaveBeenCalledWith(0);
+        expect(statusSends(0)).toEqual(['offline']);
+        expect(retrySends(0)).toEqual([Date.now() + 5 * 60_000]);
+        // No more minute checks; the 5-minute offline check restarts it.
+        jest.advanceTimersByTime(5 * 60_000 - 1);
+        await flush();
+        expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(1);
+        jest.advanceTimersByTime(1);
+        await flush();
+        expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(2);
+        expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8');
+      });
+
+      test('resume, refresh, removal and a slot-count cut stop the checks', async () => {
+        for (const i of [0, 1, 2, 3]) {
+          await handlers[IPC.ADD_STREAM](ev, i, 'c' + i, 'best');
+          await handlers[IPC.SET_PAUSED](ev, i, true);
+        }
+        await handlers[IPC.SET_PAUSED](ev, 0, false);
+        await handlers[IPC.REFRESH_STREAM](ev, 1, 'c1', 'best');
+        await handlers[IPC.REMOVE_STREAM](ev, 2);
+        await handlers[IPC.SET_SLOT_COUNT](ev, {}, [3]);
+        mockSlm.getHlsUrl.mockClear();
+        jest.advanceTimersByTime(5 * 60_000);
+        await flush();
+        expect(mockSlm.getHlsUrl).not.toHaveBeenCalled();
+      });
+
+      test('a check result after the slot was resumed is ignored', async () => {
+        await pauseXqc();
+        let reject!: (e: Error) => void;
+        mockSlm.getHlsUrl.mockReturnValueOnce(new Promise((_r, rj) => { reject = rj; }));
+        jest.advanceTimersByTime(60_000);
+        await handlers[IPC.SET_PAUSED](ev, 0, false);
+        reject(new Error('STREAM_OFFLINE'));
+        await flush();
+        expect(statusSends(0)).toEqual([]);
+        expect(mockWcm.destroyView).not.toHaveBeenCalled();
+      });
+
+      test('no checks in edit mode', async () => {
+        await pauseXqc();
+        await handlers[IPC.ENTER_EDIT_MODE](ev);
+        jest.advanceTimersByTime(3 * 60_000);
+        await flush();
+        expect(mockSlm.getHlsUrl).not.toHaveBeenCalled();
+      });
+
+      test('pausing an empty slot starts no check', async () => {
+        await handlers[IPC.SET_PAUSED](ev, 5, true);
+        jest.advanceTimersByTime(60_000);
+        await flush();
+        expect(mockSlm.getHlsUrl).not.toHaveBeenCalled();
+      });
     });
 
     test('a retry due in edit mode waits until edit mode ends', async () => {
