@@ -87,6 +87,14 @@ export const en = {
   settings_logout: 'Logout',
   settings_connectTwitch: 'Connect Twitch',
   settings_connectTwitchDesc: 'Enables: following list, live channel info, stream suggestions.',
+  settings_deviceCodePrompt: 'Enter this code on the Twitch activation page:',
+  settings_deviceCodeOpen: 'Open twitch.tv/activate',
+  settings_deviceCodeWaiting: 'Waiting for approval…',
+  settings_deviceCodeCancel: 'Cancel',
+  settings_deviceCodeCopy: 'Copy code',
+  settings_deviceCodeCopyLink: 'Copy link',
+  settings_copied: 'Copied',
+  settings_loginFailed: 'Login failed or the code expired. Try again.',
   settings_addPresets: 'Add List',
 
   // ImportPresetModal
@@ -135,11 +143,6 @@ export const en = {
   topbar_live: '{n} live',
   topbar_paused: '{n} paused',
 
-  // OAuth callback page
-  oauth_success: 'Twitch connected!',
-  oauth_successSub: 'You can return to StreamSecurityGuard.',
-  oauth_error: 'Login cancelled or failed.',
-  oauth_errorSub: 'You can close this tab and try again.',
 } as const;
 
 export type Translations = {

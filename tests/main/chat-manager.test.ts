@@ -1,5 +1,6 @@
 import { ChatManager } from '../../src/main/chat-manager';
 
+jest.mock('../../src/main/extension-shims', () => ({ registerExtensionShims: jest.fn() }));
 jest.mock('electron-chrome-web-store', () => ({
   installChromeWebStore: jest.fn(() => Promise.resolve()),
   installExtension: jest.fn(() => Promise.resolve()),
@@ -9,6 +10,7 @@ jest.mock('electron-chrome-web-store', () => ({
 // We need WebContentsView to produce a trackable mock instance each time it's called.
 import { WebContentsView } from 'electron';
 import { installChromeWebStore, installExtension } from 'electron-chrome-web-store';
+import { registerExtensionShims } from '../../src/main/extension-shims';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const electronMock = require('electron');
@@ -149,13 +151,17 @@ describe('ChatManager', () => {
 
   // ─── init / ensure7TV ─────────────────────────────────────────────────────
 
-  test('init calls installChromeWebStore and installExtension with chat session', async () => {
+  test('init registers extension shims, then installs 7TV into the chat session', async () => {
     const mockChatSession = { setPermissionRequestHandler: jest.fn() };
     (electronMock.session.fromPartition as jest.Mock).mockReturnValueOnce(mockChatSession);
 
     await manager.init();
 
     expect(electronMock.session.fromPartition).toHaveBeenCalledWith('persist:chat');
+    expect(registerExtensionShims).toHaveBeenCalledWith(mockChatSession, expect.any(String));
+    // The shim must exist before the extension's service worker is loaded.
+    expect((registerExtensionShims as jest.Mock).mock.invocationCallOrder[0])
+      .toBeLessThan((installChromeWebStore as jest.Mock).mock.invocationCallOrder[0]);
     expect(installChromeWebStore).toHaveBeenCalledWith({ session: mockChatSession });
     expect(installExtension).toHaveBeenCalledWith('lppmekppnliemjclknbagdhoocikieoi', { session: mockChatSession });
   });

@@ -97,4 +97,90 @@ describe('AddStreamPanel', () => {
       expect(mockElectronAPI.addStream).toHaveBeenCalledWith(0, 'ninja', 'best');
     });
   });
+
+  it('clicking a live channel selects it (toggleLive)', async () => {
+    const user = userEvent.setup();
+    mockElectronAPI.getFollowing.mockResolvedValueOnce({
+      live: [{ login: 'xqc', title: 'Gaming' }],
+      offline: [],
+    });
+    render(<AddStreamPanel slotIndex={0} onClose={jest.fn()} />);
+
+    await waitFor(() => screen.getByText('xqc'));
+    const liveBtn = screen.getByText('xqc').closest('button')!;
+    expect(liveBtn.textContent).toContain('☐');
+
+    await user.click(liveBtn);
+    expect(liveBtn.textContent).toContain('☑');
+  });
+
+  it('add button with empty input returns early without calling addStream', async () => {
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+    render(<AddStreamPanel slotIndex={0} onClose={onClose} />);
+    const input = screen.getByPlaceholderText('Channel name...') as HTMLInputElement;
+    // Leave input empty, just click Add
+    expect(input.value).toBe('');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(mockElectronAPI.addStream).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('getFollowing returns offline: null — falls back to empty array', async () => {
+    mockElectronAPI.getFollowing.mockResolvedValueOnce({
+      live: [{ login: 'xqc', title: 'Gaming' }],
+      offline: null as unknown as string[], // malformed IPC payload on purpose
+    });
+    render(<AddStreamPanel slotIndex={0} onClose={jest.fn()} />);
+    await waitFor(() => screen.getByText('xqc'));
+    // No offline section should appear (null treated as empty array)
+    expect(screen.queryByText(/offline/i)).not.toBeInTheDocument();
+  });
+
+  it('clicking a selected live channel deselects it', async () => {
+    const user = userEvent.setup();
+    mockElectronAPI.getFollowing.mockResolvedValueOnce({
+      live: [{ login: 'xqc', title: 'Gaming' }],
+      offline: [],
+    });
+    render(<AddStreamPanel slotIndex={0} onClose={jest.fn()} />);
+
+    await waitFor(() => screen.getByText('xqc'));
+    const liveBtn = screen.getByText('xqc').closest('button')!;
+
+    // Select then deselect
+    await user.click(liveBtn);
+    expect(liveBtn.textContent).toContain('☑');
+    await user.click(liveBtn);
+    expect(liveBtn.textContent).toContain('☐');
+  });
+
+  it('Add Selected button calls addStream for each selected live channel', async () => {
+    const user = userEvent.setup();
+    mockElectronAPI.getFollowing.mockResolvedValueOnce({
+      live: [
+        { login: 'xqc', title: 'Gaming' },
+        { login: 'pokimane', title: 'IRL' },
+      ],
+      offline: [],
+    });
+    const onClose = jest.fn();
+    render(<AddStreamPanel slotIndex={0} onClose={onClose} />);
+
+    await waitFor(() => screen.getByText('xqc'));
+
+    // Select both live channels
+    await user.click(screen.getByText('xqc').closest('button')!);
+    await user.click(screen.getByText('pokimane').closest('button')!);
+
+    // Click "Add Selected (2)"
+    const addSelectedBtn = screen.getByRole('button', { name: /add selected/i });
+    await user.click(addSelectedBtn);
+
+    await waitFor(() => {
+      expect(mockElectronAPI.addStream).toHaveBeenCalledWith(0, 'xqc', 'best');
+      expect(mockElectronAPI.addStream).toHaveBeenCalledWith(1, 'pokimane', 'best');
+    });
+    expect(onClose).toHaveBeenCalled();
+  });
 });

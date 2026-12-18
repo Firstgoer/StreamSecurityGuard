@@ -1,5 +1,6 @@
-import { WebContentsView, BrowserWindow, session } from 'electron';
+import { WebContentsView, BrowserWindow, session, app } from 'electron';
 import {installChromeWebStore, installExtension} from "electron-chrome-web-store";
+import { registerExtensionShims } from './extension-shims';
 
 const CHAT_PARTITION = 'persist:chat';
 const SEVEN_TV_EXT_ID = 'lppmekppnliemjclknbagdhoocikieoi';
@@ -84,6 +85,8 @@ export class ChatManager {
 
   private async ensure7TV() {
     const chatSession = session.fromPartition(CHAT_PARTITION);
+    // Must be registered before installChromeWebStore loads the extension's service worker.
+    registerExtensionShims(chatSession, app.getPath('userData'));
     await installChromeWebStore({
       session: chatSession
     });

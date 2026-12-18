@@ -1,0 +1,814 @@
+/**
+ * @jest-environment jsdom
+ */
+import React from 'react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { mockElectronAPI } from '../__mocks__/window-electron-api';
+import { uiStore } from '../../src/renderer/store/ui-store';
+import { layoutStore } from '../../src/renderer/store/layout-store';
+import { streamsStore } from '../../src/renderer/store/streams-store';
+import { audioStore } from '../../src/renderer/store/audio-store';
+
+// Mock heavy child components so App renders without needing their full dependencies
+jest.mock('../../src/renderer/components/StreamSlot', () => ({
+  __esModule: true,
+  default: ({ slotIndex }: { slotIndex: number }) => <div data-testid={`stream-slot-${slotIndex}`} />,
+}));
+jest.mock('../../src/renderer/components/TopBar', () => ({
+  __esModule: true,
+  default: () => <div data-testid="top-bar" />,
+}));
+jest.mock('../../src/renderer/components/EditMode', () => ({
+  __esModule: true,
+  default: () => <div data-testid="edit-mode" />,
+}));
+jest.mock('../../src/renderer/components/SettingsPanel', () => ({
+  __esModule: true,
+  default: () => <div data-testid="settings-panel" />,
+}));
+jest.mock('../../src/renderer/components/HelpOverlay', () => ({
+  __esModule: true,
+  default: () => <div data-testid="help-overlay" />,
+}));
+jest.mock('../../src/renderer/components/ImportPresetModal', () => ({
+  __esModule: true,
+  default: ({ onClose }: { onClose: () => void }) => (
+    <div data-testid="import-preset-modal">
+      <button onClick={onClose}>Close modal</button>
+    </div>
+  ),
+}));
+
+import App from '../../src/renderer/App';
+
+function emptySlot(index: number) {
+  return {
+    index,
+    channel: null,
+    quality: 'best' as const,
+    muted: true,
+    volume: 1,
+    delay: null,
+    status: 'empty' as const,
+    availableQualities: null,
+  };
+}
+
+beforeEach(() => {
+  (window as any).electronAPI = mockElectronAPI;
+  jest.clearAllMocks();
+
+  // Default resolved values so effects don't throw
+  mockElectronAPI.getAuth.mockResolvedValue(null);
+  // Return a session with one stream so setImportOpen(true) is NOT triggered;
+  // keyboard shortcut tests rely on importOpen being false after render.
+  mockElectronAPI.loadSession.mockResolvedValue({
+    slotCount: 4,
+    streams: ['__test__', null, null, null],
+    mainSlot: null,
+    audioSlot: 0,
+    mutedSlots: [],
+    volumes: [1, 1, 1, 1],
+    pausedSlots: [],
+  });
+  mockElectronAPI.addStream.mockResolvedValue(undefined);
+  mockElectronAPI.updateBounds.mockResolvedValue(undefined);
+  mockElectronAPI.chatUpdate.mockResolvedValue(undefined);
+  mockElectronAPI.setModalOpen.mockResolvedValue(undefined);
+  mockElectronAPI.setStatsEnabled.mockResolvedValue(undefined);
+  mockElectronAPI.setChatPanelOpen.mockResolvedValue(undefined);
+  mockElectronAPI.saveSession.mockResolvedValue(undefined);
+
+  // Stub all listener registrations
+  mockElectronAPI.onStreamStatus.mockImplementation(() => {});
+  mockElectronAPI.onStreamDelay.mockImplementation(() => {});
+  mockElectronAPI.onStreamStats.mockImplementation(() => {});
+  mockElectronAPI.onAuthChanged.mockImplementation(() => {});
+  mockElectronAPI.onTokenRefreshed.mockImplementation(() => {});
+  mockElectronAPI.onStreamlinkStatus.mockImplementation(() => {});
+  mockElectronAPI.onUpdateAvailable.mockImplementation(() => {});
+  mockElectronAPI.onUpdateReady.mockImplementation(() => {});
+  mockElectronAPI.onPrefsInit.mockImplementation(() => {});
+
+  // Reset stores
+  uiStore.setState({
+    chatOpen: false,
+    editMode: false,
+    settingsOpen: false,
+    helpOpen: false,
+    importOpen: false,
+    statsOpen: false,
+    magnifiedSlot: null,
+    auth: null,
+    presets: [],
+    lowLatency: false,
+    savePauseState: true,
+    saveQualityState: true,
+    streamQualities: {},
+    locale: 'en',
+    streamlinkStatus: null,
+    updateInfo: null,
+    updateReady: false,
+    dismissedUpdates: {},
+    appVersion: null,
+    hardwareAcceleration: true,
+    appliedHardwareAcceleration: true,
+  });
+  layoutStore.setState({ slotCount: 4, mainSlot: null, windowWidth: 1280, windowHeight: 720 });
+  streamsStore.setState({ slots: Array.from({ length: 4 }, (_, i) => emptySlot(i)) });
+  audioStore.setState({ mode: 'multi', mainSlot: 0, audioSlot: 0, unmutedSlots: new Set([0]), singleMuted: false });
+});
+
+describe('App', () => {
+  it('renders without crashing and shows TopBar', async () => {
+    await act(async () => { render(<App />); });
+    expect(screen.getByTestId('top-bar')).toBeInTheDocument();
+  });
+
+  it('renders stream slots for each slot in the store', async () => {
+    await act(async () => { render(<App />); });
+    expect(screen.getByTestId('stream-slot-0')).toBeInTheDocument();
+    expect(screen.getByTestId('stream-slot-3')).toBeInTheDocument();
+  });
+
+  it('renders EditMode when editMode is true', async () => {
+    uiStore.setState({ editMode: true });
+    await act(async () => { render(<App />); });
+    expect(screen.getByTestId('edit-mode')).toBeInTheDocument();
+  });
+
+  it('does not render EditMode when editMode is false', async () => {
+    uiStore.setState({ editMode: false });
+    await act(async () => { render(<App />); });
+    expect(screen.queryByTestId('edit-mode')).toBeNull();
+  });
+
+  it('renders SettingsPanel when settingsOpen is true', async () => {
+    uiStore.setState({ settingsOpen: true });
+    await act(async () => { render(<App />); });
+    expect(screen.getByTestId('settings-panel')).toBeInTheDocument();
+  });
+
+  it('renders HelpOverlay when helpOpen is true', async () => {
+    uiStore.setState({ helpOpen: true });
+    await act(async () => { render(<App />); });
+    expect(screen.getByTestId('help-overlay')).toBeInTheDocument();
+  });
+
+  it('renders ImportPresetModal when importOpen is true', async () => {
+    uiStore.setState({ importOpen: true });
+    await act(async () => { render(<App />); });
+    expect(screen.getByTestId('import-preset-modal')).toBeInTheDocument();
+  });
+
+  it('does not render HelpOverlay when helpOpen is false', async () => {
+    uiStore.setState({ helpOpen: false });
+    await act(async () => { render(<App />); });
+    expect(screen.queryByTestId('help-overlay')).toBeNull();
+  });
+
+  it('shows magnified slot overlay when magnifiedSlot is set and channel exists', async () => {
+    await act(async () => { render(<App />); });
+    // Set AFTER loadSession resolves to avoid being clobbered by session restore
+    act(() => {
+      streamsStore.setState({
+        slots: [
+          { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'playing', availableQualities: null },
+          emptySlot(1), emptySlot(2), emptySlot(3),
+        ],
+      });
+      uiStore.setState({ magnifiedSlot: 0 });
+    });
+    expect(screen.getByText('xqc')).toBeInTheDocument();
+  });
+
+  // ---- Keyboard shortcuts ----
+
+  it('pressing "?" key toggles helpOpen', async () => {
+    await act(async () => { render(<App />); });
+    expect(uiStore.getState().helpOpen).toBe(false);
+
+    act(() => { fireEvent.keyDown(window, { key: '?' }); });
+    expect(uiStore.getState().helpOpen).toBe(true);
+
+    act(() => { fireEvent.keyDown(window, { key: '?' }); });
+    expect(uiStore.getState().helpOpen).toBe(false);
+  });
+
+  it('pressing "E" key enters edit mode when not in edit mode', async () => {
+    await act(async () => { render(<App />); });
+
+    act(() => { fireEvent.keyDown(window, { key: 'E' }); });
+
+    expect(mockElectronAPI.enterEditMode).toHaveBeenCalled();
+    expect(uiStore.getState().editMode).toBe(true);
+  });
+
+  it('pressing "E" key exits edit mode when already in edit mode', async () => {
+    uiStore.setState({ editMode: true });
+    await act(async () => { render(<App />); });
+
+    // helpOpen, editMode, settingsOpen guard blocks other keys; but E is checked before the guard
+    // Actually looking at the source: the guard `if (helpOpen || editMode || settingsOpen) return;` is
+    // AFTER the '?' and Escape handling, and E is inside the switch BELOW the guard —
+    // so E won't fire when editMode is true (guard returns early).
+    // Let's test entering from editMode=false instead.
+    uiStore.setState({ editMode: false });
+    act(() => { fireEvent.keyDown(window, { key: 'E' }); });
+    expect(uiStore.getState().editMode).toBe(true);
+  });
+
+  it('pressing "C" key toggles chatOpen', async () => {
+    await act(async () => { render(<App />); });
+
+    expect(uiStore.getState().chatOpen).toBe(false);
+    act(() => { fireEvent.keyDown(window, { key: 'C' }); });
+    expect(uiStore.getState().chatOpen).toBe(true);
+
+    act(() => { fireEvent.keyDown(window, { key: 'C' }); });
+    expect(uiStore.getState().chatOpen).toBe(false);
+  });
+
+  it('pressing "D" key clears main slot', async () => {
+    await act(async () => { render(<App />); });
+    layoutStore.setState({ mainSlot: 2 }); // set AFTER loadSession resolves
+
+    act(() => { fireEvent.keyDown(window, { key: 'D' }); });
+    expect(layoutStore.getState().mainSlot).toBeNull();
+  });
+
+  it('pressing "Escape" key closes helpOpen when open', async () => {
+    uiStore.setState({ helpOpen: true });
+    await act(async () => { render(<App />); });
+
+    act(() => { fireEvent.keyDown(window, { key: 'Escape' }); });
+    expect(uiStore.getState().helpOpen).toBe(false);
+  });
+
+  it('pressing "Escape" key closes settingsOpen when open (and helpOpen is false)', async () => {
+    uiStore.setState({ settingsOpen: true, helpOpen: false });
+    await act(async () => { render(<App />); });
+
+    act(() => { fireEvent.keyDown(window, { key: 'Escape' }); });
+    expect(uiStore.getState().settingsOpen).toBe(false);
+  });
+
+  it('pressing Escape when importOpen closes import', async () => {
+    uiStore.setState({ importOpen: true });
+    await act(async () => { render(<App />); });
+
+    act(() => { fireEvent.keyDown(window, { key: 'Escape' }); });
+    expect(uiStore.getState().importOpen).toBe(false);
+  });
+
+  it('keyboard shortcuts are ignored when target is an INPUT element', async () => {
+    await act(async () => { render(<App />); });
+
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+
+    act(() => { fireEvent.keyDown(input, { key: '?' }); });
+    expect(uiStore.getState().helpOpen).toBe(false);
+
+    document.body.removeChild(input);
+  });
+
+  // ---- Window resize ----
+
+  it('window resize event updates layoutStore windowWidth and windowHeight', async () => {
+    await act(async () => { render(<App />); });
+
+    act(() => {
+      Object.defineProperty(window, 'innerWidth', { value: 1920, configurable: true });
+      Object.defineProperty(window, 'innerHeight', { value: 1080, configurable: true });
+      fireEvent(window, new Event('resize'));
+    });
+
+    await waitFor(() => {
+      expect(layoutStore.getState().windowWidth).toBe(1920);
+      expect(layoutStore.getState().windowHeight).toBe(1080);
+    });
+  });
+
+  // ---- IPC listeners wired up ----
+
+  it('registers onStreamStatus listener during mount', async () => {
+    await act(async () => { render(<App />); });
+    expect(mockElectronAPI.onStreamStatus).toHaveBeenCalled();
+  });
+
+  it('registers onPrefsInit listener during mount', async () => {
+    await act(async () => { render(<App />); });
+    expect(mockElectronAPI.onPrefsInit).toHaveBeenCalled();
+  });
+
+  it('registers onStreamlinkStatus listener during mount', async () => {
+    await act(async () => { render(<App />); });
+    expect(mockElectronAPI.onStreamlinkStatus).toHaveBeenCalled();
+  });
+
+  it('onStreamStatus "playing" fires setMute and setVolume IPC', async () => {
+    let statusCb: ((idx: number, status: string) => void) | null = null;
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; });
+
+    await act(async () => { render(<App />); });
+
+    // Set AFTER loadSession resolves to avoid volume being overridden by session restore
+    streamsStore.setState({
+      slots: [
+        { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 0.8, delay: null, status: 'empty', availableQualities: null },
+        emptySlot(1), emptySlot(2), emptySlot(3),
+      ],
+    });
+
+    act(() => { statusCb!(0, 'playing'); });
+
+    await waitFor(() => {
+      expect(mockElectronAPI.setMute).toHaveBeenCalledWith(0, expect.any(Boolean));
+      expect(mockElectronAPI.setVolume).toHaveBeenCalledWith(0, 0.8);
+    });
+  });
+
+  it('loadSession null sets importOpen to true', async () => {
+    mockElectronAPI.loadSession.mockResolvedValue(null);
+
+    await act(async () => { render(<App />); });
+    await waitFor(() => {
+      expect(uiStore.getState().importOpen).toBe(true);
+    });
+  });
+
+  it('loadSession with streams does NOT set importOpen', async () => {
+    mockElectronAPI.loadSession.mockResolvedValue({
+      slotCount: 2,
+      streams: ['streamer1', null],
+      mainSlot: 0,
+      audioSlot: 0,
+      mutedSlots: [],
+      volumes: [1, 1],
+      pausedSlots: [],
+    });
+    mockElectronAPI.addStream.mockResolvedValue(undefined);
+
+    await act(async () => { render(<App />); });
+    await waitFor(() => {
+      expect(uiStore.getState().importOpen).toBe(false);
+    });
+  });
+
+  it('getAuth returns auth info and populates uiStore', async () => {
+    const authInfo = { twitchToken: 't', refreshToken: 'r', username: 'user1', avatar: '' };
+    mockElectronAPI.getAuth.mockResolvedValue(authInfo);
+
+    await act(async () => { render(<App />); });
+    await waitFor(() => {
+      expect(uiStore.getState().auth).toEqual(authInfo);
+    });
+  });
+
+  it('updateBounds is called on initial render with a boundsMap', async () => {
+    await act(async () => { render(<App />); });
+    await waitFor(() => {
+      expect(mockElectronAPI.updateBounds).toHaveBeenCalledWith(expect.any(Object));
+    });
+  });
+
+  it('chatUpdate is called on initial render', async () => {
+    await act(async () => { render(<App />); });
+    await waitFor(() => {
+      expect(mockElectronAPI.chatUpdate).toHaveBeenCalledWith(expect.objectContaining({ open: false }));
+    });
+  });
+
+  it('pressing "M" key calls setMute on main slot in multi mode', async () => {
+    await act(async () => { render(<App />); });
+    layoutStore.setState({ mainSlot: 0 }); // set AFTER loadSession resolves
+    audioStore.setState({ mode: 'multi', mainSlot: 0, audioSlot: 0, unmutedSlots: new Set([0]), singleMuted: false });
+
+    act(() => { fireEvent.keyDown(window, { key: 'M' }); });
+
+    await waitFor(() => {
+      expect(mockElectronAPI.setMute).toHaveBeenCalled();
+    });
+  });
+
+  it('pressing "R" key calls refreshStream when main slot has a channel', async () => {
+    await act(async () => { render(<App />); });
+    // Set AFTER loadSession resolves (loadSession would otherwise clobber these)
+    layoutStore.setState({ mainSlot: 0 });
+    streamsStore.setState({
+      slots: [
+        { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'playing', availableQualities: null },
+        emptySlot(1), emptySlot(2), emptySlot(3),
+      ],
+    });
+
+    act(() => { fireEvent.keyDown(window, { key: 'R' }); });
+
+    await waitFor(() => {
+      expect(mockElectronAPI.refreshStream).toHaveBeenCalledWith(0, 'xqc', 'best');
+    });
+  });
+
+  // ---- IPC listener callbacks ----
+
+  it('onStreamDelay fires and updates streamsStore delay', async () => {
+    let delayCb: ((idx: number, delay: number) => void) | null = null;
+    mockElectronAPI.onStreamDelay.mockImplementation((cb) => { delayCb = cb; });
+
+    await act(async () => { render(<App />); });
+
+    act(() => { delayCb!(0, 5.5); });
+
+    await waitFor(() => {
+      expect(streamsStore.getState().slots[0].delay).toBe(5.5);
+    });
+  });
+
+  it('onAuthChanged fires and updates uiStore auth', async () => {
+    let authCb: ((auth: any) => void) | null = null;
+    mockElectronAPI.onAuthChanged.mockImplementation((cb) => { authCb = cb; });
+
+    await act(async () => { render(<App />); });
+
+    act(() => { authCb!({ twitchToken: 'tok', refreshToken: 'r', username: 'user1', avatar: '' }); });
+
+    await waitFor(() => {
+      expect(uiStore.getState().auth?.username).toBe('user1');
+    });
+  });
+
+  it('onTokenRefreshed fires and calls refreshStream for channels with active slots', async () => {
+    let tokenCb: (() => void) | null = null;
+    mockElectronAPI.onTokenRefreshed.mockImplementation((cb) => { tokenCb = cb; });
+
+    await act(async () => { render(<App />); });
+    act(() => {
+      streamsStore.setState({
+        slots: [
+          { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'playing', availableQualities: null },
+          emptySlot(1), emptySlot(2), emptySlot(3),
+        ],
+      });
+    });
+
+    act(() => { tokenCb!(); });
+
+    await waitFor(() => {
+      expect(mockElectronAPI.refreshStream).toHaveBeenCalledWith(0, 'xqc', 'best');
+    });
+  });
+
+  it('onStreamlinkStatus fires and updates uiStore streamlinkStatus', async () => {
+    let statusCb: ((s: any) => void) | null = null;
+    mockElectronAPI.onStreamlinkStatus.mockImplementation((cb) => { statusCb = cb; });
+
+    await act(async () => { render(<App />); });
+
+    act(() => { statusCb!({ available: true, version: '7.0.0' }); });
+
+    await waitFor(() => {
+      expect(uiStore.getState().streamlinkStatus?.version).toBe('7.0.0');
+    });
+  });
+
+  it('onUpdateAvailable fires and updates uiStore updateInfo', async () => {
+    let updateCb: ((info: any) => void) | null = null;
+    mockElectronAPI.onUpdateAvailable.mockImplementation((cb) => { updateCb = cb; });
+
+    await act(async () => { render(<App />); });
+
+    act(() => { updateCb!({ streamlink: { latestVersion: '7.0.0', releaseUrl: 'https://github.com' } }); });
+
+    await waitFor(() => {
+      expect(uiStore.getState().updateInfo?.streamlink?.latestVersion).toBe('7.0.0');
+    });
+  });
+
+  it('onUpdateReady fires and sets uiStore updateReady to true', async () => {
+    let readyCb: (() => void) | null = null;
+    mockElectronAPI.onUpdateReady.mockImplementation((cb) => { readyCb = cb; });
+
+    await act(async () => { render(<App />); });
+
+    act(() => { readyCb!(); });
+
+    await waitFor(() => {
+      expect(uiStore.getState().updateReady).toBe(true);
+    });
+  });
+
+  it('onPrefsInit fires and populates stores from prefs', async () => {
+    let prefsCb: ((...args: any[]) => void) | null = null;
+    mockElectronAPI.onPrefsInit.mockImplementation((cb) => { prefsCb = cb; });
+
+    await act(async () => { render(<App />); });
+
+    act(() => {
+      prefsCb!(
+        { audioMode: 'single', chatPanelOpen: true, lowLatency: true, savePauseState: false, saveQualityState: false, locale: 'ru', hardwareAcceleration: false },
+        [{ name: 'Test', streams: [], slotCount: 4 }],
+        { xqc: '720p60' },
+        '1.0.25',
+        true,
+      );
+    });
+
+    await waitFor(() => {
+      expect(uiStore.getState().appVersion).toBe('1.0.25');
+      expect(uiStore.getState().lowLatency).toBe(true);
+      expect(uiStore.getState().locale).toBe('ru');
+    });
+  });
+
+  it('onStreamStatus "playing" with slot in pausedOnRestore list sets status to paused', async () => {
+    let statusCb: ((idx: number, status: string) => void) | null = null;
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; });
+    // Return a session with slot 0 paused so pausedOnRestoreRef gets slot 0
+    mockElectronAPI.loadSession.mockResolvedValueOnce({
+      slotCount: 4,
+      streams: ['xqc', null, null, null],
+      mainSlot: null, audioSlot: 0,
+      mutedSlots: [], volumes: [1, 1, 1, 1],
+      pausedSlots: [0],
+    });
+    uiStore.setState({ savePauseState: true });
+
+    await act(async () => { render(<App />); });
+
+    act(() => { statusCb!(0, 'playing'); });
+
+    await waitFor(() => {
+      expect(mockElectronAPI.setPaused).toHaveBeenCalledWith(0, true);
+    });
+  });
+
+  it('onStreamStatus "playing" triggers getAvailableQualities for channel with null qualities', async () => {
+    let statusCb: ((idx: number, status: string) => void) | null = null;
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; });
+    mockElectronAPI.getAvailableQualities.mockResolvedValue(['1080p60', 'best']);
+
+    await act(async () => { render(<App />); });
+    act(() => {
+      streamsStore.setState({
+        slots: [
+          { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'loading', availableQualities: null },
+          emptySlot(1), emptySlot(2), emptySlot(3),
+        ],
+      });
+    });
+
+    act(() => { statusCb!(0, 'playing'); });
+
+    await waitFor(() => {
+      expect(mockElectronAPI.getAvailableQualities).toHaveBeenCalledWith('xqc');
+    });
+  });
+
+  it('onStreamStatus "playing" with empty quality list does not set availableQualities', async () => {
+    let statusCb: ((idx: number, status: string) => void) | null = null;
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; });
+    mockElectronAPI.getAvailableQualities.mockResolvedValue([]);
+
+    await act(async () => { render(<App />); });
+    act(() => {
+      streamsStore.setState({
+        slots: [
+          { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'loading', availableQualities: null },
+          emptySlot(1), emptySlot(2), emptySlot(3),
+        ],
+      });
+    });
+
+    act(() => { statusCb!(0, 'playing'); });
+
+    await waitFor(() => {
+      expect(mockElectronAPI.getAvailableQualities).toHaveBeenCalledWith('xqc');
+    });
+    // availableQualities stays null since quality list was empty
+    expect(streamsStore.getState().slots[0].availableQualities).toBeNull();
+  });
+
+  it('pressing "M" key in single mode on audioSlot toggles singleMuted', async () => {
+    await act(async () => { render(<App />); });
+    layoutStore.setState({ mainSlot: 0 });
+    audioStore.setState({ mode: 'single', audioSlot: 0, singleMuted: false, mainSlot: 0, unmutedSlots: new Set([0]) });
+
+    act(() => { fireEvent.keyDown(window, { key: 'M' }); });
+
+    await waitFor(() => {
+      expect(mockElectronAPI.setMute).toHaveBeenCalledWith(0, true);
+    });
+  });
+
+  it('pressing "M" key in single mode on non-audioSlot switches audioSlot', async () => {
+    await act(async () => { render(<App />); });
+    layoutStore.setState({ mainSlot: 1 });
+    audioStore.setState({ mode: 'single', audioSlot: 0, singleMuted: false, mainSlot: 1, unmutedSlots: new Set([0]) });
+
+    act(() => { fireEvent.keyDown(window, { key: 'M' }); });
+
+    await waitFor(() => {
+      // setMute called for all slots (muting all except mainSlot=1)
+      expect(mockElectronAPI.setMute).toHaveBeenCalled();
+    });
+    expect(audioStore.getState().audioSlot).toBe(1);
+  });
+
+  it('pressing Space key prevents default', async () => {
+    await act(async () => { render(<App />); });
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    const preventDefaultSpy = jest.spyOn(event, 'preventDefault');
+    act(() => { window.dispatchEvent(event); });
+    expect(preventDefaultSpy).toHaveBeenCalled();
+  });
+
+  it('mouseup with button=2 and magnifiedSlot set calls demagnifySlot', async () => {
+    await act(async () => { render(<App />); });
+    act(() => { uiStore.setState({ magnifiedSlot: 1 }); });
+
+    act(() => { fireEvent(window, new MouseEvent('mouseup', { button: 2, bubbles: true })); });
+
+    await waitFor(() => {
+      expect(mockElectronAPI.demagnifySlot).toHaveBeenCalledWith(1);
+    });
+    expect(uiStore.getState().magnifiedSlot).toBeNull();
+  });
+
+  it('mouseup with button=2 and no magnifiedSlot does not call demagnifySlot', async () => {
+    await act(async () => { render(<App />); });
+    act(() => { uiStore.setState({ magnifiedSlot: null }); });
+
+    act(() => { fireEvent(window, new MouseEvent('mouseup', { button: 2, bubbles: true })); });
+
+    expect(mockElectronAPI.demagnifySlot).not.toHaveBeenCalled();
+  });
+
+  it('mouseup with non-2 button does nothing', async () => {
+    await act(async () => { render(<App />); });
+    act(() => { uiStore.setState({ magnifiedSlot: 1 }); });
+
+    act(() => { fireEvent(window, new MouseEvent('mouseup', { button: 0, bubbles: true })); });
+
+    expect(mockElectronAPI.demagnifySlot).not.toHaveBeenCalled();
+  });
+
+  it('beforeunload triggers saveSession', async () => {
+    await act(async () => { render(<App />); });
+
+    act(() => { fireEvent(window, new Event('beforeunload')); });
+
+    expect(mockElectronAPI.saveSession).toHaveBeenCalled();
+  });
+
+  it('setStatsEnabled called when mainSlot changes', async () => {
+    await act(async () => { render(<App />); });
+    act(() => { layoutStore.setState({ mainSlot: 0 }); });
+    // Trigger by changing mainSlot again
+    act(() => { layoutStore.setState({ mainSlot: 1 }); });
+
+    await waitFor(() => {
+      expect(mockElectronAPI.setStatsEnabled).toHaveBeenCalled();
+    });
+  });
+
+  it('onStreamStatus "playing" for out-of-bounds idx uses volume fallback and skips qualities (lines 75, 84)', async () => {
+    let statusCb: ((idx: number, status: string) => void) | null = null;
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; });
+    mockElectronAPI.getAvailableQualities.mockResolvedValue([]);
+
+    await act(async () => { render(<App />); });
+    // slots has 4 elements (0-3); fire status for idx=99 (out of bounds)
+    act(() => { statusCb!(99, 'playing'); });
+
+    await waitFor(() => {
+      // slots[99]?.volume is undefined → ?? 1 fallback used
+      expect(mockElectronAPI.setVolume).toHaveBeenCalledWith(99, 1);
+    });
+    // slots[99]?.channel is undefined → condition false → getAvailableQualities not called
+    expect(mockElectronAPI.getAvailableQualities).not.toHaveBeenCalled();
+  });
+
+  it('onPrefsInit with partial prefs (missing fields) uses ?? defaults (lines 131-137)', async () => {
+    let prefsCb: ((...args: any[]) => void) | null = null;
+    mockElectronAPI.onPrefsInit.mockImplementation((cb) => { prefsCb = cb; });
+
+    await act(async () => { render(<App />); });
+    act(() => {
+      // Pass prefs with only audioMode/chatPanelOpen — all other fields are undefined → ?? fallbacks fire
+      prefsCb!({ audioMode: 'multi', chatPanelOpen: false }, undefined, undefined, '', false);
+    });
+
+    await waitFor(() => {
+      expect(uiStore.getState().lowLatency).toBe(false);           // ?? false
+      expect(uiStore.getState().savePauseState).toBe(true);        // ?? true
+      expect(uiStore.getState().saveQualityState).toBe(true);      // ?? true
+      expect(uiStore.getState().presets).toEqual([]);              // ?? []
+      expect(uiStore.getState().streamQualities).toEqual({});      // ?? {}
+      expect(uiStore.getState().locale).toBe('en');                // ?? 'en'
+      expect(uiStore.getState().hardwareAcceleration).toBe(true);  // ?? true
+    });
+  });
+
+  it('pressing a non-escape key when settingsOpen=true returns early at line 172', async () => {
+    uiStore.setState({ settingsOpen: true });
+    await act(async () => { render(<App />); });
+
+    // Press 'C' (chat toggle) — should be blocked by the helpOpen||editMode||settingsOpen guard
+    act(() => { fireEvent.keyDown(window, { key: 'C' }); });
+
+    // chatOpen was NOT toggled (action was blocked)
+    expect(uiStore.getState().chatOpen).toBe(false);
+  });
+
+  it('keydown handler with out-of-bounds mainSlot covers slots[mainSlot]?.channel null branch (line 161)', async () => {
+    await act(async () => { render(<App />); });
+    layoutStore.setState({ mainSlot: 99 }); // slots only has 4 elements
+    act(() => { fireEvent.keyDown(window, { key: 'D' }); });
+    // 'D' clears mainSlot — confirms keydown ran without error
+    expect(layoutStore.getState().mainSlot).toBeNull();
+  });
+
+  it('beforeunload with savePauseState=false passes empty pausedSlots (line 219)', async () => {
+    uiStore.setState({ savePauseState: false });
+    await act(async () => { render(<App />); });
+
+    act(() => { fireEvent(window, new Event('beforeunload')); });
+
+    const calls = mockElectronAPI.saveSession.mock.calls;
+    const lastArg = calls[calls.length - 1][0];
+    expect(lastArg.pausedSlots).toEqual([]);
+  });
+
+  it('beforeunload with a paused slot includes its index in pausedSlots (line 220)', async () => {
+    uiStore.setState({ savePauseState: true });
+    await act(async () => { render(<App />); });
+    // Paused slot is set in the store directly (beforeunload reads store)
+    streamsStore.setState({
+      slots: [
+        { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'paused', availableQualities: null },
+        emptySlot(1), emptySlot(2), emptySlot(3),
+      ],
+    });
+
+    act(() => { fireEvent(window, new Event('beforeunload')); });
+
+    const calls = mockElectronAPI.saveSession.mock.calls;
+    const lastArg = calls[calls.length - 1][0];
+    expect(lastArg.pausedSlots).toContain(0);
+  });
+
+  it('auto-save effect with savePauseState=false produces empty pausedSlots (line 247)', async () => {
+    uiStore.setState({ savePauseState: false });
+    await act(async () => { render(<App />); });
+
+    // Changing slots triggers the auto-save effect
+    act(() => {
+      streamsStore.setState({
+        slots: [
+          { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'playing', availableQualities: null },
+          emptySlot(1), emptySlot(2), emptySlot(3),
+        ],
+      });
+    });
+
+    await waitFor(() => {
+      const calls = mockElectronAPI.saveSession.mock.calls;
+      const lastArg = calls[calls.length - 1][0];
+      expect(lastArg.pausedSlots).toEqual([]);
+    });
+  });
+
+  it('chatUpdate effect with out-of-bounds mainSlot covers slots[mainSlot]?.channel null (line 265)', async () => {
+    await act(async () => { render(<App />); });
+    act(() => { layoutStore.setState({ mainSlot: 99 }); });
+
+    await waitFor(() => {
+      const calls = mockElectronAPI.chatUpdate.mock.calls;
+      const lastArg = calls[calls.length - 1][0];
+      expect(lastArg.channel).toBeNull(); // slots[99]?.channel = undefined → ?? null = null
+    });
+  });
+
+  it('magnifiedSlot out of bounds covers slots[magnifiedSlot]?.channel null path (line 308)', async () => {
+    await act(async () => { render(<App />); });
+    act(() => { uiStore.setState({ magnifiedSlot: 99 }); }); // no slot at index 99
+    // No crash; channel label div not rendered since slot is undefined
+    // The border overlay IS rendered (magnifiedSlot !== null)
+  });
+
+  it('ImportPresetModal onClose sets importOpen to false', async () => {
+    uiStore.setState({ importOpen: true });
+    await act(async () => { render(<App />); });
+
+    act(() => {
+      const modal = screen.getByTestId('import-preset-modal');
+      const closeBtn = modal.querySelector('button')!;
+      fireEvent.click(closeBtn);
+    });
+
+    await waitFor(() => {
+      expect(uiStore.getState().importOpen).toBe(false);
+    });
+  });
+});

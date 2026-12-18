@@ -1,0 +1,97 @@
+/**
+ * @jest-environment jsdom
+ */
+import React from 'react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import HelpOverlay from '../../../src/renderer/components/HelpOverlay';
+import { uiStore } from '../../../src/renderer/store/ui-store';
+import { audioStore } from '../../../src/renderer/store/audio-store';
+
+// app-logo.png is imported by HelpOverlay — map it to a stub
+jest.mock('../../../src/renderer/assets/app-logo.png', () => 'test-logo.png', { virtual: true });
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  uiStore.setState({ helpOpen: true, locale: 'en' });
+  audioStore.setState({ mode: 'multi', mainSlot: 0, audioSlot: 0, unmutedSlots: new Set([0]), singleMuted: false });
+});
+
+describe('HelpOverlay', () => {
+  it('renders with keyboard shortcuts table', () => {
+    render(<HelpOverlay />);
+    expect(screen.getByText('Controls')).toBeInTheDocument();
+    expect(screen.getByText('Keyboard')).toBeInTheDocument();
+    expect(screen.getByText('Mouse')).toBeInTheDocument();
+  });
+
+  it('renders keyboard shortcut keys', () => {
+    render(<HelpOverlay />);
+    expect(screen.getByText('?')).toBeInTheDocument();
+    expect(screen.getByText('Esc')).toBeInTheDocument();
+    expect(screen.getByText('E')).toBeInTheDocument();
+    expect(screen.getByText('C')).toBeInTheDocument();
+    expect(screen.getByText('M')).toBeInTheDocument();
+    expect(screen.getByText('R')).toBeInTheDocument();
+    expect(screen.getByText('D')).toBeInTheDocument();
+  });
+
+  it('shows multi-mode mute description when mode=multi', () => {
+    audioStore.setState({ mode: 'multi' });
+    render(<HelpOverlay />);
+    // help_muteMulti = 'Toggle mute', appears in mouse section
+    const muteDescriptions = screen.getAllByText('Toggle mute');
+    expect(muteDescriptions.length).toBeGreaterThan(0);
+  });
+
+  it('shows single-mode mute description when mode=single', () => {
+    audioStore.setState({ mode: 'single' });
+    render(<HelpOverlay />);
+    // help_muteSingle = 'Set audio source', appears in mouse section
+    const audioSourceDescs = screen.getAllByText('Set audio source');
+    expect(audioSourceDescs.length).toBeGreaterThan(0);
+  });
+
+  it('shows single-mode M key description when mode=single', () => {
+    audioStore.setState({ mode: 'single' });
+    render(<HelpOverlay />);
+    // help_keyMSingle = 'Set audio source (main stream)'
+    expect(screen.getByText('Set audio source (main stream)')).toBeInTheDocument();
+  });
+
+  it('shows multi-mode M key description when mode=multi', () => {
+    audioStore.setState({ mode: 'multi' });
+    render(<HelpOverlay />);
+    // help_keyMMulti = 'Toggle mute (main stream)'
+    expect(screen.getByText('Toggle mute (main stream)')).toBeInTheDocument();
+  });
+
+  it('close button calls setHelpOpen(false)', () => {
+    render(<HelpOverlay />);
+    const closeBtn = screen.getByRole('button');
+    fireEvent.click(closeBtn);
+    expect(uiStore.getState().helpOpen).toBe(false);
+  });
+
+  it('clicking backdrop calls setHelpOpen(false)', () => {
+    const { container } = render(<HelpOverlay />);
+    // The backdrop is the outermost div (the one with the onClick handler)
+    const backdrop = container.firstChild as HTMLElement;
+    fireEvent.click(backdrop);
+    expect(uiStore.getState().helpOpen).toBe(false);
+  });
+
+  it('clicking modal content does NOT call setHelpOpen(false)', () => {
+    const { container } = render(<HelpOverlay />);
+    const backdrop = container.firstChild as HTMLElement;
+    // The modal is the second child (inside backdrop)
+    const modal = backdrop.firstChild as HTMLElement;
+    fireEvent.click(modal);
+    expect(uiStore.getState().helpOpen).toBe(true);
+  });
+
+  it('renders mouse action rows', () => {
+    render(<HelpOverlay />);
+    expect(screen.getByText('Click secondary')).toBeInTheDocument();
+    expect(screen.getByText('Double-click main')).toBeInTheDocument();
+  });
+});

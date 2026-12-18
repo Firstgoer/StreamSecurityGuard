@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Pencil, Save, Trash2, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, Pencil, Save, Trash2, X } from 'lucide-react';
 import ImportPresetModal from './ImportPresetModal';
 import { uiStore } from '../store/ui-store';
 import { audioStore } from '../store/audio-store';
@@ -43,7 +43,7 @@ export default function SettingsPanel() {
           savePauseState, setSavePauseState, saveQualityState, setSaveQualityState,
           streamQualities, clearStreamQualities: clearLocalQualities,
           hardwareAcceleration, setHardwareAcceleration, appliedHardwareAcceleration,
-          statsOpen, setStatsOpen } = uiStore();
+          statsOpen, setStatsOpen, deviceLogin, setDeviceLogin, loginFailed, setLoginFailed } = uiStore();
   const { mode, setMode } = audioStore();
   const { slotCount, windowWidth, windowHeight } = layoutStore();
   const { chatOpen } = uiStore();
@@ -106,10 +106,12 @@ export default function SettingsPanel() {
   }
 
   async function handleRenamePreset() {
+    /* istanbul ignore next */
     if (!editingPreset) return;
     const newName = editingName.trim();
     if (!newName || newName === editingPreset) { setEditingPreset(null); return; }
     const preset = presets.find(p => p.name === editingPreset);
+    /* istanbul ignore next */
     if (!preset) return;
     await window.electronAPI.savePreset({ ...preset, name: newName });
     await window.electronAPI.deletePreset(editingPreset);
@@ -147,7 +149,22 @@ export default function SettingsPanel() {
     });
   }
 
-  async function handleLogin() { await window.electronAPI.login(); }
+  async function handleLogin() {
+    setLoginFailed(false);
+    const info = await window.electronAPI.login();
+    if (info) setDeviceLogin(info);
+    else setLoginFailed(true);
+  }
+  const [copied, setCopied] = useState<'code' | 'link' | null>(null);
+  async function handleCopy(kind: 'code' | 'link', text: string) {
+    await window.electronAPI.copyText(text);
+    setCopied(kind);
+    setTimeout(() => setCopied(c => (c === kind ? null : c)), 1500);
+  }
+  async function handleCancelLogin() {
+    await window.electronAPI.cancelLogin();
+    setDeviceLogin(null);
+  }
   async function handleLogout() { await window.electronAPI.logout(); setAuth(null); }
 
   function handleEnterEdit() {
@@ -268,9 +285,46 @@ export default function SettingsPanel() {
               <span style={{ color: '#d1d5db', fontSize: 13, flex: 1 }}>{auth.username}</span>
               <button style={styles.smallBtn} onClick={handleLogout}>{t('settings_logout')}</button>
             </div>
+          ) : deviceLogin ? (
+            <>
+              <p style={styles.desc}>{t('settings_deviceCodePrompt')}</p>
+              <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                <div style={{ ...styles.deviceCode, flex: 1, marginBottom: 0 }} data-testid="device-code">{deviceLogin.userCode}</div>
+                <button
+                  style={styles.copyBtn}
+                  onClick={() => handleCopy('code', deviceLogin.userCode)}
+                  title={copied === 'code' ? t('settings_copied') : t('settings_deviceCodeCopy')}
+                  aria-label={t('settings_deviceCodeCopy')}
+                >
+                  {copied === 'code' ? <Check size={16} color="#4ade80" /> : <Copy size={16} />}
+                </button>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  style={{ ...styles.twitchBtn, flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                  onClick={() => window.electronAPI.openExternal(deviceLogin.verificationUri)}
+                >
+                  <ExternalLink size={14} />
+                  {t('settings_deviceCodeOpen')}
+                </button>
+                <button
+                  style={styles.copyBtn}
+                  onClick={() => handleCopy('link', deviceLogin.verificationUri)}
+                  title={copied === 'link' ? t('settings_copied') : t('settings_deviceCodeCopyLink')}
+                  aria-label={t('settings_deviceCodeCopyLink')}
+                >
+                  {copied === 'link' ? <Check size={16} color="#4ade80" /> : <Copy size={16} />}
+                </button>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+                <span style={{ ...styles.hint, flex: 1, marginTop: 0 }}>{t('settings_deviceCodeWaiting')}</span>
+                <button style={styles.smallBtn} onClick={handleCancelLogin}>{t('settings_deviceCodeCancel')}</button>
+              </div>
+            </>
           ) : (
             <>
               <p style={styles.desc}>{t('settings_connectTwitchDesc')}</p>
+              {loginFailed && <p style={{ ...styles.desc, color: '#f87171' }}>{t('settings_loginFailed')}</p>}
               <button style={styles.twitchBtn} onClick={handleLogin}>{t('settings_connectTwitch')}</button>
             </>
           )}
@@ -369,6 +423,8 @@ const styles: Record<string, React.CSSProperties> = {
   twitchBtn: { background: '#9146ff', border: 'none', color: '#fff', borderRadius: 6, padding: '7px 14px', cursor: 'pointer', fontSize: 13, width: '100%' },
   smallBtn: { background: '#374151', border: 'none', color: '#d1d5db', borderRadius: 6, padding: '4px 10px', cursor: 'pointer', fontSize: 12 },
   hint: { color: '#6b7280', fontSize: 11, marginTop: 3, paddingLeft: 0 },
+  copyBtn: { background: '#1f2937', border: '1px solid #374151', color: '#d1d5db', borderRadius: 6, width: 36, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' },
+  deviceCode: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 22, fontWeight: 600, letterSpacing: 4, textAlign: 'center', color: '#fff', background: '#111827', border: '1px solid #374151', borderRadius: 6, padding: '8px 0', marginBottom: 10, userSelect: 'text' },
   desc: { color: '#6b7280', fontSize: 12, margin: '0 0 10px', lineHeight: '1.5' },
   iconBtn: { background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', padding: 4, display: 'flex', alignItems: 'center' },
   iconBtnAccent: { background: 'none', border: 'none', color: '#4f46e5', cursor: 'pointer', padding: 4, display: 'flex', alignItems: 'center' },

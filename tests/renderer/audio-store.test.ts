@@ -72,4 +72,17 @@ describe('audioStore — multi mode', () => {
     expect(store.getState().isSlotMuted(1)).toBe(true);
     expect(store.getState().isSlotMuted(0)).toBe(false);
   });
+
+  it('muteSlot is a no-op in single mode', () => {
+    const store = createAudioStore('single', 0);
+    store.getState().initUnmuted([0]);
+    store.getState().muteSlot(0);
+    expect(store.getState().unmutedSlots.has(0)).toBe(true);
+  });
+
+  it('setMode updates the audio mode', () => {
+    const store = createAudioStore('multi', 0);
+    store.getState().setMode('single');
+    expect(store.getState().mode).toBe('single');
+  });
 });

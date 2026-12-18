@@ -1,9 +1,14 @@
 // Must mock electron-store before importing SessionStore
 jest.mock('electron-store');
+jest.mock('fs');
+jest.mock('crypto');
 
 import { SessionStore } from '../../src/main/session-store';
 import ElectronStore from 'electron-store';
 import { StoredData } from '../../src/shared/types';
+import * as fs from 'fs';
+import * as crypto from 'crypto';
+import { safeStorage, app } from 'electron';
 
 const MockStore = ElectronStore as jest.MockedClass<typeof ElectronStore>;
 
@@ -67,5 +72,166 @@ describe('SessionStore', () => {
     const store = setupStore();
     store.setHardwareAcceleration(false);
     expect(store.getPreferences().hardwareAcceleration).toBe(false);
+  });
+
+  it('setDefaultQuality persists to preferences', () => {
+    const store = setupStore();
+    store.setDefaultQuality('720p60');
+    expect(store.getPreferences().defaultQuality).toBe('720p60');
+  });
+
+  it('setAudioMode persists to preferences', () => {
+    const store = setupStore();
+    store.setAudioMode('single');
+    expect(store.getPreferences().audioMode).toBe('single');
+  });
+
+  it('setLowLatency persists to preferences', () => {
+    const store = setupStore();
+    store.setLowLatency(true);
+    expect(store.getPreferences().lowLatency).toBe(true);
+  });
+
+  it('setChatPanelOpen persists to preferences', () => {
+    const store = setupStore();
+    store.setChatPanelOpen(true);
+    expect(store.getPreferences().chatPanelOpen).toBe(true);
+  });
+
+  it('setSavePauseState persists to preferences', () => {
+    const store = setupStore();
+    store.setSavePauseState(false);
+    expect(store.getPreferences().savePauseState).toBe(false);
+  });
+
+  it('setSaveQualityState persists to preferences', () => {
+    const store = setupStore();
+    store.setSaveQualityState(false);
+    expect(store.getPreferences().saveQualityState).toBe(false);
+  });
+
+  it('loadPreset returns undefined when preset does not exist', () => {
+    const store = setupStore();
+    expect(store.loadPreset('NonExistent')).toBeUndefined();
+  });
+
+  it('loadPreset returns the preset when it exists', () => {
+    const store = setupStore();
+    store.savePreset({ name: 'Morning', streams: ['xqc'], slotCount: 2 });
+    const result = store.loadPreset('Morning');
+    expect(result?.name).toBe('Morning');
+  });
+
+  it('getStreamQualities returns empty object by default', () => {
+    const store = setupStore();
+    expect(store.getStreamQualities()).toEqual({});
+  });
+
+  it('setStreamQuality persists per-channel quality', () => {
+    const store = setupStore();
+    store.setStreamQuality('xqc', '720p60');
+    expect(store.getStreamQualities()['xqc']).toBe('720p60');
+  });
+
+  it('clearStreamQualities empties the stream quality map', () => {
+    const store = setupStore();
+    store.setStreamQuality('xqc', '720p60');
+    store.clearStreamQualities();
+    expect(store.getStreamQualities()).toEqual({});
+  });
+
+  it('getWindowBounds returns null by default', () => {
+    const store = setupStore();
+    expect(store.getWindowBounds()).toBeNull();
+  });
+
+  it('saveWindowBounds persists and retrieves window bounds', () => {
+    const store = setupStore();
+    store.saveWindowBounds({ x: 100, y: 200, width: 1280, height: 720 });
+    expect(store.getWindowBounds()).toEqual({ x: 100, y: 200, width: 1280, height: 720 });
+  });
+
+  it('getAuth returns stored auth', () => {
+    const store = setupStore();
+    const auth = { twitchToken: 't', refreshToken: 'r', username: 'user', avatar: '' };
+    store.setAuth(auth);
+    expect(store.getAuth()).toEqual(auth);
+  });
+
+  it('saveLastSession and getLastSession round-trip', () => {
+    const store = setupStore();
+    const session = { slotCount: 4, streams: ['xqc', null, null, null], mainSlot: 0, audioSlot: 0, mutedSlots: [0], volumes: [1, 1, 1, 1], pausedSlots: [] };
+    store.saveLastSession(session as any);
+    expect(store.getLastSession()?.slotCount).toBe(4);
+  });
+
+  it('getPresets returns empty array when store.get returns null', () => {
+    MockStore.mockImplementation((() => ({
+      get: jest.fn().mockReturnValue(null),
+      set: jest.fn(),
+    })) as any);
+    const store = new SessionStore();
+    expect(store.getPresets()).toEqual([]);
+  });
+
+  it('getPreferences returns defaults when store.get returns null', () => {
+    MockStore.mockImplementation((() => ({
+      get: jest.fn().mockReturnValue(null),
+      set: jest.fn(),
+    })) as any);
+    const store = new SessionStore();
+    expect(store.getPreferences().audioMode).toBe('multi');
+  });
+
+  it('getStreamQualities returns empty object when store.get returns null', () => {
+    MockStore.mockImplementation((() => ({
+      get: jest.fn().mockReturnValue(null),
+      set: jest.fn(),
+    })) as any);
+    const store = new SessionStore();
+    expect(store.getStreamQualities()).toEqual({});
+  });
+});
+
+describe('SessionStore getOrCreateEncryptionKey', () => {
+  const MockStore = ElectronStore as jest.MockedClass<typeof ElectronStore>;
+
+  beforeEach(() => {
+    MockStore.mockClear();
+    jest.clearAllMocks();
+    MockStore.mockImplementation((() => ({
+      get: jest.fn().mockReturnValue(undefined),
+      set: jest.fn(),
+    })) as any);
+  });
+
+  it('uses fallback key when safeStorage is unavailable', () => {
+    (safeStorage.isEncryptionAvailable as jest.Mock).mockReturnValue(false);
+    new SessionStore();
+    expect(MockStore).toHaveBeenCalledWith(expect.objectContaining({ encryptionKey: 'ssg-v1' }));
+  });
+
+  it('reads existing key file when safeStorage is available and key file exists', () => {
+    (safeStorage.isEncryptionAvailable as jest.Mock).mockReturnValue(true);
+    (app.getPath as jest.Mock).mockReturnValue('/tmp');
+    (fs.existsSync as jest.Mock).mockReturnValue(true);
+    (fs.readFileSync as jest.Mock).mockReturnValue(Buffer.from('encrypted'));
+    (safeStorage.decryptString as jest.Mock).mockReturnValue('decrypted-key');
+
+    new SessionStore();
+    expect(safeStorage.decryptString).toHaveBeenCalled();
+    expect(MockStore).toHaveBeenCalledWith(expect.objectContaining({ encryptionKey: 'decrypted-key' }));
+  });
+
+  it('creates a new key file when safeStorage is available and key file does not exist', () => {
+    (safeStorage.isEncryptionAvailable as jest.Mock).mockReturnValue(true);
+    (app.getPath as jest.Mock).mockReturnValue('/tmp');
+    (fs.existsSync as jest.Mock).mockReturnValue(false);
+    (crypto.randomBytes as jest.Mock).mockReturnValue({ toString: () => 'new-random-key' });
+    (safeStorage.encryptString as jest.Mock).mockReturnValue(Buffer.from('encrypted-new'));
+
+    new SessionStore();
+    expect(fs.writeFileSync).toHaveBeenCalled();
+    expect(MockStore).toHaveBeenCalledWith(expect.objectContaining({ encryptionKey: 'new-random-key' }));
   });
 });

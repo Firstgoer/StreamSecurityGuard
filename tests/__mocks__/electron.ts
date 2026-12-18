@@ -7,6 +7,8 @@ export const app = {
   setAsDefaultProtocolClient: jest.fn(),
   requestSingleInstanceLock: jest.fn(() => true),
   isPackaged: false,
+  relaunch: jest.fn(),
+  exit: jest.fn(),
 };
 export const safeStorage = {
   isEncryptionAvailable: jest.fn(() => false),
@@ -14,6 +16,18 @@ export const safeStorage = {
   decryptString: jest.fn(),
 };
 export const shell = { openExternal: jest.fn(() => Promise.resolve()) };
-export const BrowserWindow = jest.fn();
+export const clipboard = { writeText: jest.fn() };
+export const BrowserWindow = Object.assign(jest.fn(), {
+  fromWebContents: jest.fn(),
+});
 export const WebContentsView = jest.fn();
 export const contextBridge = { exposeInMainWorld: jest.fn() };
+export const session = {
+  fromPartition: jest.fn(() => ({
+    setPermissionRequestHandler: jest.fn(),
+    setPreloads: jest.fn(),
+    loadExtension: jest.fn(() => Promise.resolve()),
+    getPreloadScripts: jest.fn(() => []),
+    registerPreloadScript: jest.fn(),
+  })),
+};

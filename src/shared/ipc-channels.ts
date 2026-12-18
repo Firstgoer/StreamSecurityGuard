@@ -15,6 +15,7 @@ export const IPC = {
   ENTER_EDIT_MODE:     'edit:enter',
   EXIT_EDIT_MODE:      'edit:exit',
   AUTH_LOGIN:          'auth:login',
+  AUTH_LOGIN_CANCEL:   'auth:login-cancel',
   AUTH_LOGOUT:         'auth:logout',
   AUTH_GET:            'auth:get',
   GET_FOLLOWING:       'twitch:get-following',
@@ -37,6 +38,7 @@ export const IPC = {
   SET_HARDWARE_ACCELERATION:  'prefs:set-hardware-acceleration',
   RESTART_APP:                'app:restart',
   OPEN_EXTERNAL:              'shell:open-external',
+  CLIPBOARD_WRITE:            'clipboard:write-text',
   CHAT_UPDATE:                'chat:update',
   SET_MODAL_OPEN:             'chat:set-modal-open',
   SET_ALWAYS_ON_TOP:          'win:always-on-top',
@@ -55,6 +57,7 @@ export const IPC = {
   STREAM_DELAY:        'stream:delay',
   STREAM_STATS:        'stream:stats',
   AUTH_CHANGED:        'auth:changed',
+  AUTH_LOGIN_FAILED:   'auth:login-failed',
   TOKEN_REFRESHED:     'auth:token-refreshed',
   FOLLOWING_LIST:      'twitch:following-list',
 

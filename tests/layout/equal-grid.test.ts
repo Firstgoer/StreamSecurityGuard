@@ -50,4 +50,14 @@ describe('computeEqualGrid', () => {
       }
     }
   });
+
+  it('count > 20 falls back to bestCols heuristic', () => {
+    const r = computeEqualGrid(21, W, H);
+    expect(r.slots).toHaveLength(21);
+    expect(r.cols).toBeGreaterThanOrEqual(1);
+    for (const s of r.slots) {
+      expect(s.width).toBeGreaterThan(0);
+      expect(s.height).toBeGreaterThan(0);
+    }
+  });
 });

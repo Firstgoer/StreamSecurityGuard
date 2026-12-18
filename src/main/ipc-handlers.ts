@@ -1,4 +1,4 @@
-import { ipcMain, WebContents, BrowserWindow, shell, app } from 'electron';
+import { ipcMain, WebContents, BrowserWindow, shell, app, clipboard } from 'electron';
 import * as https from 'https';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -171,11 +171,10 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle(IPC.AUTH_GET, () => store.getAuth());
-  ipcMain.handle(IPC.AUTH_LOGIN, async () => {
-    await twitch.startLoginFlow();
-    slm.setToken(store.getAuth()?.twitchToken ?? '');
-  });
+  ipcMain.handle(IPC.AUTH_LOGIN, () => twitch.startLoginFlow());
+  ipcMain.handle(IPC.AUTH_LOGIN_CANCEL, () => twitch.cancelLogin());
   ipcMain.handle(IPC.AUTH_LOGOUT, () => {
+    twitch.cancelLogin();
     twitch.stopFollowingPoll();
     store.setAuth(null);
     slm.setToken('');
@@ -188,6 +187,7 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle(IPC.OPEN_EXTERNAL, (_e, url: string) => shell.openExternal(url));
+  ipcMain.handle(IPC.CLIPBOARD_WRITE, (_e, text: string) => clipboard.writeText(text));
   ipcMain.handle(IPC.CHAT_UPDATE, (_e, args: ChatUpdateArgs) => chat.update(args));
   ipcMain.handle(IPC.SET_MODAL_OPEN, (_e, open: boolean) => chat.setModalOpen(open));
 

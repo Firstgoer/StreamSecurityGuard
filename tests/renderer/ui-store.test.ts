@@ -95,3 +95,58 @@ describe('uiStore presets and stream qualities', () => {
     expect(uiStore.getState().streamQualities).toEqual({});
   });
 });
+
+describe('uiStore remaining setters', () => {
+  it('setStatsOpen updates statsOpen', () => {
+    uiStore.setState({ statsOpen: false });
+    uiStore.getState().setStatsOpen(true);
+    expect(uiStore.getState().statsOpen).toBe(true);
+  });
+
+  it('setLowLatency updates lowLatency', () => {
+    uiStore.setState({ lowLatency: false });
+    uiStore.getState().setLowLatency(true);
+    expect(uiStore.getState().lowLatency).toBe(true);
+  });
+
+  it('setSavePauseState updates savePauseState', () => {
+    uiStore.setState({ savePauseState: true });
+    uiStore.getState().setSavePauseState(false);
+    expect(uiStore.getState().savePauseState).toBe(false);
+  });
+
+  it('setSaveQualityState updates saveQualityState', () => {
+    uiStore.setState({ saveQualityState: true });
+    uiStore.getState().setSaveQualityState(false);
+    expect(uiStore.getState().saveQualityState).toBe(false);
+  });
+
+  it('setStreamQualities replaces the entire quality map', () => {
+    uiStore.getState().setStreamQualities({ xqc: '720p60', shroud: '1080p60' });
+    expect(uiStore.getState().streamQualities.xqc).toBe('720p60');
+    expect(uiStore.getState().streamQualities.shroud).toBe('1080p60');
+  });
+
+  it('setStreamlinkStatus updates streamlinkStatus', () => {
+    uiStore.setState({ streamlinkStatus: null });
+    uiStore.getState().setStreamlinkStatus({ available: true, version: '7.0.0' });
+    expect(uiStore.getState().streamlinkStatus?.version).toBe('7.0.0');
+  });
+
+  it('setUpdateInfo updates updateInfo', () => {
+    uiStore.getState().setUpdateInfo({ streamlink: { latestVersion: '7.0.0', releaseUrl: 'https://github.com/r' } });
+    expect(uiStore.getState().updateInfo?.streamlink?.latestVersion).toBe('7.0.0');
+  });
+
+  it('setUpdateReady updates updateReady', () => {
+    uiStore.setState({ updateReady: false });
+    uiStore.getState().setUpdateReady(true);
+    expect(uiStore.getState().updateReady).toBe(true);
+  });
+
+  it('setAppVersion updates appVersion', () => {
+    uiStore.setState({ appVersion: null });
+    uiStore.getState().setAppVersion('1.0.25');
+    expect(uiStore.getState().appVersion).toBe('1.0.25');
+  });
+});

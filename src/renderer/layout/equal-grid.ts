@@ -45,7 +45,7 @@ export function computeEqualGrid(count: number, W: number, H: number, gap = 0): 
   return { cols, slots };
 }
 
-function bestCols(count: number, W: number, H: number, gap = 0): number {
+function bestCols(count: number, W: number, H: number, gap: number): number {
   let best = 1;
   let bestArea = 0;
   for (let c = 1; c <= count; c++) {

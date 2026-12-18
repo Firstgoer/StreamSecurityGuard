@@ -3,6 +3,7 @@ import CopyWebpackPlugin from 'copy-webpack-plugin';
 
 import { rules } from './webpack.rules';
 import { plugins } from './webpack.plugins';
+import { minimizer } from './webpack.minimizer';
 
 export const mainConfig: Configuration = {
   /**
@@ -20,6 +21,7 @@ export const mainConfig: Configuration = {
       patterns: [require.resolve('electron-chrome-web-store/preload')],
     }),
   ],
+  optimization: { minimizer },
   resolve: {
     extensions: ['.js', '.ts', '.jsx', '.tsx', '.css', '.json'],
   },

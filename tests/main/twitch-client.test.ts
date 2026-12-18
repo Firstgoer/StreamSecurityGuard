@@ -1,6 +1,8 @@
 import { EventEmitter } from 'events';
 import { TwitchClient } from '../../src/main/twitch-client';
 import * as https from 'https';
+import { shell } from 'electron';
+import { IPC } from '../../src/shared/ipc-channels';
 
 jest.mock('https');
 
@@ -48,6 +50,9 @@ describe('TwitchClient', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    // clearAllMocks keeps queued mockImplementationOnce entries; drop them so tests can't leak into each other.
+    (https.get as jest.Mock).mockReset();
+    (https.request as jest.Mock).mockReset();
     mockStore.getAuth.mockReturnValue(null);
     mockStore.getPreferences.mockReturnValue({ locale: 'en' });
     client = new TwitchClient(mockStore as any, mockUi as any);
@@ -105,6 +110,27 @@ describe('TwitchClient', () => {
     expect(result?.startedAt).toBe('2024-01-01T12:00:00Z');
   });
 
+  test('validateAndRefresh keeps old refreshToken when response omits refresh_token', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'old', refreshToken: 'original-ref', username: 'u', avatar: '' });
+    (https.get as jest.Mock).mockImplementationOnce(mockStatusGet(401));
+    (https.request as jest.Mock).mockImplementationOnce(
+      mockJsonPost({ access_token: 'new-token' })  // no refresh_token in response
+    );
+
+    await client.validateAndRefresh();
+
+    expect(mockStore.setAuth).toHaveBeenCalledWith(
+      expect.objectContaining({ refreshToken: 'original-ref' })
+    );
+  });
+
+  test('getStreamInfo returns null when API response has no data field', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
+    (https.get as jest.Mock).mockImplementationOnce(mockJsonGet({}));  // no data field
+    const result = await client.getStreamInfo('ch');
+    expect(result).toBeNull();
+  });
+
   test('getFollowingAll returns empty result when not authenticated', async () => {
     mockStore.getAuth.mockReturnValue(null);
     const result = await client.getFollowingAll();
@@ -153,5 +179,338 @@ describe('TwitchClient', () => {
 
     expect(clearSpy).toHaveBeenCalledTimes(1);
     jest.useRealTimers();
+  });
+
+  test('stopFollowingPoll is a no-op when poll was never started', () => {
+    jest.useFakeTimers();
+    const clearSpy = jest.spyOn(global, 'clearInterval');
+    client.stopFollowingPoll();
+    expect(clearSpy).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
+
+  test('validateAndRefresh with successful token refresh updates auth and returns new token', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'old', refreshToken: 'ref', username: 'u', avatar: '' });
+    // Token invalid (401)
+    (https.get as jest.Mock).mockImplementationOnce(mockStatusGet(401));
+    // Successful refresh with new tokens
+    (https.request as jest.Mock).mockImplementationOnce(
+      mockJsonPost({ access_token: 'new-token', refresh_token: 'new-ref' })
+    );
+
+    const result = await client.validateAndRefresh();
+
+    expect(result).toBe('new-token');
+    expect(mockStore.setAuth).toHaveBeenCalledWith(expect.objectContaining({ twitchToken: 'new-token', refreshToken: 'new-ref' }));
+    expect(mockUi.send).toHaveBeenCalledWith(IPC.AUTH_CHANGED, expect.objectContaining({ twitchToken: 'new-token' }));
+  });
+
+  test('getFollowingAll with auth returns live and offline lists', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
+    const user = { data: [{ id: '123', login: 'u', profile_image_url: '' }] };
+    const followed = { data: [
+      { broadcaster_id: '1', broadcaster_login: 'streamer1' },
+      { broadcaster_id: '2', broadcaster_login: 'streamer2' },
+    ] };
+    const live = { data: [{ user_login: 'streamer1', title: 'Playing', viewer_count: 100, started_at: '2024' }] };
+
+    (https.get as jest.Mock)
+      .mockImplementationOnce(mockJsonGet(user))
+      .mockImplementationOnce(mockJsonGet(followed))
+      .mockImplementationOnce(mockJsonGet(live));
+
+    const result = await client.getFollowingAll();
+
+    expect(result.live).toHaveLength(1);
+    expect(result.live[0].login).toBe('streamer1');
+    expect(result.offline).toContain('streamer2');
+  });
+
+  test('getFollowingAll returns empty when followed list is empty', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
+    const user = { data: [{ id: '123', login: 'u', profile_image_url: '' }] };
+    const followed = { data: [] };
+
+    (https.get as jest.Mock)
+      .mockImplementationOnce(mockJsonGet(user))
+      .mockImplementationOnce(mockJsonGet(followed));
+
+    const result = await client.getFollowingAll();
+    expect(result).toEqual({ live: [], offline: [] });
+  });
+
+  test('getFollowingAll returns empty result on error', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
+    (https.get as jest.Mock).mockImplementationOnce((_url: any, _opts: any, _cb: any) => {
+      const req = new EventEmitter();
+      process.nextTick(() => req.emit('error', new Error('network')));
+      return req;
+    });
+
+    const result = await client.getFollowingAll();
+    expect(result).toEqual({ live: [], offline: [] });
+  });
+
+  test('getStreamInfo returns null on error', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
+    (https.get as jest.Mock).mockImplementationOnce((_url: any, _opts: any, _cb: any) => {
+      const req = new EventEmitter();
+      process.nextTick(() => req.emit('error', new Error('network')));
+      return req;
+    });
+    const result = await client.getStreamInfo('ch');
+    expect(result).toBeNull();
+  });
+
+  test('getFollowingLive returns empty array when not authenticated', async () => {
+    mockStore.getAuth.mockReturnValue(null);
+    const result = await client.getFollowingLive();
+    expect(result).toEqual([]);
+  });
+
+  test('getFollowingLive returns empty array when followed list is empty', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
+    const user = { data: [{ id: '123', login: 'u', profile_image_url: '' }] };
+    const followed = { data: [] };
+
+    (https.get as jest.Mock)
+      .mockImplementationOnce(mockJsonGet(user))
+      .mockImplementationOnce(mockJsonGet(followed));
+
+    const result = await client.getFollowingLive();
+    expect(result).toEqual([]);
+  });
+
+  test('getFollowingLive returns live channels with login and title', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
+    const user = { data: [{ id: '123', login: 'u', profile_image_url: '' }] };
+    const followed = { data: [{ broadcaster_id: '1', broadcaster_login: 'streamer1' }] };
+    const live = { data: [{ user_login: 'streamer1', title: 'Playing games', viewer_count: 100, started_at: '2024' }] };
+
+    (https.get as jest.Mock)
+      .mockImplementationOnce(mockJsonGet(user))
+      .mockImplementationOnce(mockJsonGet(followed))
+      .mockImplementationOnce(mockJsonGet(live));
+
+    const result = await client.getFollowingLive();
+    expect(result).toHaveLength(1);
+    expect(result[0].login).toBe('streamer1');
+    expect(result[0].title).toBe('Playing games');
+  });
+
+  test('getFollowingLive returns empty array on network error', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
+    (https.get as jest.Mock).mockImplementationOnce((_url: any, _opts: any, _cb: any) => {
+      const req = new EventEmitter();
+      process.nextTick(() => req.emit('error', new Error('network')));
+      return req;
+    });
+    const result = await client.getFollowingLive();
+    expect(result).toEqual([]);
+  });
+
+  test('startFollowingPoll timer fires callback and sends FOLLOWING_LIST', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick'] });
+
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
+    const user = { data: [{ id: '123', login: 'u', profile_image_url: '' }] };
+    const followed = { data: [{ broadcaster_id: '1', broadcaster_login: 'streamer1' }] };
+    const live = { data: [{ user_login: 'streamer1', title: 'Live', viewer_count: 100, started_at: '2024' }] };
+
+    (https.get as jest.Mock)
+      .mockImplementationOnce(mockJsonGet(user))
+      .mockImplementationOnce(mockJsonGet(followed))
+      .mockImplementationOnce(mockJsonGet(live));
+
+    client.startFollowingPoll();
+
+    // Fire the 60-second interval and let async microtasks drain
+    await jest.advanceTimersByTimeAsync(60_001);
+
+    expect(mockUi.send).toHaveBeenCalledWith(IPC.FOLLOWING_LIST, ['streamer1']);
+    jest.useRealTimers();
+  });
+
+  describe('device code login', () => {
+    const DEVICE = {
+      device_code: 'dev-code',
+      user_code: 'ABCDEFGH',
+      verification_uri: 'https://www.twitch.tv/activate?public=true&device-code=ABCDEFGH',
+      expires_in: 1800,
+      interval: 5,
+    };
+    const USER = { data: [{ id: '42', login: 'newuser', profile_image_url: 'https://example.com/img.jpg' }] };
+
+    beforeEach(() => { jest.useFakeTimers({ doNotFake: ['nextTick'] }); });
+    afterEach(() => { client.cancelLogin(); jest.useRealTimers(); });
+
+    function failingRequest() {
+      const req: { on: jest.Mock; write: jest.Mock; end: jest.Mock } = { on: jest.fn(), write: jest.fn(), end: jest.fn() };
+      req.on.mockImplementation((ev: string, cb: (e: Error) => void) => {
+        if (ev === 'error') process.nextTick(() => cb(new Error('net')));
+        return req;
+      });
+      return req;
+    }
+
+    function queuePosts(...responses: unknown[]): Record<string, string>[] {
+      const bodies: Record<string, string>[] = [];
+      const mock = https.request as jest.Mock;
+      for (const data of responses) {
+        mock.mockImplementationOnce((opts: { path: string }, cb: (res: EventEmitter) => void) => {
+          const res = new EventEmitter();
+          cb(res);
+          process.nextTick(() => { res.emit('data', JSON.stringify(data)); res.emit('end'); });
+          return {
+            on: jest.fn(),
+            write: (payload: string) => bodies.push({ _path: opts.path, ...Object.fromEntries(new URLSearchParams(payload)) }),
+            end: jest.fn(),
+          };
+        });
+      }
+      return bodies;
+    }
+
+    test('requests a device code without a client secret, returns it for display, and does not open the browser', async () => {
+      const bodies = queuePosts(DEVICE);
+      const info = await client.startLoginFlow();
+
+      expect(info).toEqual({ userCode: 'ABCDEFGH', verificationUri: DEVICE.verification_uri, expiresIn: 1800 });
+      expect(bodies[0]._path).toBe('/oauth2/device');
+      expect(bodies[0].scopes).toBe('user:read:follows chat:read');
+      expect(bodies[0]).not.toHaveProperty('client_secret');
+      expect(shell.openExternal).not.toHaveBeenCalled(); // the user opens the page via the Settings button
+    });
+
+    test('returns null when the device code request is rejected', async () => {
+      queuePosts({ status: 400, message: 'invalid client' });
+      expect(await client.startLoginFlow()).toBeNull();
+      expect(shell.openExternal).not.toHaveBeenCalled();
+    });
+
+    test('returns null when the device code request errors', async () => {
+      (https.request as jest.Mock).mockImplementationOnce(failingRequest);
+      expect(await client.startLoginFlow()).toBeNull();
+    });
+
+    test('polls while pending, then stores auth on approval', async () => {
+      const bodies = queuePosts(
+        DEVICE,
+        { status: 400, message: 'authorization_pending' },
+        { access_token: 'acc', refresh_token: 'ref', expires_in: 14400 },
+      );
+      (https.get as jest.Mock).mockImplementationOnce(mockJsonGet(USER));
+
+      await client.startLoginFlow();
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(mockStore.setAuth).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(5000);
+
+      expect(bodies[1]).toMatchObject({
+        _path: '/oauth2/token',
+        device_code: 'dev-code',
+        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+      });
+      expect(bodies[1]).not.toHaveProperty('client_secret');
+      const auth = { twitchToken: 'acc', refreshToken: 'ref', username: 'newuser', avatar: 'https://example.com/img.jpg' };
+      expect(mockStore.setAuth).toHaveBeenCalledWith(auth);
+      expect(mockUi.send).toHaveBeenCalledWith(IPC.AUTH_CHANGED, auth);
+    });
+
+    test('backs off by 5s on slow_down', async () => {
+      queuePosts(DEVICE, { status: 400, message: 'slow_down' }, { status: 400, message: 'authorization_pending' });
+      await client.startLoginFlow();
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(https.request).toHaveBeenCalledTimes(2);
+      await jest.advanceTimersByTimeAsync(9000);
+      expect(https.request).toHaveBeenCalledTimes(2);
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(https.request).toHaveBeenCalledTimes(3);
+    });
+
+    test('keeps polling after a transient network error', async () => {
+      queuePosts(DEVICE);
+      (https.request as jest.Mock).mockImplementationOnce(failingRequest);
+      queuePosts({ status: 400, message: 'authorization_pending' });
+      await client.startLoginFlow();
+      await jest.advanceTimersByTimeAsync(10_000);
+      expect(https.request).toHaveBeenCalledTimes(3);
+      expect(mockUi.send).not.toHaveBeenCalledWith(IPC.AUTH_LOGIN_FAILED);
+    });
+
+    test('sends AUTH_LOGIN_FAILED on an unrecognised error and stops polling', async () => {
+      queuePosts(DEVICE, { status: 400, message: 'invalid device code' });
+      await client.startLoginFlow();
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(mockUi.send).toHaveBeenCalledWith(IPC.AUTH_LOGIN_FAILED);
+      await jest.advanceTimersByTimeAsync(30_000);
+      expect(https.request).toHaveBeenCalledTimes(2);
+    });
+
+    test('sends AUTH_LOGIN_FAILED when fetching the user fails after approval', async () => {
+      queuePosts(DEVICE, { access_token: 'acc', refresh_token: 'ref' });
+      (https.get as jest.Mock).mockImplementationOnce(mockJsonGet({ data: [] }));
+      await client.startLoginFlow();
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(mockStore.setAuth).not.toHaveBeenCalled();
+      expect(mockUi.send).toHaveBeenCalledWith(IPC.AUTH_LOGIN_FAILED);
+    });
+
+    test('sends AUTH_LOGIN_FAILED once the code expires', async () => {
+      const pending = { status: 400, message: 'authorization_pending' };
+      queuePosts({ ...DEVICE, expires_in: 10 }, pending, pending);
+      await client.startLoginFlow();
+      await jest.advanceTimersByTimeAsync(15_000);
+      expect(mockUi.send).toHaveBeenCalledWith(IPC.AUTH_LOGIN_FAILED);
+      expect(https.request).toHaveBeenCalledTimes(2);
+    });
+
+    test('cancelLogin stops polling silently', async () => {
+      queuePosts(DEVICE);
+      await client.startLoginFlow();
+      client.cancelLogin();
+      await jest.advanceTimersByTimeAsync(30_000);
+      expect(https.request).toHaveBeenCalledTimes(1);
+      expect(mockUi.send).not.toHaveBeenCalled();
+    });
+
+    test('ignores a poll response that arrives after cancel', async () => {
+      queuePosts(DEVICE, { access_token: 'acc', refresh_token: 'ref' });
+      await client.startLoginFlow();
+      jest.advanceTimersByTime(5000); // fires the poll; response is still in flight
+      client.cancelLogin();
+      await new Promise(r => process.nextTick(r));
+      await jest.advanceTimersByTimeAsync(0);
+      expect(mockStore.setAuth).not.toHaveBeenCalled();
+    });
+  });
+
+  test('validateAndRefresh refreshes without a client secret', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'old', refreshToken: 'r1', username: 'u', avatar: '' });
+    (https.get as jest.Mock).mockImplementationOnce(mockStatusGet(401));
+    let body = '';
+    (https.request as jest.Mock).mockImplementationOnce((_opts: unknown, cb: (res: EventEmitter) => void) => {
+      const res = new EventEmitter();
+      cb(res);
+      process.nextTick(() => { res.emit('data', JSON.stringify({ access_token: 'new', refresh_token: 'r2' })); res.emit('end'); });
+      return { on: jest.fn(), write: (p: string) => { body = p; }, end: jest.fn() };
+    });
+    await client.validateAndRefresh();
+    const params = new URLSearchParams(body);
+    expect(params.get('grant_type')).toBe('refresh_token');
+    expect(params.get('refresh_token')).toBe('r1');
+    expect(params.has('client_secret')).toBe(false);
+  });
+
+  test('concurrent validateAndRefresh calls share one refresh (single-use refresh tokens)', async () => {
+    mockStore.getAuth.mockReturnValue({ twitchToken: 'old', refreshToken: 'r1', username: 'u', avatar: '' });
+    (https.get as jest.Mock).mockImplementationOnce(mockStatusGet(401));
+    (https.request as jest.Mock).mockImplementationOnce(mockJsonPost({ access_token: 'new', refresh_token: 'r2' }));
+
+    const [a, b] = await Promise.all([client.validateAndRefresh(), client.validateAndRefresh()]);
+
+    expect(a).toBe('new');
+    expect(b).toBe('new');
+    expect(https.request).toHaveBeenCalledTimes(1);
   });
 });

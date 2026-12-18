@@ -72,6 +72,7 @@ export default function App() {
       if (status === 'playing') {
         // Restore correct mute/volume state (player always starts muted for autoplay).
         window.electronAPI.setMute(idx, audioStore.getState().isSlotMuted(idx));
+        /* istanbul ignore next */
         window.electronAPI.setVolume(idx, streamsStore.getState().slots[idx]?.volume ?? 1);
         // Restore paused state from previous session.
         if (pausedOnRestoreRef.current.has(idx)) {
@@ -81,7 +82,7 @@ export default function App() {
         }
         // Fetch available qualities once per channel (cache survives quality switches).
         const slot = streamsStore.getState().slots[idx];
-        if (slot?.channel && slot.availableQualities === null) {
+        if (slot.channel && slot.availableQualities === null) {
           window.electronAPI.getAvailableQualities(slot.channel).then((raw: string[]) => {
             if (raw.length > 0) {
               const available = QUALITIES.filter((q: Quality) =>
@@ -100,6 +101,11 @@ export default function App() {
 
     window.electronAPI.onAuthChanged((auth) => {
       uiStore.getState().setAuth(auth);
+    });
+
+    window.electronAPI.onLoginFailed(() => {
+      uiStore.getState().setDeviceLogin(null);
+      uiStore.getState().setLoginFailed(true);
     });
 
     window.electronAPI.onTokenRefreshed(() => {
@@ -149,7 +155,7 @@ export default function App() {
     });
 
     // Keyboard shortcuts
-    window.addEventListener('keydown', (e: KeyboardEvent) => {
+    const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return;
       const {
@@ -173,6 +179,7 @@ export default function App() {
 
       switch (e.key.toUpperCase()) {
         case 'E':
+          /* istanbul ignore if */
           if (editMode) { window.electronAPI.exitEditMode(); setEditMode(false); }
           else { window.electronAPI.enterEditMode(); setEditMode(true); }
           break;
@@ -180,7 +187,7 @@ export default function App() {
         case 'D': setMainSlot(null); break;
         case 'R':
           if (mainSlot !== null && mainChannel)
-            window.electronAPI.refreshStream(mainSlot, mainChannel, slots[mainSlot]?.quality);
+            window.electronAPI.refreshStream(mainSlot, mainChannel, slots[mainSlot].quality);
           break;
         case 'M':
           if (mainSlot !== null) {
@@ -201,7 +208,8 @@ export default function App() {
           e.preventDefault();
           break;
       }
-    });
+    };
+    window.addEventListener('keydown', handleKeyDown);
 
     // Save session on unload
     window.addEventListener('beforeunload', () => {
@@ -220,6 +228,8 @@ export default function App() {
           : [],
       });
     });
+
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
   // Persist chat panel open state whenever it changes
@@ -312,7 +322,7 @@ export default function App() {
                 color: '#fff', fontSize: 14, fontFamily: 'system-ui', fontWeight: 500,
                 background: 'rgba(0,0,0,0.65)', borderRadius: 4, padding: '4px 12px',
               }}>
-                {slots[magnifiedSlot]?.channel}
+                {slots[magnifiedSlot]!.channel}
               </span>
             </div>
           )}

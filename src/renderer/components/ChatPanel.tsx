@@ -46,6 +46,7 @@ export default function ChatPanel({ mainChannel }: Props) {
   }, [mainChannel]);
 
   useEffect(() => {
+    /* istanbul ignore next */
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 

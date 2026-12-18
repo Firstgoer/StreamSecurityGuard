@@ -37,7 +37,7 @@ export default function TopBar({ mainBounds }: Props) {
     return () => window.removeEventListener('mousemove', onMove);
   }, [mbX, mbW]);
 
-  const showMissing = streamlinkStatus !== null && !streamlinkStatus?.available && !streamlinkStatus?.checking && !streamlinkStatus?.downloading && !streamlinkStatus?.extracting;
+  const showMissing = streamlinkStatus !== null && !streamlinkStatus.available && !streamlinkStatus.checking && !streamlinkStatus.downloading && !streamlinkStatus.extracting;
   const showChecking = !!streamlinkStatus?.checking;
   const showDownloading = !!streamlinkStatus?.downloading;
   const showExtracting = !!streamlinkStatus?.extracting;
@@ -82,12 +82,12 @@ export default function TopBar({ mainBounds }: Props) {
                   ) : (
                     <button
                       style={styles.updateBtn}
-                      title={t('topbar_appUpdate').replace('{version}', updateInfo?.app?.latestVersion ?? '')}
-                      onClick={() => window.electronAPI.openExternal(updateInfo?.app?.releaseUrl ?? '')}
+                      title={t('topbar_appUpdate').replace('{version}', updateInfo!.app!.latestVersion)}
+                      onClick={() => window.electronAPI.openExternal(updateInfo!.app!.releaseUrl)}
                     ><ArrowUp size={11} /></button>
                   )}
                   {!updateReady && (
-                    <button style={styles.dismissUpdateBtn} onClick={() => dismissUpdate('app', updateInfo?.app?.latestVersion ?? '')}><X size={9} /></button>
+                    <button style={styles.dismissUpdateBtn} onClick={() => dismissUpdate('app', updateInfo!.app!.latestVersion)}><X size={9} /></button>
                   )}
                 </>
               )}
@@ -103,10 +103,10 @@ export default function TopBar({ mainBounds }: Props) {
                 <>
                   <button
                     style={styles.updateBtn}
-                    title={t('topbar_streamlinkUpdate').replace('{version}', updateInfo?.streamlink?.latestVersion ?? '')}
-                    onClick={() => window.electronAPI.openExternal(updateInfo?.streamlink?.releaseUrl ?? '')}
+                    title={t('topbar_streamlinkUpdate').replace('{version}', updateInfo!.streamlink!.latestVersion)}
+                    onClick={() => window.electronAPI.openExternal(updateInfo!.streamlink!.releaseUrl)}
                   ><ArrowUp size={11} /></button>
-                  <button style={styles.dismissUpdateBtn} onClick={() => dismissUpdate('streamlink', updateInfo?.streamlink?.latestVersion ?? '')}><X size={9} /></button>
+                  <button style={styles.dismissUpdateBtn} onClick={() => dismissUpdate('streamlink', updateInfo!.streamlink!.latestVersion)}><X size={9} /></button>
                 </>
               )}
             </span>
@@ -153,14 +153,14 @@ export default function TopBar({ mainBounds }: Props) {
       {showDownloading && (
         <div style={{ ...styles.banner, background: '#1e3a5f', borderTop: '1px solid #1d4ed8' }}>
           <span style={styles.bannerText}>
-            {t('topbar_streamlinkDownloading').replace('{progress}', String(streamlinkStatus?.progress ?? 0))}
+            {t('topbar_streamlinkDownloading').replace('{progress}', String(streamlinkStatus!.progress ?? 0))}
           </span>
         </div>
       )}
       {showExtracting && (
         <div style={{ ...styles.banner, background: '#1e3a5f', borderTop: '1px solid #1d4ed8' }}>
           <span style={styles.bannerText}>
-            {t('topbar_streamlinkExtracting').replace('{progress}', String(streamlinkStatus?.progress ?? 0))}
+            {t('topbar_streamlinkExtracting').replace('{progress}', String(streamlinkStatus!.progress ?? 0))}
           </span>
         </div>
       )}

@@ -1,7 +1,7 @@
 import 'electron-log/preload';
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from './shared/ipc-channels';
-import type {SlotBounds, Quality, AudioMode, Session, Preset, Preferences} from './shared/types';
+import type {SlotBounds, Quality, AudioMode, Session, Preset, Preferences, DeviceCodeInfo} from './shared/types';
 import type {AuthInfo, StreamlinkStatus, UpdateInfo} from "./renderer/store/ui-store";
 
 const electronApi = {
@@ -63,34 +63,49 @@ const electronApi = {
 
   // Auth
   getAuth:      () => ipcRenderer.invoke(IPC.AUTH_GET),
-  login:        () => ipcRenderer.invoke(IPC.AUTH_LOGIN),
+  login:        (): Promise<DeviceCodeInfo | null> => ipcRenderer.invoke(IPC.AUTH_LOGIN),
+  cancelLogin:  () => ipcRenderer.invoke(IPC.AUTH_LOGIN_CANCEL),
   logout:       () => ipcRenderer.invoke(IPC.AUTH_LOGOUT),
   getFollowing: (): Promise<{ live: { login: string; title: string }[]; offline: string[] }> => ipcRenderer.invoke(IPC.GET_FOLLOWING),
 
   // Push events: main → renderer
-  onStreamStatus:   (cb: (slotIndex: number, status: string) => void) =>
-      ipcRenderer.on(IPC.STREAM_STATUS, (_e, idx, status) => cb(idx, status)),
-  onStreamDelay:    (cb: (slotIndex: number, delay: number) => void) =>
-      ipcRenderer.on(IPC.STREAM_DELAY, (_e, idx, delay) => cb(idx, delay)),
-  onStreamStats:    (cb: (slotIndex: number, stats: { width: number; height: number; bufferLength: number; bandwidth: number }) => void) =>
-      ipcRenderer.on(IPC.STREAM_STATS, (_e, idx, stats) => cb(idx, stats)),
-  onAuthChanged:    (cb: (auth: AuthInfo) => void) =>
-      ipcRenderer.on(IPC.AUTH_CHANGED, (_e, auth) => cb(auth)),
-  onTokenRefreshed: (cb: () => void) =>
-      ipcRenderer.on(IPC.TOKEN_REFRESHED, () => cb()),
-  onFollowingList:  (cb: (channels: string[]) => void) =>
-      ipcRenderer.on(IPC.FOLLOWING_LIST, (_e, channels) => cb(channels)),
-  onPrefsInit:      (cb: (prefs: Preferences, presets: Preset[], streamQualities: Record<string, Quality>, appVersion: string, appliedHardwareAcceleration: boolean) => void) =>
-      ipcRenderer.on('prefs:init', (_e, prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration) => cb(prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration)),
-  onStreamlinkStatus: (cb: (status: StreamlinkStatus) => void) =>
-      ipcRenderer.on(IPC.STREAMLINK_STATUS, (_e, status) => cb(status)),
-  onUpdateAvailable: (cb: (info: { app?: UpdateInfo; streamlink?: UpdateInfo }) => void) =>
-      ipcRenderer.on(IPC.UPDATE_AVAILABLE, (_e, info) => cb(info)),
-  onUpdateReady: (cb: () => void) =>
-      ipcRenderer.on(IPC.UPDATE_READY, () => cb()),
+  onStreamStatus:   (cb: (slotIndex: number, status: string) => void) => {
+      ipcRenderer.on(IPC.STREAM_STATUS, (_e, idx, status) => cb(idx, status));
+    },
+  onStreamDelay:    (cb: (slotIndex: number, delay: number) => void) => {
+      ipcRenderer.on(IPC.STREAM_DELAY, (_e, idx, delay) => cb(idx, delay));
+    },
+  onStreamStats:    (cb: (slotIndex: number, stats: { width: number; height: number; bufferLength: number; bandwidth: number }) => void) => {
+      ipcRenderer.on(IPC.STREAM_STATS, (_e, idx, stats) => cb(idx, stats));
+    },
+  onAuthChanged:    (cb: (auth: AuthInfo) => void) => {
+      ipcRenderer.on(IPC.AUTH_CHANGED, (_e, auth) => cb(auth));
+    },
+  onLoginFailed:    (cb: () => void) => {
+      ipcRenderer.on(IPC.AUTH_LOGIN_FAILED, () => cb());
+    },
+  onTokenRefreshed: (cb: () => void) => {
+      ipcRenderer.on(IPC.TOKEN_REFRESHED, () => cb());
+    },
+  onFollowingList:  (cb: (channels: string[]) => void) => {
+      ipcRenderer.on(IPC.FOLLOWING_LIST, (_e, channels) => cb(channels));
+    },
+  onPrefsInit:      (cb: (prefs: Preferences, presets: Preset[], streamQualities: Record<string, Quality>, appVersion: string, appliedHardwareAcceleration: boolean) => void) => {
+      ipcRenderer.on('prefs:init', (_e, prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration) => cb(prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration));
+    },
+  onStreamlinkStatus: (cb: (status: StreamlinkStatus) => void) => {
+      ipcRenderer.on(IPC.STREAMLINK_STATUS, (_e, status) => cb(status));
+    },
+  onUpdateAvailable: (cb: (info: { app?: UpdateInfo; streamlink?: UpdateInfo }) => void) => {
+      ipcRenderer.on(IPC.UPDATE_AVAILABLE, (_e, info) => cb(info));
+    },
+  onUpdateReady: (cb: () => void) => {
+      ipcRenderer.on(IPC.UPDATE_READY, () => cb());
+    },
   installUpdate: () => ipcRenderer.invoke(IPC.INSTALL_UPDATE),
 
   openExternal: (url: string) => ipcRenderer.invoke(IPC.OPEN_EXTERNAL, url),
+  copyText:     (text: string) => ipcRenderer.invoke(IPC.CLIPBOARD_WRITE, text),
   chatUpdate: (args: { open: boolean; channel: string | null; x: number; y: number; width: number; height: number }) =>
       ipcRenderer.invoke(IPC.CHAT_UPDATE, args),
   setModalOpen: (open: boolean) => ipcRenderer.invoke(IPC.SET_MODAL_OPEN, open),

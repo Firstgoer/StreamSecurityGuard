@@ -36,6 +36,12 @@ export interface Preset {
   slotCount: number;
 }
 
+export interface DeviceCodeInfo {
+  userCode: string;
+  verificationUri: string;
+  expiresIn: number;
+}
+
 export interface Preferences {
   chatPanelOpen: boolean;
   defaultQuality: Quality;

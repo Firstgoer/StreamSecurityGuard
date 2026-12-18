@@ -89,6 +89,14 @@ export const ru: Translations = {
   settings_logout: 'Выйти',
   settings_connectTwitch: 'Подключить Twitch',
   settings_connectTwitchDesc: 'Включает: список подписок, информацию о стримах и подсказки каналов.',
+  settings_deviceCodePrompt: 'Введите этот код на странице активации Twitch:',
+  settings_deviceCodeOpen: 'Открыть twitch.tv/activate',
+  settings_deviceCodeWaiting: 'Ожидание подтверждения…',
+  settings_deviceCodeCancel: 'Отмена',
+  settings_deviceCodeCopy: 'Скопировать код',
+  settings_deviceCodeCopyLink: 'Скопировать ссылку',
+  settings_copied: 'Скопировано',
+  settings_loginFailed: 'Вход не удался или код истёк. Попробуйте снова.',
   settings_addPresets: 'Добавить список',
 
   // ImportPresetModal
@@ -137,9 +145,4 @@ export const ru: Translations = {
   topbar_live: '{n} в эфире',
   topbar_paused: '{n} на паузе',
 
-  // OAuth callback page
-  oauth_success: 'Twitch подключён!',
-  oauth_successSub: 'Можете вернуться в StreamSecurityGuard.',
-  oauth_error: 'Вход отменён или не удался.',
-  oauth_errorSub: 'Закройте вкладку и попробуйте снова.',
 };

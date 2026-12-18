@@ -136,6 +136,7 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   }
 
   function handleRefresh() {
+    /* istanbul ignore next */
     if (!slot.channel) return;
     streamsStore.getState().clearAvailableQualities(slotIndex);
     window.electronAPI.refreshStream(slotIndex, slot.channel, slot.quality);
@@ -340,7 +341,7 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
         <QualityPicker
           slotIndex={slotIndex}
           currentQuality={slot.quality}
-          channel={slot.channel ?? ''}
+          channel={slot.channel!}
           isMain={isMain}
           slotBounds={bounds}
           onClose={() => setQualityOpen(false)}

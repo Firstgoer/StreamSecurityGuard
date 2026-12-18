@@ -11,6 +11,7 @@ import { UpdateChecker } from './main/update-checker';
 import { ChatManager } from './main/chat-manager';
 import { SessionStore } from './main/session-store';
 import { TwitchClient } from './main/twitch-client';
+import { detectLocale } from './main/detect-locale';
 import { registerIpcHandlers } from './main/ipc-handlers';
 import { IPC } from './shared/ipc-channels';
 
@@ -60,8 +61,9 @@ function createWindow() {
 
   const store = new SessionStore();
   if (!store.getPreferences().locale) {
-    const detected = app.getLocale().startsWith('ru') ? 'ru' : 'en';
-    store.setLocale(detected);
+    // First launch: follow the OS language list. app.getLocale() is Chromium's UI locale,
+    // which on macOS often reports en-US even when the system language is Russian.
+    store.setLocale(detectLocale([...app.getPreferredSystemLanguages(), app.getLocale()]));
   }
   const slm = new StreamlinkManager();
   slm.setToken(store.getAuth()?.twitchToken ?? '');
@@ -113,17 +115,19 @@ function createWindow() {
       autoUpdater.autoDownload = true;
       autoUpdater.autoInstallOnAppQuit = true;
       // Set feed URL explicitly — `--prepackaged` skips the step that writes app-update.yml.
+      // Must match `publish` in electron-builder.yml. Builds up to 1.0.25 read the old
+      // StreamSecurityGuard-releases repo; its last release (1.0.26) moved them here.
       autoUpdater.setFeedURL({
         provider: 'github',
         owner: 'Firstgoer',
-        repo: 'StreamSecurityGuard-releases',
+        repo: 'StreamSecurityGuard',
       });
       autoUpdater.on('update-available', (info) => {
         try {
           uiShell.webContents.send(IPC.UPDATE_AVAILABLE, {
             app: {
               latestVersion: info.version,
-              releaseUrl: `https://github.com/Firstgoer/StreamSecurityGuard-releases/releases/tag/v${info.version}`,
+              releaseUrl: `https://github.com/Firstgoer/StreamSecurityGuard/releases/tag/v${info.version}`,
             },
           });
         } catch { /* renderer closed */ }

@@ -1,5 +1,6 @@
 import { WebContentsManager } from '../../src/main/webcontents-manager';
 import { WebContentsView, BrowserWindow } from 'electron';
+import { IPC } from '../../src/shared/ipc-channels';
 
 (global as any).STREAM_VIEW_WEBPACK_ENTRY = 'stream://view';
 (global as any).STREAM_VIEW_PRELOAD_WEBPACK_ENTRY = 'stream://preload';
@@ -117,5 +118,64 @@ describe('WebContentsManager', () => {
     wcm.updateAllBounds({ 0: { x: 50, y: 50, width: 400, height: 225 } });
     wcm.demagnify(0);
     expect(view.setBounds).toHaveBeenLastCalledWith({ x: 50, y: 50, width: 400, height: 225 });
+  });
+
+  test('pauseAll sends PLAYER_PAUSE to all active views', () => {
+    const v0 = wcm.createView(0);
+    const v1 = wcm.createView(1);
+    wcm.pauseAll();
+    expect(v0.webContents.send).toHaveBeenCalledWith(IPC.PLAYER_PAUSE);
+    expect(v1.webContents.send).toHaveBeenCalledWith(IPC.PLAYER_PAUSE);
+  });
+
+  test('resumeAll sends PLAYER_RESUME to all active views', () => {
+    const v0 = wcm.createView(0);
+    const v1 = wcm.createView(1);
+    wcm.resumeAll();
+    expect(v0.webContents.send).toHaveBeenCalledWith(IPC.PLAYER_RESUME);
+    expect(v1.webContents.send).toHaveBeenCalledWith(IPC.PLAYER_RESUME);
+  });
+
+  test('destroyAll removes all views and clears internal map', () => {
+    wcm.createView(0);
+    wcm.createView(1);
+    expect(children.length).toBe(3); // uiShell + 2 views
+    wcm.destroyAll();
+    expect(wcm.getView(0)).toBeUndefined();
+    expect(wcm.getView(1)).toBeUndefined();
+    expect(children.length).toBe(1); // only uiShell remains
+  });
+
+  test('destroyView skips removeChildView when window is already destroyed', () => {
+    wcm.createView(0);
+    (win.isDestroyed as jest.Mock).mockReturnValue(true);
+    wcm.destroyView(0);
+    expect(win.contentView.removeChildView).not.toHaveBeenCalled();
+    expect(wcm.getView(0)).toBeUndefined();
+  });
+
+  test('magnify is a no-op for unknown slot', () => {
+    expect(() => wcm.magnify(99, { x: 0, y: 0, width: 100, height: 100 })).not.toThrow();
+  });
+
+  test('demagnify is a no-op when no known bounds', () => {
+    const view = wcm.createView(0);
+    // No setBounds called yet, so knownBounds is empty
+    wcm.demagnify(0);
+    expect(view.setBounds).not.toHaveBeenCalled();
+  });
+
+  test('createView applies pre-existing knownBounds to the new view', () => {
+    wcm.setBounds(0, { x: 10, y: 20, width: 100, height: 50 });
+    const view = wcm.createView(0);
+    expect(view.setBounds).toHaveBeenCalledWith({ x: 10, y: 20, width: 100, height: 50 });
+  });
+
+  test('setBounds when no view exists for slot stores bounds without throwing', () => {
+    expect(() => wcm.setBounds(99, { x: 0, y: 0, width: 100, height: 50 })).not.toThrow();
+  });
+
+  test('demagnify is a no-op for slot with no view', () => {
+    expect(() => wcm.demagnify(99)).not.toThrow();
   });
 });

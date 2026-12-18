@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { Preset, Quality } from '../../shared/types';
+import { DeviceCodeInfo, Preset, Quality } from '../../shared/types';
 
 export interface StreamlinkStatus {
   available: boolean;
@@ -31,6 +31,8 @@ interface UiState {
   statsOpen:      boolean;
   magnifiedSlot:  number | null;
   auth:           AuthInfo | null;
+  deviceLogin:    DeviceCodeInfo | null;
+  loginFailed:    boolean;
   presets:        Preset[];
   lowLatency:       boolean;
   savePauseState:   boolean;
@@ -52,6 +54,8 @@ interface UiState {
   setStatsOpen:           (v: boolean) => void;
   setMagnifiedSlot:       (idx: number | null) => void;
   setAuth:                (auth: AuthInfo | null) => void;
+  setDeviceLogin:         (info: DeviceCodeInfo | null) => void;
+  setLoginFailed:         (v: boolean) => void;
   setPresets:             (presets: Preset[]) => void;
   setLowLatency:          (v: boolean) => void;
   setSavePauseState:      (v: boolean) => void;
@@ -79,6 +83,8 @@ export const uiStore = create<UiState>((set, get) => ({
   statsOpen:      false,
   magnifiedSlot:  null,
   auth:             null,
+  deviceLogin:      null,
+  loginFailed:      false,
   presets:          [],
   lowLatency:       false,
   savePauseState:   true,
@@ -99,7 +105,9 @@ export const uiStore = create<UiState>((set, get) => ({
   setImportOpen:          (importOpen) => set({ importOpen }),
   setStatsOpen:           (statsOpen) => set({ statsOpen }),
   setMagnifiedSlot:       (magnifiedSlot) => set({ magnifiedSlot }),
-  setAuth:                (auth) => set({ auth }),
+  setAuth:                (auth) => set(auth ? { auth, deviceLogin: null, loginFailed: false } : { auth }),
+  setDeviceLogin:         (deviceLogin) => set({ deviceLogin }),
+  setLoginFailed:         (loginFailed) => set({ loginFailed }),
   setPresets:             (presets) => set({ presets }),
   setLowLatency:          (lowLatency) => set({ lowLatency }),
   setSavePauseState:      (savePauseState) => set({ savePauseState }),

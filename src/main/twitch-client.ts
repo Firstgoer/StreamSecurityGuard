@@ -1,26 +1,35 @@
-import { WebContents, shell } from 'electron';
-import * as crypto from 'crypto';
-import * as http from 'http';
+import { WebContents } from 'electron';
 import * as https from 'https';
 import { SessionStore } from './session-store';
 import { IPC } from '../shared/ipc-channels';
-import { en, ru } from '../shared/i18n';
+import { DeviceCodeInfo } from '../shared/types';
 
 interface HelixResponse<T> { data: T[] }
 interface HelixFollowEntry { broadcaster_id: string; broadcaster_login: string }
 interface HelixStreamEntry { user_login: string; title: string; viewer_count: number; started_at: string }
 interface HelixUserEntry { id: string; login: string; profile_image_url: string }
-interface TokenResponse { access_token?: string; refresh_token?: string }
+interface TokenResponse { access_token?: string; refresh_token?: string; message?: string }
+interface DeviceCodeResponse {
+  device_code?: string;
+  user_code?: string;
+  verification_uri?: string;
+  expires_in?: number;
+  interval?: number;
+  message?: string;
+}
 
+// The Twitch app must be registered with client type "Public": the client ID is
+// shipped in the app and no client secret exists (a desktop app can't keep one).
+/* istanbul ignore next */
 const CLIENT_ID = process.env.TWITCH_CLIENT_ID ?? 'TWITCH_CLIENT_ID';
-const CLIENT_SECRET = process.env.TWITCH_CLIENT_SECRET ?? 'TWITCH_CLIENT_SECRET';
-const REDIRECT_URI = 'http://localhost:17817/';
 const SCOPES = 'user:read:follows chat:read';
 
 export class TwitchClient {
   private store: SessionStore;
   private ui: WebContents;
-  private pendingVerifier: string | null = null;
+  private refreshInFlight: Promise<string> | null = null;
+  private loginGeneration = 0;
+  private loginPollTimer: ReturnType<typeof setTimeout> | null = null;
   private followingPollTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(store: SessionStore, ui: WebContents) {
@@ -28,7 +37,16 @@ export class TwitchClient {
     this.ui = ui;
   }
 
-  async validateAndRefresh(): Promise<string> {
+  // Public-client refresh tokens are single-use, so concurrent callers (e.g. several
+  // slots hitting an auth error at once) must share one refresh, not race with it.
+  validateAndRefresh(): Promise<string> {
+    if (!this.refreshInFlight) {
+      this.refreshInFlight = this.doValidateAndRefresh().finally(() => { this.refreshInFlight = null; });
+    }
+    return this.refreshInFlight;
+  }
+
+  private async doValidateAndRefresh(): Promise<string> {
     const auth = this.store.getAuth();
     if (!auth) return '';
 
@@ -39,7 +57,6 @@ export class TwitchClient {
     try {
       const tokens = await this.post<TokenResponse>('https://id.twitch.tv/oauth2/token', {
         client_id: CLIENT_ID,
-        client_secret: CLIENT_SECRET,
         grant_type: 'refresh_token',
         refresh_token: auth.refreshToken,
       });
@@ -73,77 +90,111 @@ export class TwitchClient {
     });
   }
 
-  async startLoginFlow(): Promise<void> {
-    const verifier = crypto.randomBytes(32).toString('base64url');
-    const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
-    this.pendingVerifier = verifier;
+  // Device Code Grant Flow: no client secret, no local redirect server.
+  // Returns the code to show the user; polling continues in the background and
+  // ends with AUTH_CHANGED (success) or AUTH_LOGIN_FAILED (expired/denied/error).
+  async startLoginFlow(): Promise<DeviceCodeInfo | null> {
+    this.cancelLogin();
+    const gen = ++this.loginGeneration;
 
-    const params = new URLSearchParams({
-      client_id: CLIENT_ID,
-      redirect_uri: REDIRECT_URI,
-      response_type: 'code',
-      scope: SCOPES,
-      code_challenge: challenge,
-      code_challenge_method: 'S256',
-    });
+    let device: DeviceCodeResponse;
+    try {
+      device = await this.post<DeviceCodeResponse>('https://id.twitch.tv/oauth2/device', {
+        client_id: CLIENT_ID,
+        scopes: SCOPES,
+      });
+    } catch (err) {
+      console.error('[twitch] device code request failed:', (err as Error).message);
+      return null;
+    }
+    if (!device.device_code || !device.user_code || !device.verification_uri) {
+      console.error('[twitch] device code request rejected:', device.message ?? 'unknown error');
+      return null;
+    }
 
-    const t = this.store.getPreferences().locale === 'ru' ? ru : en;
+    const deadline = Date.now() + (device.expires_in ?? 1800) * 1000;
+    // The activation page is not opened automatically: the Settings panel shows the code
+    // with an "Open twitch.tv/activate" button, so the user decides when to switch to the browser.
+    this.scheduleDevicePoll(gen, device.device_code, (device.interval ?? 5) * 1000, deadline);
 
-    const buildPage = (success: boolean) => {
-      const heading = success ? t.oauth_success : t.oauth_error;
-      const sub = success ? t.oauth_successSub : t.oauth_errorSub;
-      return `<!DOCTYPE html><html lang="${this.store.getPreferences().locale}"><head><meta charset="utf-8"><title>StreamSecurityGuard</title></head>
-<body style="font-family:sans-serif;text-align:center;padding:60px;background:#0f0f0f;color:#fff">
-<h2>${heading}</h2><p>${sub}</p></body></html>`;
+    return {
+      userCode: device.user_code,
+      verificationUri: device.verification_uri,
+      expiresIn: device.expires_in ?? 1800,
     };
-
-    const server = http.createServer((req, res) => {
-      const url = new URL(req.url ?? '/', REDIRECT_URI);
-      const code = url.searchParams.get('code');
-      const html = buildPage(!!code);
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(html);
-      server.close();
-      if (code && this.pendingVerifier) {
-        this.handleCode(code, this.pendingVerifier).catch(err => console.error('OAuth callback error', err));
-      }
-    });
-
-    const timeout = setTimeout(() => server.close(), 5 * 60 * 1000);
-    server.on('close', () => clearTimeout(timeout));
-    server.listen(17817, '127.0.0.1');
-
-    shell.openExternal(`https://id.twitch.tv/oauth2/authorize?${params}`);
   }
 
-  private async handleCode(code: string, verifier: string): Promise<void> {
-    try {
-      const tokens = await this.exchangeCode(code, verifier);
-      this.pendingVerifier = null;
-      const user = await this.fetchUser(tokens.access_token);
-      const auth = {
-        twitchToken: tokens.access_token,
-        refreshToken: tokens.refresh_token,
-        username: user.login,
-        avatar: user.profile_image_url,
-      };
-      this.store.setAuth(auth);
-      this.ui.send(IPC.AUTH_CHANGED, auth);
-      this.startFollowingPoll();
-    } catch (err) {
-      console.error('OAuth exchange failed', err);
+  cancelLogin(): void {
+    this.loginGeneration++;
+    if (this.loginPollTimer) {
+      clearTimeout(this.loginPollTimer);
+      this.loginPollTimer = null;
     }
   }
 
-  private exchangeCode(code: string, verifier: string): Promise<{ access_token: string; refresh_token: string }> {
-    return this.post('https://id.twitch.tv/oauth2/token', {
-      client_id: CLIENT_ID,
-      client_secret: CLIENT_SECRET,
-      code,
-      code_verifier: verifier,
-      grant_type: 'authorization_code',
-      redirect_uri: REDIRECT_URI,
-    });
+  private scheduleDevicePoll(gen: number, deviceCode: string, intervalMs: number, deadline: number): void {
+    this.loginPollTimer = setTimeout(() => {
+      this.loginPollTimer = null;
+      this.pollDeviceToken(gen, deviceCode, intervalMs, deadline)
+        .catch(err => console.error('[twitch] device poll error', err));
+    }, intervalMs);
+  }
+
+  private async pollDeviceToken(gen: number, deviceCode: string, intervalMs: number, deadline: number): Promise<void> {
+    if (gen !== this.loginGeneration) return;
+    if (Date.now() >= deadline) { this.failLogin(gen, 'device code expired'); return; }
+
+    let tokens: TokenResponse;
+    try {
+      tokens = await this.post<TokenResponse>('https://id.twitch.tv/oauth2/token', {
+        client_id: CLIENT_ID,
+        scopes: SCOPES,
+        device_code: deviceCode,
+        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+      });
+    } catch (err) {
+      // Transient network error: keep polling until the code expires.
+      console.warn('[twitch] device poll request failed:', (err as Error).message);
+      if (gen === this.loginGeneration) this.scheduleDevicePoll(gen, deviceCode, intervalMs, deadline);
+      return;
+    }
+    if (gen !== this.loginGeneration) return;
+
+    if (tokens.access_token && tokens.refresh_token) {
+      try {
+        await this.completeLogin(tokens.access_token, tokens.refresh_token);
+      } catch (err) {
+        this.failLogin(gen, (err as Error).message);
+      }
+      return;
+    }
+
+    if (tokens.message === 'authorization_pending') {
+      this.scheduleDevicePoll(gen, deviceCode, intervalMs, deadline);
+    } else if (tokens.message === 'slow_down') {
+      this.scheduleDevicePoll(gen, deviceCode, intervalMs + 5000, deadline);
+    } else {
+      this.failLogin(gen, tokens.message ?? 'unknown error');
+    }
+  }
+
+  private failLogin(gen: number, reason: string): void {
+    if (gen !== this.loginGeneration) return;
+    console.error('[twitch] device login failed:', reason);
+    this.ui.send(IPC.AUTH_LOGIN_FAILED);
+  }
+
+  private async completeLogin(accessToken: string, refreshToken: string): Promise<void> {
+    const user = await this.fetchUser(accessToken);
+    const auth = {
+      twitchToken: accessToken,
+      refreshToken,
+      username: user.login,
+      avatar: user.profile_image_url,
+    };
+    this.store.setAuth(auth);
+    this.ui.send(IPC.AUTH_CHANGED, auth);
+    this.startFollowingPoll();
   }
 
   async getFollowingLive(): Promise<{ login: string; title: string }[]> {
