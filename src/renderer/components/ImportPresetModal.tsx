@@ -71,7 +71,7 @@ export default function ImportPresetModal({ onClose }: Props) {
       <div style={styles.modal} onClick={e => e.stopPropagation()}>
         <div style={styles.header}>
           <span style={{ color: '#f9fafb', fontWeight: 600, fontSize: 15 }}>{t('modal_title')}</span>
-          <button style={styles.closeBtn} onClick={onClose}><X size={16} /></button>
+          <button style={styles.closeBtn} aria-label={t('a11y_close')} title={t('a11y_close')} onClick={onClose}><X size={16} /></button>
         </div>
 
         <div style={styles.field}>

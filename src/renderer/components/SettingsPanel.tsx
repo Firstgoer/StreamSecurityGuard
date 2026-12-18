@@ -14,9 +14,11 @@ import { displayQuality } from '../display-quality';
 import type { ElectronAPI } from '../../preload';
 declare const window: Window & { electronAPI: ElectronAPI };
 
-function Switch({ checked, onChange }: { checked: boolean; onChange: () => void }) {
+/** On/off toggle. A real button with role="switch", so Tab, Space and Enter work. */
+function Switch({ checked, onChange, label }: { checked: boolean; onChange: () => void; label: string }) {
   return (
-    <div onClick={onChange} style={{
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={onChange} style={{
+      border: 'none', padding: 0,
       width: 36, height: 20, borderRadius: 10, flexShrink: 0,
       background: checked ? '#4f46e5' : '#374151',
       cursor: 'pointer', position: 'relative', transition: 'background 0.2s',
@@ -26,7 +28,7 @@ function Switch({ checked, onChange }: { checked: boolean; onChange: () => void 
         width: 16, height: 16, borderRadius: '50%',
         background: '#fff', transition: 'left 0.15s',
       }} />
-    </div>
+    </button>
   );
 }
 
@@ -164,7 +166,7 @@ export default function SettingsPanel() {
 
         <div style={styles.header}>
           <span style={{ color: '#f9fafb', fontWeight: 600 }}>{t('settings_title')}</span>
-          <button style={styles.closeBtn} onClick={() => setSettingsOpen(false)}><X size={16} /></button>
+          <button style={styles.closeBtn} aria-label={t('a11y_close')} title={t('a11y_close')} onClick={() => setSettingsOpen(false)}><X size={16} /></button>
         </div>
 
         {/* Language */}
@@ -173,10 +175,12 @@ export default function SettingsPanel() {
           <div style={{ ...styles.segmented, width: '100%' }}>
             <button
               style={{ ...styles.segBtn, flex: 1, ...(currentLocale === 'en' ? styles.segActive : {}) }}
+              aria-pressed={currentLocale === 'en'}
               onClick={() => { window.electronAPI.setLocale('en'); uiStore.getState().setLocale('en'); }}
             >EN</button>
             <button
               style={{ ...styles.segBtn, flex: 1, borderRight: 'none', ...(currentLocale === 'ru' ? styles.segActive : {}) }}
+              aria-pressed={currentLocale === 'ru'}
               onClick={() => { window.electronAPI.setLocale('ru'); uiStore.getState().setLocale('ru'); }}
             >RU</button>
           </div>
@@ -201,22 +205,22 @@ export default function SettingsPanel() {
             </Row>
             <Row label={t('settings_audioMode')}>
               <div style={styles.segmented}>
-                <button style={{ ...styles.segBtn, ...(mode === 'multi' ? styles.segActive : {}) }} onClick={() => handleSetAudioMode('multi')}>{t('settings_audioMulti')}</button>
-                <button style={{ ...styles.segBtn, ...(mode === 'single' ? styles.segActive : {}) }} onClick={() => handleSetAudioMode('single')}>{t('settings_audioSingle')}</button>
+                <button style={{ ...styles.segBtn, ...(mode === 'multi' ? styles.segActive : {}) }} aria-pressed={mode === 'multi'} onClick={() => handleSetAudioMode('multi')}>{t('settings_audioMulti')}</button>
+                <button style={{ ...styles.segBtn, ...(mode === 'single' ? styles.segActive : {}) }} aria-pressed={mode === 'single'} onClick={() => handleSetAudioMode('single')}>{t('settings_audioSingle')}</button>
               </div>
             </Row>
             <Row label={t('stats_title')}>
-              <Switch checked={statsOpen} onChange={() => setStatsOpen(!statsOpen)} />
+              <Switch label={t('stats_title')} checked={statsOpen} onChange={() => setStatsOpen(!statsOpen)} />
             </Row>
             <div>
               <Row label={t('settings_lowLatency')}>
-                <Switch checked={lowLatency} onChange={async () => { const next = !lowLatency; setLowLatency(next); await window.electronAPI.setLowLatency(next); }} />
+                <Switch label={t('settings_lowLatency')} checked={lowLatency} onChange={async () => { const next = !lowLatency; setLowLatency(next); await window.electronAPI.setLowLatency(next); }} />
               </Row>
               {lowLatency && <div style={styles.hint}>{t('settings_lowLatencyHint')}</div>}
             </div>
             <div>
               <Row label={t('settings_hardwareAccel')}>
-                <Switch
+                <Switch label={t('settings_hardwareAccel')}
                   checked={hardwareAcceleration}
                   onChange={async () => {
                     const next = !hardwareAcceleration;
@@ -250,10 +254,10 @@ export default function SettingsPanel() {
           <div style={styles.sectionTitle}>{t('settings_onRestart')}</div>
           <div style={styles.rows}>
             <Row label={t('settings_savePause')}>
-              <Switch checked={savePauseState} onChange={async () => { const next = !savePauseState; setSavePauseState(next); await window.electronAPI.setSavePauseState(next); }} />
+              <Switch label={t('settings_savePause')} checked={savePauseState} onChange={async () => { const next = !savePauseState; setSavePauseState(next); await window.electronAPI.setSavePauseState(next); }} />
             </Row>
             <Row label={t('settings_saveQuality')}>
-              <Switch checked={saveQualityState} onChange={async () => { const next = !saveQualityState; setSaveQualityState(next); await window.electronAPI.setSaveQualityState(next); }} />
+              <Switch label={t('settings_saveQuality')} checked={saveQualityState} onChange={async () => { const next = !saveQualityState; setSaveQualityState(next); await window.electronAPI.setSaveQualityState(next); }} />
             </Row>
           </div>
         </section>
@@ -337,7 +341,7 @@ export default function SettingsPanel() {
             <div style={styles.confirmBar}>
               <span style={{ color: '#d1d5db', fontSize: 13, flex: 1 }}>{t('settings_loadConfirm').replace('{name}', confirmLoad)}</span>
               <button style={styles.confirmYes} onClick={() => { handleLoadPreset(confirmLoad); setConfirmLoad(null); }}>{t('settings_load')}</button>
-              <button style={styles.iconBtn} onClick={() => setConfirmLoad(null)}><X size={13} /></button>
+              <button style={styles.iconBtn} aria-label={t('a11y_cancel')} title={t('a11y_cancel')} onClick={() => setConfirmLoad(null)}><X size={13} /></button>
             </div>
           )}
           {presets.map(p => {
@@ -352,8 +356,8 @@ export default function SettingsPanel() {
                     onChange={e => setEditingName(e.target.value)}
                     onKeyDown={e => { if (e.key === 'Enter') handleRenamePreset(); if (e.key === 'Escape') setEditingPreset(null); }}
                   />
-                  <button style={styles.iconBtnAccent} onClick={handleRenamePreset}><Check size={13} /></button>
-                  <button style={styles.iconBtn} onClick={() => setEditingPreset(null)}><X size={13} /></button>
+                  <button style={styles.iconBtnAccent} aria-label={t('a11y_saveName')} title={t('a11y_saveName')} onClick={handleRenamePreset}><Check size={13} /></button>
+                  <button style={styles.iconBtn} aria-label={t('a11y_cancel')} title={t('a11y_cancel')} onClick={() => setEditingPreset(null)}><X size={13} /></button>
                 </div>
               );
             }
@@ -361,9 +365,9 @@ export default function SettingsPanel() {
               <div key={p.name} style={styles.presetRow}>
                 <span style={{ ...styles.presetDot, background: isCurrent ? '#22c55e' : '#374151' }} />
                 <button style={styles.presetLoadBtn} onClick={() => setConfirmLoad(p.name)}>{p.name}</button>
-                <button style={styles.iconBtn} onClick={() => startEditPreset(p.name)}><Pencil size={13} /></button>
-                {!isCurrent && <button style={styles.iconBtn} onClick={() => handleUpdatePreset(p.name)}><Save size={13} /></button>}
-                <button style={styles.iconBtnDanger} onClick={() => handleDeletePreset(p.name)}><Trash2 size={13} /></button>
+                <button style={styles.iconBtn} aria-label={t('a11y_renameList')} title={t('a11y_renameList')} onClick={() => startEditPreset(p.name)}><Pencil size={13} /></button>
+                {!isCurrent && <button style={styles.iconBtn} aria-label={t('a11y_updateList')} title={t('a11y_updateList')} onClick={() => handleUpdatePreset(p.name)}><Save size={13} /></button>}
+                <button style={styles.iconBtnDanger} aria-label={t('a11y_deleteList')} title={t('a11y_deleteList')} onClick={() => handleDeletePreset(p.name)}><Trash2 size={13} /></button>
               </div>
             );
           })}

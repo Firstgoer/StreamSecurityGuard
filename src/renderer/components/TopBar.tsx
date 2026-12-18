@@ -15,6 +15,8 @@ export default function TopBar({ mainBounds }: Props) {
   const { setSettingsOpen, setHelpOpen, streamlinkStatus, updateInfo, updateReady, updateProgress, updateFailed, dismissedUpdates, dismissUpdate, appVersion } = uiStore();
   const slots = streamsStore(s => s.slots);
   const [visible, setVisible] = useState(true);
+  // Tabbing into the auto-hidden bar (over a main stream) slides it in.
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
   // Shown for a few seconds after a background streamlink update finishes.
   const [slUpdatedTo, setSlUpdatedTo] = useState<string | null>(null);
@@ -66,7 +68,7 @@ export default function TopBar({ mainBounds }: Props) {
         background: 'rgba(10,10,18,0.92)',
         borderBottom: '1px solid #1f2937', zIndex: 100,
         transition: 'transform 0.18s ease',
-        transform: visible ? 'translateY(0)' : 'translateY(-100%)',
+        transform: visible || keyboardFocus ? 'translateY(0)' : 'translateY(-100%)',
       }
     : {
         position: 'absolute',
@@ -77,7 +79,11 @@ export default function TopBar({ mainBounds }: Props) {
       };
 
   return (
-    <div style={barStyle}>
+    <div
+      style={barStyle}
+      onFocus={e => setKeyboardFocus((e.target as HTMLElement).matches(':focus-visible'))}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKeyboardFocus(false); }}
+    >
       {/* Control row */}
       <div style={styles.controlRow}>
         <div style={styles.left}>
@@ -98,6 +104,7 @@ export default function TopBar({ mainBounds }: Props) {
                     <button
                       style={styles.updateBtn}
                       title={t('topbar_appUpdate').replace('{version}', updateInfo!.app!.latestVersion)}
+                      aria-label={t('topbar_appUpdate').replace('{version}', updateInfo!.app!.latestVersion)}
                       onClick={() => window.electronAPI.openExternal(updateInfo!.app!.releaseUrl)}
                     ><ArrowUp size={11} /></button>
                   ) : (
@@ -108,7 +115,7 @@ export default function TopBar({ mainBounds }: Props) {
                     </span>
                   )}
                   {!updateReady && (
-                    <button style={styles.dismissUpdateBtn} onClick={() => dismissUpdate('app', updateInfo!.app!.latestVersion)}><X size={9} /></button>
+                    <button style={styles.dismissUpdateBtn} aria-label={t('a11y_dismiss')} title={t('a11y_dismiss')} onClick={() => dismissUpdate('app', updateInfo!.app!.latestVersion)}><X size={9} /></button>
                   )}
                 </>
               )}
@@ -133,9 +140,10 @@ export default function TopBar({ mainBounds }: Props) {
                   <button
                     style={styles.updateBtn}
                     title={t('topbar_streamlinkUpdate').replace('{version}', updateInfo!.streamlink!.latestVersion)}
+                    aria-label={t('topbar_streamlinkUpdate').replace('{version}', updateInfo!.streamlink!.latestVersion)}
                     onClick={() => window.electronAPI.openExternal(updateInfo!.streamlink!.releaseUrl)}
                   ><ArrowUp size={11} /></button>
-                  <button style={styles.dismissUpdateBtn} onClick={() => dismissUpdate('streamlink', updateInfo!.streamlink!.latestVersion)}><X size={9} /></button>
+                  <button style={styles.dismissUpdateBtn} aria-label={t('a11y_dismiss')} title={t('a11y_dismiss')} onClick={() => dismissUpdate('streamlink', updateInfo!.streamlink!.latestVersion)}><X size={9} /></button>
                 </>
               )}
             </span>
@@ -160,11 +168,13 @@ export default function TopBar({ mainBounds }: Props) {
               window.electronAPI.setAlwaysOnTop(next);
             }}
             title={t('topbar_alwaysOnTop')}
+            aria-label={t('topbar_alwaysOnTop')}
+            aria-pressed={alwaysOnTop}
           >
             <Pin size={18} />
           </button>
-          <button style={styles.btn} onClick={() => setHelpOpen(true)}><HelpCircle size={18} /></button>
-          <button style={styles.btn} onClick={() => setSettingsOpen(true)}><Settings size={18} /></button>
+          <button style={styles.btn} aria-label={t('a11y_help')} title={t('a11y_help')} onClick={() => setHelpOpen(true)}><HelpCircle size={18} /></button>
+          <button style={styles.btn} aria-label={t('a11y_settings')} title={t('a11y_settings')} onClick={() => setSettingsOpen(true)}><Settings size={18} /></button>
         </div>
       </div>
 

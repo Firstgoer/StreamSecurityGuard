@@ -7,6 +7,13 @@
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body, #root { width: 100%; height: 100%; background: transparent; overflow: hidden; }
+    /* Keyboard focus ring, in the app's indigo accent. Mouse clicks don't show it. */
+    :focus { outline: none; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid #818cf8; outline-offset: 2px;
+    }
+    /* Tiles touch each other, so their ring goes inside the tile. */
+    .ssg-tile:focus-visible { outline: 3px solid #818cf8; outline-offset: -3px; }
   </style>
 </head>
 <body>

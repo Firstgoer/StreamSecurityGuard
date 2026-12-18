@@ -51,11 +51,18 @@ export default function QualityPicker({ slotIndex, currentQuality, channel, isMa
   };
 
   return (
-    <div style={{ ...popoverStyle, opacity: loading ? 0.65 : 1, transition: 'opacity 0.15s' }} onClick={e => e.stopPropagation()}>
+    <div
+      role="group"
+      aria-label={t('a11y_quality')}
+      aria-busy={loading}
+      style={{ ...popoverStyle, opacity: loading ? 0.65 : 1, transition: 'opacity 0.15s' }}
+      onClick={e => e.stopPropagation()}
+    >
       {qualities.map(q => (
         <button
           key={q}
           style={{ ...styles.item, ...(q === currentQuality ? styles.active : {}) }}
+          aria-pressed={q === currentQuality}
           onClick={() => pick(q)}
         >
           {displayQuality(q, t)}

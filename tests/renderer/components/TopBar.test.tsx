@@ -339,12 +339,8 @@ describe('TopBar', () => {
       dismissedUpdates: {},
       updateReady: false,
     });
-    const { container } = render(<TopBar />);
-    // All buttons: [0]=arrow(update), [1]=dismiss(X), [2]=pin, [3]=help, [4]=settings
-    const allBtns = Array.from(container.querySelectorAll('button'));
-    const dismissBtn = allBtns.find(b => !b.getAttribute('title'));
-    expect(dismissBtn).toBeTruthy();
-    fireEvent.click(dismissBtn!);
+    render(<TopBar />);
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(uiStore.getState().dismissedUpdates.app).toBe('1.1.0');
   });
 
@@ -365,11 +361,8 @@ describe('TopBar', () => {
       updateInfo: { streamlink: { latestVersion: '6.1.0', releaseUrl: 'https://example.com/sl' } },
       dismissedUpdates: {},
     });
-    const { container } = render(<TopBar />);
-    const allBtns = Array.from(container.querySelectorAll('button'));
-    const dismissBtn = allBtns.find(b => !b.getAttribute('title'));
-    expect(dismissBtn).toBeTruthy();
-    fireEvent.click(dismissBtn!);
+    render(<TopBar />);
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(uiStore.getState().dismissedUpdates.streamlink).toBe('6.1.0');
   });
 

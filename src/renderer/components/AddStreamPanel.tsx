@@ -75,7 +75,7 @@ export default function AddStreamPanel({ slotIndex, onClose }: Props) {
     <div style={styles.panel}>
       <div style={styles.header}>
         <span style={{ color: '#f9fafb', fontSize: 16, fontWeight: 600 }}>{t('addStream_title')}</span>
-        <button style={styles.closeBtn} onClick={onClose}><X size={16} /></button>
+        <button style={styles.closeBtn} aria-label={t('a11y_close')} title={t('a11y_close')} onClick={onClose}><X size={16} /></button>
       </div>
       <div style={styles.inputRow}>
         <input
@@ -103,9 +103,10 @@ export default function AddStreamPanel({ slotIndex, onClose }: Props) {
               <button
                 key={ch}
                 style={{ ...styles.listItem, ...(selectedLive.has(ch) ? styles.listItemSelected : {}) }}
+                aria-pressed={selectedLive.has(ch)}
                 onClick={() => toggleLive(ch)}
               >
-                <span style={styles.checkbox}>
+                <span style={styles.checkbox} aria-hidden="true">
                   {selectedLive.has(ch) ? '☑' : '☐'}
                 </span>
                 {ch}

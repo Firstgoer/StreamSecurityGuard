@@ -7,6 +7,8 @@ import { QUALITIES, Quality, Session, StreamStatus, CHAT_PANEL_WIDTH } from '../
 import { computeLayout, isChatShown, magnifierRect, toBoundsMap } from './layout/compute-layout';
 import { statsStore } from './store/stats-store';
 import { toggleMute } from './actions/audio';
+import { focusedTile, makeMain, tileElement } from './actions/tiles';
+import { ARROW_DIRECTIONS, neighbourTile } from './layout/tile-navigation';
 import StreamSlot from './components/StreamSlot';
 import TopBar from './components/TopBar';
 import EditMode from './components/EditMode';
@@ -58,6 +60,9 @@ export default function App() {
     slotCount, mainSlot, windowWidth, windowHeight,
     chatOpen: isChatShown(chatOpen, mainChannel),
   });
+  // Arrow-key tile navigation runs in a window listener; it needs the current tile positions.
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
 
   useEffect(() => {
     const update = () => setWindowSize(window.innerWidth, window.innerHeight);
@@ -231,6 +236,30 @@ export default function App() {
         return;
       }
       if (helpOpen || editMode || settingsOpen) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const focused = focusedTile();
+      // 1-9 pick tiles 1-9, 0 picks tile 10.
+      if (/^[0-9]$/.test(e.key)) {
+        const idx = e.key === '0' ? 9 : Number(e.key) - 1;
+        if (idx >= slots.length) return;
+        makeMain(idx);
+        // Keep the focus ring on the tile the user is working with.
+        if (focused !== null) tileElement(idx)?.focus();
+        return;
+      }
+      const dir = ARROW_DIRECTIONS[e.key];
+      if (dir) {
+        e.preventDefault();
+        const from = focused ?? mainSlot ?? 0;
+        const to = focused === null ? from : neighbourTile(layoutRef.current.slots, from, dir);
+        tileElement(to)?.focus();
+        return;
+      }
+      if (e.key === 'Escape' && focused !== null) {
+        (document.activeElement as HTMLElement).blur();
+        return;
+      }
 
       switch (e.key.toUpperCase()) {
         case 'E':
@@ -243,11 +272,16 @@ export default function App() {
           if (mainSlot !== null && mainChannel)
             window.electronAPI.refreshStream(mainSlot, mainChannel, slots[mainSlot].quality);
           break;
-        case 'M':
-          if (mainSlot !== null) toggleMute(mainSlot);
+        case 'M': {
+          // The focused tile, else main: a keyboard / trackpad path to the middle-click mute.
+          const target = focused ?? mainSlot;
+          if (target !== null) toggleMute(target);
           break;
+        }
         case ' ':
-          e.preventDefault();
+          // Stops a mouse-clicked button from firing again on Space, but lets
+          // keyboard users press the button they tabbed to.
+          if (!(target instanceof HTMLElement && target.matches(':focus-visible'))) e.preventDefault();
           break;
       }
     };

@@ -150,6 +150,12 @@ Any place that renders a raw `Quality` value must go through `displayQuality(q, 
 - **Chat view** (`chat-manager.ts` `lockDown`): popups are denied and `https` links open in the default browser (any host, since chat links go anywhere); only Twitch login pages open in-app, in a sandboxed window on the chat session. Navigation off `https://*.twitch.tv` is blocked.
 - **CSP**: production pages get a `<meta>` Content-Security-Policy from `webpack.csp.ts`, put where the HTML has `<!-- CSP:ui -->` / `<!-- CSP:stream -->`. Scripts are `'self'` only (no inline, no eval); the stream view allows `blob:`/`data:` media for MSE and hls.js caption tracks. Dev builds drop the marker and use Forge's `devContentSecurityPolicy` header. The smoke test checks both pages carry it. A page that needs a new source (an image host, a font) needs it added to the policy.
 
+### Accessibility
+
+- Every icon-only button gets `aria-label` and `title`, both from `t()` (`a11y_*` keys). Toggles are real `<button>`s (`role="switch"` + `aria-checked` for on/off).
+- Tiles are focusable (`tabIndex=0`, `data-slot-index`); `actions/tiles.ts` has `makeMain` / `focusedTile`. Keys in `App.tsx`: 1–9 / 0 pick a tile, arrows move focus (`layout/tile-navigation.ts`), Enter makes the focused tile main, M mutes the focused tile, else main. List new shortcuts in `HelpOverlay`.
+- Keyboard focus shows hover-only controls; mouse focus must not (check `:focus-visible`), so a click never leaves controls over the video. Focus ring styles live in `src/index.html`.
+
 ## ESLint
 
 - `argsIgnorePattern: '^_'` is configured — prefix unused params with `_` (e.g. `_key`, `_e`).
