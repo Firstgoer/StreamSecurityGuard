@@ -85,9 +85,6 @@ const electronApi = {
   onLoginFailed:    (cb: () => void) => {
       ipcRenderer.on(IPC.AUTH_LOGIN_FAILED, () => cb());
     },
-  onTokenRefreshed: (cb: () => void) => {
-      ipcRenderer.on(IPC.TOKEN_REFRESHED, () => cb());
-    },
   onPrefsInit:      (cb: (prefs: Preferences, presets: Preset[], streamQualities: Record<string, Quality>, appVersion: string, appliedHardwareAcceleration: boolean) => void) => {
       ipcRenderer.on('prefs:init', (_e, prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration) => cb(prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration));
     },

@@ -91,7 +91,6 @@ beforeEach(() => {
   mockElectronAPI.onStreamDelay.mockImplementation(() => {});
   mockElectronAPI.onStreamStats.mockImplementation(() => {});
   mockElectronAPI.onAuthChanged.mockImplementation(() => {});
-  mockElectronAPI.onTokenRefreshed.mockImplementation(() => {});
   mockElectronAPI.onStreamlinkStatus.mockImplementation(() => {});
   mockElectronAPI.onUpdateAvailable.mockImplementation(() => {});
   mockElectronAPI.onUpdateReady.mockImplementation(() => {});
@@ -420,7 +419,7 @@ describe('App', () => {
   });
 
   it('getAuth returns auth info and populates uiStore', async () => {
-    const authInfo = { twitchToken: 't', refreshToken: 'r', username: 'user1', avatar: '' };
+    const authInfo = { username: 'user1', avatar: '' };
     mockElectronAPI.getAuth.mockResolvedValue(authInfo);
 
     await act(async () => { render(<App />); });
@@ -524,31 +523,10 @@ describe('App', () => {
 
     await act(async () => { render(<App />); });
 
-    act(() => { authCb!({ twitchToken: 'tok', refreshToken: 'r', username: 'user1', avatar: '' }); });
+    act(() => { authCb!({ username: 'user1', avatar: '' }); });
 
     await waitFor(() => {
       expect(uiStore.getState().auth?.username).toBe('user1');
-    });
-  });
-
-  it('onTokenRefreshed fires and calls refreshStream for channels with active slots', async () => {
-    let tokenCb: (() => void) | null = null;
-    mockElectronAPI.onTokenRefreshed.mockImplementation((cb) => { tokenCb = cb; });
-
-    await act(async () => { render(<App />); });
-    act(() => {
-      streamsStore.setState({
-        slots: [
-          { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
-          emptySlot(1), emptySlot(2), emptySlot(3),
-        ],
-      });
-    });
-
-    act(() => { tokenCb!(); });
-
-    await waitFor(() => {
-      expect(mockElectronAPI.refreshStream).toHaveBeenCalledWith(0, 'xqc', 'best');
     });
   });
 

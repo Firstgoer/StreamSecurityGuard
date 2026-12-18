@@ -24,6 +24,9 @@ export const UI_READY = "document.getElementById('root')?.childElementCount > 0 
 /** The stream player's preload bridge exists and player.ts ran to the end. */
 export const PLAYER_READY = "typeof window.streamAPI === 'object' && document.documentElement.dataset.playerReady === '1'";
 
+/** The page has its production Content-Security-Policy (webpack.csp.ts). */
+export const CSP_PRESENT = "!!document.querySelector('meta[http-equiv=\"Content-Security-Policy\"]')";
+
 const POLL_MS = 250;
 
 async function passes(check: SmokeCheck, deadline: number): Promise<boolean> {

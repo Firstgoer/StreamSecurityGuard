@@ -253,7 +253,8 @@ describe('TwitchClient', () => {
 
     expect(result).toBe('new-token');
     expect(mockStore.setAuth).toHaveBeenCalledWith(expect.objectContaining({ twitchToken: 'new-token', refreshToken: 'new-ref' }));
-    expect(mockUi.send).toHaveBeenCalledWith(IPC.AUTH_CHANGED, expect.objectContaining({ twitchToken: 'new-token' }));
+    // The UI only gets the name and avatar, never the tokens.
+    expect(mockUi.send).toHaveBeenCalledWith(IPC.AUTH_CHANGED, { username: 'u', avatar: '' });
   });
 
   test('getFollowingAll with auth returns live and offline lists', async () => {
@@ -461,7 +462,7 @@ describe('TwitchClient', () => {
       expect(bodies[1]).not.toHaveProperty('client_secret');
       const auth = { twitchToken: 'acc', refreshToken: 'ref', username: 'newuser', avatar: 'https://example.com/img.jpg' };
       expect(mockStore.setAuth).toHaveBeenCalledWith(auth);
-      expect(mockUi.send).toHaveBeenCalledWith(IPC.AUTH_CHANGED, auth);
+      expect(mockUi.send).toHaveBeenCalledWith(IPC.AUTH_CHANGED, { username: 'newuser', avatar: 'https://example.com/img.jpg' });
     });
 
     test('backs off by 5s on slow_down', async () => {

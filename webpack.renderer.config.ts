@@ -4,6 +4,7 @@ import type { Configuration } from 'webpack';
 import { rules } from './webpack.rules';
 import { plugins } from './webpack.plugins';
 import { minimizer } from './webpack.minimizer';
+import { ContentSecurityPolicyPlugin } from './webpack.csp';
 
 // Electron >= 45 sandboxed preloads can only require('electron'); the `events` polyfill is gone.
 // Electron Forge (7 and 8) still marks `events` as external for preloads, so the dev-server
@@ -38,6 +39,7 @@ export const rendererConfig: Configuration = {
   plugins: [
     ...plugins,
     new BundleEventsPolyfill(),
+    new ContentSecurityPolicyPlugin(),
   ],
   optimization: { minimizer },
   resolve: {

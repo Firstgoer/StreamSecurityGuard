@@ -2,6 +2,7 @@ import { WebContents } from 'electron';
 import * as https from 'https';
 import { SessionStore } from './session-store';
 import { IPC } from '../shared/ipc-channels';
+import { toPublicAuth } from '../shared/auth';
 import { DeviceCodeInfo } from '../shared/types';
 import { getJson, HttpError } from './http';
 
@@ -99,7 +100,7 @@ export class TwitchClient {
         refreshToken: tokens.refresh_token ?? auth.refreshToken,
       };
       this.store.setAuth(newAuth);
-      this.ui.send(IPC.AUTH_CHANGED, newAuth);
+      this.ui.send(IPC.AUTH_CHANGED, toPublicAuth(newAuth));
       console.log('[twitch] token refreshed');
       return newAuth.twitchToken;
     } catch (err) {
@@ -252,7 +253,7 @@ export class TwitchClient {
       avatar: user.profile_image_url,
     };
     this.store.setAuth(auth);
-    this.ui.send(IPC.AUTH_CHANGED, auth);
+    this.ui.send(IPC.AUTH_CHANGED, toPublicAuth(auth));
     this.startTokenCheck();
   }
 

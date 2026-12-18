@@ -1,4 +1,4 @@
-import { ipcMain, WebContents, BrowserWindow, shell, app, clipboard } from 'electron';
+import { ipcMain, WebContents, BrowserWindow, app, clipboard } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import { IPC } from '../shared/ipc-channels';
@@ -11,6 +11,8 @@ import { SlotBounds, Quality, Session, Preset } from '../shared/types';
 
 import { getBuffer } from './http';
 import { StreamRecovery } from './stream-recovery';
+import { isAllowedHlsUrl, openExternalSafe, EXTERNAL_HOSTS } from './url-policy';
+import { toPublicAuth } from '../shared/auth';
 
 /** A resumed stream this far behind live (seconds) is reloaded instead of played from where it stopped. */
 export const STALE_RESUME_DELAY_S = 60;
@@ -106,7 +108,7 @@ export function registerIpcHandlers(
     return false;
   }
 
-  async function startStream(slotIndex: number, channel: string, quality: Quality, retried = false) {
+  async function startStream(slotIndex: number, channel: string, quality: Quality) {
     const gen = (streamGeneration.get(slotIndex) ?? 0) + 1;
     streamGeneration.set(slotIndex, gen);
     forgetSlot(slotIndex);
@@ -118,7 +120,7 @@ export function registerIpcHandlers(
     if (!quietStart.delete(slotIndex)) ui.send(IPC.STREAM_STATUS, slotIndex, 'loading');
     try {
       const { lowLatency } = store.getPreferences();
-      const url = await slm.getHlsUrl(channel, quality, lowLatency);
+      const url = await slm.getHlsUrl(channel, quality, lowLatency, slotIndex);
       if (streamGeneration.get(slotIndex) !== gen) return;
       const send = () => wcm.sendToView(slotIndex, IPC.PLAYER_LOAD, url);
       if (view.webContents.isLoading()) {
@@ -127,18 +129,14 @@ export function registerIpcHandlers(
         send();
       }
     } catch (err) {
-      if (streamGeneration.get(slotIndex) !== gen) return;
       const msg = (err as Error).message;
-      if (msg === 'UNAUTHORIZED' && !retried) {
-        console.warn(`[stream:${slotIndex}] unauthorized — refreshing token and retrying`);
-        const newToken = await twitch.validateAndRefresh();
-        if (streamGeneration.get(slotIndex) !== gen) return;
-        slm.setToken(newToken);
-        if (newToken) {
-          ui.send(IPC.TOKEN_REFRESHED);
-          return startStream(slotIndex, channel, quality, true);
-        }
-        ui.send(IPC.STREAM_STATUS, slotIndex, 'error');
+      // A newer start, a removal or a slot-count cut replaced this one (its streamlink run was
+      // killed): say nothing, and leave recovery to whatever runs the slot now.
+      if (msg === 'CANCELLED' || streamGeneration.get(slotIndex) !== gen) return;
+      if (msg === 'UNAUTHORIZED') {
+        // Our token never goes to streamlink, so a refresh cannot help: an error for this slot only.
+        console.warn(`[stream:${slotIndex}] Twitch refused ${channel} (unauthorized)`);
+        sendStatus(slotIndex, 'error');
       } else if (msg === 'STREAM_OFFLINE') {
         console.warn(`[stream:${slotIndex}] ${channel} is offline`);
         sendStatus(slotIndex, 'offline');
@@ -147,7 +145,7 @@ export function registerIpcHandlers(
         sendStatus(slotIndex, 'network_error');
       } else {
         console.error(`[stream:${slotIndex}] failed to start ${channel}:`, err);
-        ui.send(IPC.STREAM_STATUS, slotIndex, 'error');
+        sendStatus(slotIndex, 'error');
       }
     }
   }
@@ -264,14 +262,14 @@ export function registerIpcHandlers(
     if (slotIndex !== null) sendStatus(slotIndex, status);
   });
 
-  ipcMain.handle(IPC.AUTH_GET, () => store.getAuth());
+  // Only the name and avatar: the tokens never leave the main process.
+  ipcMain.handle(IPC.AUTH_GET, () => toPublicAuth(store.getAuth()));
   ipcMain.handle(IPC.AUTH_LOGIN, () => twitch.startLoginFlow());
   ipcMain.handle(IPC.AUTH_LOGIN_CANCEL, () => twitch.cancelLogin());
   ipcMain.handle(IPC.AUTH_LOGOUT, () => {
     // Also stops the token check and drops any refresh or login still in flight.
     twitch.logout();
     store.setAuth(null);
-    slm.setToken('');
     ui.send(IPC.AUTH_CHANGED, null);
   });
   ipcMain.handle(IPC.GET_FOLLOWING, () => twitch.getFollowingAll());
@@ -281,6 +279,10 @@ export function registerIpcHandlers(
   const hlsRequests = new Map<string, AbortController>();
 
   ipcMain.handle(IPC.PLAYER_FETCH_HLS, async (event, url: string, requestId?: number) => {
+    if (!isAllowedHlsUrl(url)) {
+      console.warn('[hls] refused fetch outside the Twitch HLS hosts:', String(url).slice(0, 100));
+      throw new Error('HLS URL not allowed');
+    }
     const key = `${event.sender.id}:${requestId}`;
     const ctrl = new AbortController();
     if (requestId !== undefined) hlsRequests.set(key, ctrl);
@@ -298,7 +300,8 @@ export function registerIpcHandlers(
     hlsRequests.get(`${event.sender.id}:${requestId}`)?.abort();
   });
 
-  ipcMain.handle(IPC.OPEN_EXTERNAL, (_e, url: string) => shell.openExternal(url));
+  // Only https links to the sites the UI links to (release pages, Twitch device login).
+  ipcMain.handle(IPC.OPEN_EXTERNAL, (_e, url: string) => openExternalSafe(url, EXTERNAL_HOSTS));
   ipcMain.handle(IPC.CLIPBOARD_WRITE, (_e, text: string) => clipboard.writeText(text));
   ipcMain.handle(IPC.CHAT_UPDATE, (_e, args: ChatUpdateArgs) => chat.update(args));
   ipcMain.handle(IPC.SET_MODAL_OPEN, (_e, open: boolean) => chat.setModalOpen(open));

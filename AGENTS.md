@@ -96,6 +96,10 @@ Two indistinguishable 30-char tokens exist:
 
 Streamlink's `--twitch-api-header=Authorization=OAuth ...` hits GQL, so our Helix token is rejected with `Unauthorized: The "Authorization" token is invalid`. **Do not pass our token to streamlink.**
 
+So streamlink runs without any token, and a streamlink `unauthorized` error (see streamlink quirks) is just an error for that one slot: no token refresh, no reload of other slots.
+
+The tokens never leave the main process. The renderer only gets `PublicAuth` (`username`, `avatar`) via `toPublicAuth` (`src/shared/auth.ts`) on `AUTH_GET` and `AUTH_CHANGED`; anything that needs a token (Helix calls, refresh) lives in `twitch-client.ts`.
+
 The Twitch app is a **Public** client: there is no client secret, and none may be added. Anything `webpack.plugins.ts` defines is inlined into the shipped bundle, so only `TWITCH_CLIENT_ID` belongs there. Public-client refresh tokens are single-use (30-day expiry), so `validateAndRefresh` shares one in-flight refresh between concurrent callers.
 
 ### Adding a new persisted preference
@@ -121,7 +125,8 @@ Must update three things in order: `electronAPI.setSlotCount(boundsMap, removedS
 
 - On Windows, when streamlink is not on PATH, `StreamlinkResolver` downloads the official portable build into `userData/streamlink/build-<timestamp>/` and records it in `active.json`. That copy is "managed": `UpdateChecker` calls `resolver.update()` instead of showing the GitHub link, which installs the newer build into a fresh folder, verifies it runs, then switches `StreamlinkManager` to it (playing streams are not interrupted). A streamlink the user installed on PATH is never modified.
 
-- Exit code 1 means stream offline **or** auth error — disambiguate by checking stderr for `unauthorized`.
+- Exit code 1 means stream offline **or** auth error — disambiguate by checking stderr for `unauthorized` (shown as a plain `error`, not `offline`).
+- `getHlsUrl(channel, quality, lowLatency, slotIndex)` tracks the slot's streamlink process: a new start on the slot, `killSlot` (remove, slot-count cut) or `killAll` kills it, and the killed run rejects with `CANCELLED` so a late result never overrides a newer start; `startStream` ignores `CANCELLED` (no status, no recovery scheduling). `unauthorized` and other start failures go through `sendStatus` as `error`, which ends any recovery schedule.
 - `streamlink --json twitch.tv/<channel>` lists available qualities; keys often have parenthetical suffixes like `"1080p60 (source)"` that need stripping.
 
 ### i18n
@@ -131,6 +136,14 @@ Translation files live in `src/shared/i18n/` (`en.ts` defines `Translations` typ
 To translate a component: `import { useTranslation } from '../hooks/useTranslation'` → `const t = useTranslation()` → `{t('key')}`. Interpolation: `t('key').replace('{n}', String(value))`.
 
 Any place that renders a raw `Quality` value must translate `'best'` → `t('quality_best')` and `'worst'` → `t('quality_worst')`; other quality strings (e.g. `'720p60'`) pass through unchanged.
+
+## Security
+
+`src/main/url-policy.ts` holds the URL rules; keep new code on them:
+- **`PLAYER_FETCH_HLS`** fetches only `https` URLs on `ttvnw.net`, `live-video.net` or `twitch.tv` (and subdomains), with no port or credentials; anything else is refused before any request. Real streams use `<pop>.playlist.ttvnw.net` playlists and `<id>.j.cloudfront.hls.ttvnw.net` segments. `getBuffer` does not follow redirects, so the check on the request URL is enough. If Twitch moves to a new host, playback fails with `[hls] refused fetch` in the log: add the domain to `HLS_DOMAINS` (and its test).
+- **`OPEN_EXTERNAL`** opens only `https` links to `EXTERNAL_HOSTS` (github.com, twitch.tv, www.twitch.tv, streamlink.github.io). Add a host there when the UI links somewhere new.
+- **Chat view** (`chat-manager.ts` `lockDown`): popups are denied and `https` links open in the default browser (any host, since chat links go anywhere); only Twitch login pages open in-app, in a sandboxed window on the chat session. Navigation off `https://*.twitch.tv` is blocked.
+- **CSP**: production pages get a `<meta>` Content-Security-Policy from `webpack.csp.ts`, put where the HTML has `<!-- CSP:ui -->` / `<!-- CSP:stream -->`. Scripts are `'self'` only (no inline, no eval); the stream view allows `blob:`/`data:` media for MSE and hls.js caption tracks. Dev builds drop the marker and use Forge's `devContentSecurityPolicy` header. The smoke test checks both pages carry it. A page that needs a new source (an image host, a font) needs it added to the policy.
 
 ## ESLint
 
@@ -154,7 +167,7 @@ Any place that renders a raw `Quality` value must translate `'best'` → `t('qua
 
 CI (`.github/workflows/ci.yml`) runs on every PR and push to `main`:
 - **Lint, type-check, test**: `npm ci`, `npm run lint`, `npm run ts-lint`, `npm run test:coverage`.
-- **Package and launch (Windows)**: `npm run package:win`, then `npm run smoke-test`. The app's `--smoke-test` mode (`src/main/smoke-test.ts`) checks that the UI rendered and the stream player loaded, then exits; it skips the updater, Streamlink and 7TV (no network). This catches packaging-only breakage that lint and tests can't see.
+- **Package and launch (Windows)**: `npm run package:win`, then `npm run smoke-test`. The app's `--smoke-test` mode (`src/main/smoke-test.ts`) checks that the UI rendered, the stream player loaded and both pages carry the production CSP, then exits; it skips the updater, Streamlink and 7TV (no network). This catches packaging-only breakage that lint and tests can't see.
 
 ## Releasing
 

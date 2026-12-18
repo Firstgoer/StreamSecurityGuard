@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { DeviceCodeInfo, Preset, Quality } from '../../shared/types';
+import { DeviceCodeInfo, Preset, PublicAuth, Quality } from '../../shared/types';
 
 export interface StreamlinkStatus {
   available: boolean;
@@ -17,12 +17,8 @@ export interface UpdateInfo {
   releaseUrl: string;
 }
 
-export interface AuthInfo {
-  twitchToken: string;
-  refreshToken: string;
-  username: string;
-  avatar: string;
-}
+/** The login as the UI sees it: name and avatar only, the tokens stay in the main process. */
+export type AuthInfo = PublicAuth;
 
 interface UiState {
   chatOpen:       boolean;

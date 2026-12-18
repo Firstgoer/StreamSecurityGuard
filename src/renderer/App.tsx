@@ -149,16 +149,6 @@ export default function App() {
       uiStore.getState().setLoginFailed(true);
     });
 
-    window.electronAPI.onTokenRefreshed(() => {
-      const slots = streamsStore.getState().slots;
-      slots.forEach((slot, i) => {
-        if (slot.channel) {
-          streamsStore.getState().setChannel(i, slot.channel, slot.quality);
-          window.electronAPI.refreshStream(i, slot.channel, slot.quality);
-        }
-      });
-    });
-
     window.electronAPI.onStreamlinkStatus((status) => {
       uiStore.getState().setStreamlinkStatus(status);
     });
