@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { StreamSlotState, Quality, StreamStatus, DEFAULT_SLOT_COUNT } from '../../shared/types';
 
-function emptySlot(index: number): StreamSlotState {
-  return { index, channel: null, quality: 'best', muted: true, volume: 1, delay: null, status: 'empty', availableQualities: null };
+function emptySlot(): StreamSlotState {
+  return { channel: null, quality: 'best', volume: 1, delay: null, status: 'empty', availableQualities: null };
 }
 
 interface StreamsState {
@@ -13,7 +13,6 @@ interface StreamsState {
   clearAvailableQualities: (idx: number) => void;
   setStatus:           (idx: number, status: StreamStatus) => void;
   setDelay:            (idx: number, delay: number) => void;
-  setMuted:            (idx: number, muted: boolean) => void;
   setVolume:           (idx: number, volume: number) => void;
   removeSlot:          (idx: number) => void;
   setSlotCount:        (count: number) => void;
@@ -21,7 +20,7 @@ interface StreamsState {
 
 export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT) {
   return create<StreamsState>((set) => ({
-    slots: Array.from({ length: slotCount }, (_, i) => emptySlot(i)),
+    slots: Array.from({ length: slotCount }, () => emptySlot()),
     setChannel: (idx, channel, quality) =>
       set(s => {
         if (idx < 0 || idx >= s.slots.length) return s;
@@ -44,15 +43,13 @@ export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT) {
       set(s => { const slots = [...s.slots]; slots[idx] = { ...slots[idx], status }; return { slots }; }),
     setDelay: (idx, delay) =>
       set(s => { const slots = [...s.slots]; slots[idx] = { ...slots[idx], delay }; return { slots }; }),
-    setMuted: (idx, muted) =>
-      set(s => { const slots = [...s.slots]; slots[idx] = { ...slots[idx], muted }; return { slots }; }),
     setVolume: (idx, volume) =>
       set(s => { const slots = [...s.slots]; slots[idx] = { ...slots[idx], volume }; return { slots }; }),
     removeSlot: (idx) =>
-      set(s => { const slots = [...s.slots]; slots[idx] = emptySlot(idx); return { slots }; }),
+      set(s => { const slots = [...s.slots]; slots[idx] = emptySlot(); return { slots }; }),
     setSlotCount: (count) =>
       set(s => {
-        const slots = Array.from({ length: count }, (_, i) => s.slots[i] ?? emptySlot(i));
+        const slots = Array.from({ length: count }, (_, i) => s.slots[i] ?? emptySlot());
         return { slots };
       }),
   }));

@@ -17,8 +17,6 @@
     "make:win": "npm run package:win && electron-builder --win --prepackaged out/StreamSecurityGuard-win32-x64",
     "make:mac": "electron-forge make --targets=@electron-forge/maker-dmg",
     "make:linux": "electron-forge make --targets=@electron-forge/maker-deb,@electron-forge/maker-rpm",
-    "publish:win": "npm run package:win && npm run smoke-test && electron-builder --win --prepackaged out/StreamSecurityGuard-win32-x64 --publish always",
-    "publish": "electron-forge publish",
     "lint": "eslint --ext .ts,.tsx .",
     "ts-lint": "npx tsc --noEmit",
     "test": "jest",
@@ -26,11 +24,6 @@
   },
   "jest": {
     "preset": "ts-jest",
-    "globals": {
-      "ts-jest": {
-        "isolatedModules": true
-      }
-    },
     "testEnvironment": "node",
     "testMatch": [
       "<rootDir>/tests/**/*.test.ts",
@@ -38,7 +31,7 @@
     ],
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "/.claude/"
+      "<rootDir>/.claude/"
     ],
     "modulePathIgnorePatterns": [
       "<rootDir>/.claude/"
@@ -82,7 +75,6 @@
     "@electron-forge/maker-deb": "^8.1.2",
     "@electron-forge/maker-dmg": "^8.1.2",
     "@electron-forge/maker-rpm": "^8.1.2",
-    "@electron-forge/maker-zip": "^8.1.2",
     "@electron-forge/plugin-auto-unpack-natives": "^8.1.2",
     "@electron-forge/plugin-fuses": "^8.1.2",
     "@electron-forge/plugin-webpack": "^8.1.2",

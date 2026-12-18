@@ -8,8 +8,8 @@ import { mockElectronAPI } from '../../__mocks__/window-electron-api';
 import { uiStore } from '../../../src/renderer/store/ui-store';
 import { streamsStore } from '../../../src/renderer/store/streams-store';
 
-function emptySlot(i: number) {
-  return { index: i, channel: null, quality: 'best' as const, muted: true, volume: 1, delay: null, status: 'empty' as const, availableQualities: null };
+function emptySlot(_i: number) {
+  return { channel: null, quality: 'best' as const, volume: 1, delay: null, status: 'empty' as const, availableQualities: null };
 }
 
 beforeEach(() => {
@@ -252,8 +252,8 @@ describe('TopBar', () => {
   it('shows live stream count', () => {
     streamsStore.setState({
       slots: [
-        { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'playing', availableQualities: null },
-        { index: 1, channel: 'shroud', quality: 'best', muted: false, volume: 1, delay: null, status: 'playing', availableQualities: null },
+        { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
+        { channel: 'shroud', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
         ...Array.from({ length: 2 }, (_, i) => emptySlot(i + 2)),
       ],
     });
@@ -265,7 +265,7 @@ describe('TopBar', () => {
   it('shows paused stream count', () => {
     streamsStore.setState({
       slots: [
-        { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'paused', availableQualities: null },
+        { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'paused', availableQualities: null },
         ...Array.from({ length: 3 }, (_, i) => emptySlot(i + 1)),
       ],
     });
@@ -277,8 +277,8 @@ describe('TopBar', () => {
   it('shows separator between live and paused counts when both present', () => {
     streamsStore.setState({
       slots: [
-        { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'playing', availableQualities: null },
-        { index: 1, channel: 'shroud', quality: 'best', muted: false, volume: 1, delay: null, status: 'paused', availableQualities: null },
+        { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
+        { channel: 'shroud', quality: 'best', volume: 1, delay: null, status: 'paused', availableQualities: null },
         ...Array.from({ length: 2 }, (_, i) => emptySlot(i + 2)),
       ],
     });
@@ -310,7 +310,7 @@ describe('TopBar', () => {
   it('shows separator before stream count when hasStreams and only streamlinkStatus.version is set (line 114)', () => {
     streamsStore.setState({
       slots: [
-        { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'playing', availableQualities: null },
+        { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
         ...Array.from({ length: 3 }, (_, i) => emptySlot(i + 1)),
       ],
     });
@@ -323,7 +323,7 @@ describe('TopBar', () => {
   it('no separator before stream count when hasStreams and both appVersion and streamlinkStatus are null', () => {
     streamsStore.setState({
       slots: [
-        { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'playing', availableQualities: null },
+        { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
         ...Array.from({ length: 3 }, (_, i) => emptySlot(i + 1)),
       ],
     });

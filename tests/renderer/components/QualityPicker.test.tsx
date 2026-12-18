@@ -9,8 +9,8 @@ import { uiStore } from '../../../src/renderer/store/ui-store';
 import { streamsStore } from '../../../src/renderer/store/streams-store';
 import { QUALITIES, Quality, SlotBounds } from '../../../src/shared/types';
 
-function emptySlot(i: number) {
-  return { index: i, channel: null, quality: 'best' as const, muted: true, volume: 1, delay: null, status: 'empty' as const, availableQualities: null };
+function emptySlot(_i: number) {
+  return { channel: null, quality: 'best' as const, volume: 1, delay: null, status: 'empty' as const, availableQualities: null };
 }
 
 interface SlotOverrides {

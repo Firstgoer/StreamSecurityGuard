@@ -76,12 +76,4 @@ describe('streamsStore', () => {
     expect(store.getState().slots).toHaveLength(4);
     expect(store.getState().slots[0].channel).toBeNull();
   });
-
-  it('setMuted updates the muted field for a slot', () => {
-    const store = createStreamsStore(4);
-    store.getState().setMuted(0, false);
-    expect(store.getState().slots[0].muted).toBe(false);
-    store.getState().setMuted(0, true);
-    expect(store.getState().slots[0].muted).toBe(true);
-  });
 });

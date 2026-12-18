@@ -52,40 +52,18 @@ describe('UpdateChecker', () => {
     jest.useRealTimers();
   });
 
-  // ---- start / stop — use fake timers to verify interval creation/cleanup ----
+  // ---- start — use fake timers to verify interval creation ----
 
   it('start calls check immediately and sets an interval', () => {
     (https.get as jest.Mock).mockImplementation(mockJsonGet({ tag_name: 'v6.0.0', html_url: 'https://github.com/releases' }));
 
-    const checker = new UpdateChecker('6.0.0', mockUi as never);
+    const checker = new UpdateChecker(() => '6.0.0', mockUi as never);
     const setSpy = jest.spyOn(global, 'setInterval');
 
     checker.start();
 
     expect(setSpy).toHaveBeenCalledTimes(1);
     expect(https.get).toHaveBeenCalled();
-
-    checker.stop();
-  });
-
-  it('stop clears the interval', () => {
-    (https.get as jest.Mock).mockImplementation(mockJsonGet({ tag_name: 'v6.0.0', html_url: 'https://github.com/releases' }));
-
-    const checker = new UpdateChecker('6.0.0', mockUi as never);
-    const clearSpy = jest.spyOn(global, 'clearInterval');
-
-    checker.start();
-    checker.stop();
-
-    expect(clearSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('stop is a no-op when called before start', () => {
-    const checker = new UpdateChecker('6.0.0', mockUi as never);
-    const clearSpy = jest.spyOn(global, 'clearInterval');
-
-    expect(() => checker.stop()).not.toThrow();
-    expect(clearSpy).not.toHaveBeenCalled();
   });
 
   // ---- check() async behavior — call private check() directly to avoid setInterval infinite loop ----
@@ -95,7 +73,7 @@ describe('UpdateChecker', () => {
       mockJsonGet({ tag_name: 'v7.0.0', html_url: 'https://github.com/streamlink/releases/v7.0.0' })
     );
 
-    const checker = new UpdateChecker('6.0.0', mockUi as never);
+    const checker = new UpdateChecker(() => '6.0.0', mockUi as never);
     await (checker as any).check();
 
     expect(mockUi.send).toHaveBeenCalledWith(IPC.UPDATE_AVAILABLE, {
@@ -111,7 +89,7 @@ describe('UpdateChecker', () => {
       mockJsonGet({ tag_name: 'v6.0.0', html_url: 'https://github.com/releases' })
     );
 
-    const checker = new UpdateChecker('6.0.0', mockUi as never);
+    const checker = new UpdateChecker(() => '6.0.0', mockUi as never);
     await (checker as any).check();
 
     expect(mockUi.send).not.toHaveBeenCalled();
@@ -122,14 +100,14 @@ describe('UpdateChecker', () => {
       mockJsonGet({ tag_name: 'v5.5.0', html_url: 'https://github.com/releases' })
     );
 
-    const checker = new UpdateChecker('6.0.0', mockUi as never);
+    const checker = new UpdateChecker(() => '6.0.0', mockUi as never);
     await (checker as any).check();
 
     expect(mockUi.send).not.toHaveBeenCalled();
   });
 
   it('check does nothing when streamlinkVersion is null', async () => {
-    const checker = new UpdateChecker(null, mockUi as never);
+    const checker = new UpdateChecker(() => null, mockUi as never);
     await (checker as any).check();
 
     expect(https.get).not.toHaveBeenCalled();
@@ -139,7 +117,7 @@ describe('UpdateChecker', () => {
   it('check handles network error gracefully (no throw)', async () => {
     (https.get as jest.Mock).mockImplementation(mockErrorGet());
 
-    const checker = new UpdateChecker('6.0.0', mockUi as never);
+    const checker = new UpdateChecker(() => '6.0.0', mockUi as never);
     await expect((checker as any).check()).resolves.toBeUndefined();
 
     expect(mockUi.send).not.toHaveBeenCalled();
@@ -150,7 +128,7 @@ describe('UpdateChecker', () => {
       mockJsonGet({ message: 'Not Found' }, 400)
     );
 
-    const checker = new UpdateChecker('6.0.0', mockUi as never);
+    const checker = new UpdateChecker(() => '6.0.0', mockUi as never);
     await (checker as any).check();
 
     expect(mockUi.send).not.toHaveBeenCalled();
@@ -161,7 +139,7 @@ describe('UpdateChecker', () => {
       mockJsonGet({ message: 'Not Found' }, 404)
     );
 
-    const checker = new UpdateChecker('6.0.0', mockUi as never);
+    const checker = new UpdateChecker(() => '6.0.0', mockUi as never);
     await (checker as any).check();
 
     expect(mockUi.send).not.toHaveBeenCalled();
@@ -170,7 +148,7 @@ describe('UpdateChecker', () => {
   it('fetchLatest handles JSON parse error gracefully — no IPC sent', async () => {
     (https.get as jest.Mock).mockImplementation(mockRawGet('not-valid-json{{'));
 
-    const checker = new UpdateChecker('6.0.0', mockUi as never);
+    const checker = new UpdateChecker(() => '6.0.0', mockUi as never);
     await (checker as any).check();
 
     expect(mockUi.send).not.toHaveBeenCalled();
@@ -183,7 +161,7 @@ describe('UpdateChecker', () => {
       mockJsonGet({ tag_name: 'v7.0.0', html_url: 'https://github.com/releases' })
     );
 
-    const checker = new UpdateChecker('6.9.9', mockUi as never);
+    const checker = new UpdateChecker(() => '6.9.9', mockUi as never);
     await (checker as any).check();
 
     expect(mockUi.send).toHaveBeenCalledWith(IPC.UPDATE_AVAILABLE, expect.objectContaining({
@@ -196,7 +174,7 @@ describe('UpdateChecker', () => {
       mockJsonGet({ tag_name: 'v6.0.1', html_url: 'https://github.com/releases' })
     );
 
-    const checker = new UpdateChecker('6.0.0', mockUi as never);
+    const checker = new UpdateChecker(() => '6.0.0', mockUi as never);
     await (checker as any).check();
 
     expect(mockUi.send).toHaveBeenCalledWith(IPC.UPDATE_AVAILABLE, expect.objectContaining({
@@ -210,7 +188,7 @@ describe('UpdateChecker', () => {
       mockJsonGet({ tag_name: 'v6.1', html_url: 'https://github.com/releases' })
     );
 
-    const checker = new UpdateChecker('6.0.5', mockUi as never);
+    const checker = new UpdateChecker(() => '6.0.5', mockUi as never);
     await (checker as any).check();
 
     expect(mockUi.send).toHaveBeenCalled();
@@ -221,7 +199,7 @@ describe('UpdateChecker', () => {
       mockJsonGet({ tag_name: 'v6.2.3', html_url: 'https://github.com/releases' })
     );
 
-    const checker = new UpdateChecker('6.2.3', mockUi as never);
+    const checker = new UpdateChecker(() => '6.2.3', mockUi as never);
     await (checker as any).check();
 
     expect(mockUi.send).not.toHaveBeenCalled();
@@ -233,7 +211,7 @@ describe('UpdateChecker', () => {
       mockJsonGet({ tag_name: 'v6.0', html_url: 'https://github.com/releases' })
     );
 
-    const checker = new UpdateChecker('6.0.0', mockUi as never);
+    const checker = new UpdateChecker(() => '6.0.0', mockUi as never);
     await (checker as any).check();
 
     expect(mockUi.send).not.toHaveBeenCalled();
@@ -245,7 +223,7 @@ describe('UpdateChecker', () => {
       mockJsonGet({ tag_name: 'v6.0.0', html_url: 'https://github.com/releases' })
     );
 
-    const checker = new UpdateChecker('6.0', mockUi as never);
+    const checker = new UpdateChecker(() => '6.0', mockUi as never);
     await (checker as any).check();
 
     expect(mockUi.send).not.toHaveBeenCalled();
@@ -257,7 +235,7 @@ describe('UpdateChecker', () => {
     );
 
     const throwingUi = { send: jest.fn().mockImplementation(() => { throw new Error('Object has been destroyed'); }) };
-    const checker = new UpdateChecker('6.0.0', throwingUi as never);
+    const checker = new UpdateChecker(() => '6.0.0', throwingUi as never);
 
     await expect((checker as any).check()).resolves.toBeUndefined();
   });
@@ -265,7 +243,7 @@ describe('UpdateChecker', () => {
   it('calls autoUpdate instead of showing the release link when the app manages streamlink', async () => {
     (https.get as jest.Mock).mockImplementation(mockJsonGet({ tag_name: 'v7.0.0', html_url: 'https://github.com/releases' }));
     const autoUpdate = jest.fn();
-    const checker = new UpdateChecker('6.0.0', mockUi as never, autoUpdate);
+    const checker = new UpdateChecker(() => '6.0.0', mockUi as never, autoUpdate);
     await (checker as any).check();
     expect(autoUpdate).toHaveBeenCalledTimes(1);
     expect(mockUi.send).not.toHaveBeenCalled();
@@ -274,7 +252,7 @@ describe('UpdateChecker', () => {
   it('does not call autoUpdate when already up to date', async () => {
     (https.get as jest.Mock).mockImplementation(mockJsonGet({ tag_name: 'v6.0.0', html_url: 'https://github.com/releases' }));
     const autoUpdate = jest.fn();
-    await (new UpdateChecker('6.0.0', mockUi as never, autoUpdate) as any).check();
+    await (new UpdateChecker(() => '6.0.0', mockUi as never, autoUpdate) as any).check();
     expect(autoUpdate).not.toHaveBeenCalled();
   });
 

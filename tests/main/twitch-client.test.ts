@@ -313,50 +313,6 @@ describe('TwitchClient', () => {
     expect(result).toBeNull();
   });
 
-  test('getFollowingLive returns empty array when not authenticated', async () => {
-    mockStore.getAuth.mockReturnValue(null);
-    const result = await client.getFollowingLive();
-    expect(result).toEqual([]);
-  });
-
-  test('getFollowingLive returns empty array when no followed channel is live', async () => {
-    mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
-    const user = { data: [{ id: '123', login: 'u', profile_image_url: '' }] };
-
-    (https.get as jest.Mock)
-      .mockImplementationOnce(mockJsonGet(user))
-      .mockImplementationOnce(mockJsonGet({ data: [] }));
-
-    const result = await client.getFollowingLive();
-    expect(result).toEqual([]);
-  });
-
-  test('getFollowingLive returns live channels with login and title', async () => {
-    mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
-    const user = { data: [{ id: '123', login: 'u', profile_image_url: '' }] };
-    const live = { data: [{ user_login: 'streamer1', title: 'Playing games', viewer_count: 100, started_at: '2024' }] };
-
-    (https.get as jest.Mock)
-      .mockImplementationOnce(mockJsonGet(user))
-      .mockImplementationOnce(mockJsonGet(live));
-
-    const result = await client.getFollowingLive();
-    expect(result).toHaveLength(1);
-    expect(result[0].login).toBe('streamer1');
-    expect(result[0].title).toBe('Playing games');
-  });
-
-  test('getFollowingLive returns empty array on network error', async () => {
-    mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
-    (https.get as jest.Mock).mockImplementationOnce((_url: any, _opts: any, _cb: any) => {
-      const req = new EventEmitter();
-      process.nextTick(() => req.emit('error', new Error('network')));
-      return req;
-    });
-    const result = await client.getFollowingLive();
-    expect(result).toEqual([]);
-  });
-
   describe('followed channels pagination', () => {
     const AUTH = { twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' };
     const USER = { data: [{ id: '123', login: 'u', profile_image_url: '' }] };
@@ -365,25 +321,6 @@ describe('TwitchClient', () => {
     const urls = () => (https.get as jest.Mock).mock.calls.map((c) => c[0] as string);
 
     beforeEach(() => { mockStore.getAuth.mockReturnValue(AUTH); });
-
-    test('getFollowingLive uses /streams/followed and returns more than 20 live channels across pages', async () => {
-      const page1 = Array.from({ length: 100 }, (_, i) => stream(`a${i}`));
-      const page2 = Array.from({ length: 30 }, (_, i) => stream(`b${i}`));
-      (https.get as jest.Mock)
-        .mockImplementationOnce(mockJsonGet(USER))
-        .mockImplementationOnce(mockJsonGet({ data: page1, pagination: { cursor: 'c1' } }))
-        .mockImplementationOnce(mockJsonGet({ data: page2, pagination: {} }));
-
-      const result = await client.getFollowingLive();
-
-      expect(result).toHaveLength(130);
-      expect(result[129]).toEqual({ login: 'b29', title: 't-b29' });
-      expect(urls()).toEqual([
-        'https://api.twitch.tv/helix/users',
-        'https://api.twitch.tv/helix/streams/followed?user_id=123&first=100',
-        'https://api.twitch.tv/helix/streams/followed?user_id=123&first=100&after=c1',
-      ]);
-    });
 
     test('getFollowingAll paginates the followed list and the live list', async () => {
       const follows1 = Array.from({ length: 100 }, (_, i) => follow(i));
@@ -416,24 +353,28 @@ describe('TwitchClient', () => {
 
     test('stops after 10 pages even if Twitch keeps returning a cursor', async () => {
       (https.get as jest.Mock).mockImplementationOnce(mockJsonGet(USER));
-      for (let i = 0; i < 15; i++) {
-        (https.get as jest.Mock).mockImplementationOnce(mockJsonGet({ data: [stream(`s${i}`)], pagination: { cursor: `c${i}` } }));
+      for (let i = 0; i < 10; i++) {
+        (https.get as jest.Mock).mockImplementationOnce(mockJsonGet({ data: [follow(i)], pagination: { cursor: `c${i}` } }));
       }
+      // Without the cap this would be read as an 11th followed page and the live list would fail.
+      (https.get as jest.Mock).mockImplementationOnce(mockJsonGet({ data: [] }));
 
-      const result = await client.getFollowingLive();
+      const result = await client.getFollowingAll();
 
-      expect(result).toHaveLength(10);
-      expect(https.get).toHaveBeenCalledTimes(11);
+      expect(result.offline).toHaveLength(10);
+      // user + 10 followed pages + 1 live page
+      expect(https.get).toHaveBeenCalledTimes(12);
     });
 
     test('URL-encodes the cursor', async () => {
       (https.get as jest.Mock)
         .mockImplementationOnce(mockJsonGet(USER))
-        .mockImplementationOnce(mockJsonGet({ data: [], pagination: { cursor: 'a+b=' } }))
-        .mockImplementationOnce(mockJsonGet({}));
+        .mockImplementationOnce(mockJsonGet({ data: [follow(1)], pagination: { cursor: 'a+b=' } }))
+        .mockImplementationOnce(mockJsonGet({}))
+        .mockImplementationOnce(mockJsonGet({ data: [] }));
 
-      await expect(client.getFollowingLive()).resolves.toEqual([]);
-      expect(urls()[2]).toBe('https://api.twitch.tv/helix/streams/followed?user_id=123&first=100&after=a%2Bb%3D');
+      await expect(client.getFollowingAll()).resolves.toEqual({ live: [], offline: ['ch0001'] });
+      expect(urls()[2]).toBe('https://api.twitch.tv/helix/channels/followed?user_id=123&first=100&after=a%2Bb%3D');
     });
   });
 

@@ -66,7 +66,7 @@ Each slot loads `player.ts` + its own preload (`stream-view/preload.ts`). A cust
 All channel strings are defined in `src/shared/ipc-channels.ts` as the `IPC` const (exception: the `prefs:init` push is a literal string in `src/main.ts`). Four categories:
 - **Renderer → Main** (`ipcRenderer.invoke`): stream control, auth, prefs, session
 - **Main → Renderer** (one-way push via `ui.send`): status updates, auth changes
-- **Main → Stream view**: `PLAYER_LOAD`, `PLAYER_MUTE`, `PLAYER_VOLUME`, `PLAYER_PAUSE`, `PLAYER_RESUME`, `PLAYER_STOP`, `PLAYER_STATS_TOGGLE`
+- **Main → Stream view**: `PLAYER_LOAD`, `PLAYER_MUTE`, `PLAYER_VOLUME`, `PLAYER_PAUSE`, `PLAYER_RESUME`, `PLAYER_STATS_TOGGLE`
 - **Stream view → Main**: `PLAYER_FETCH_HLS` (invoke) and the `PLAYER_*_REPORT` channels (delay, status, stats)
 
 The renderer preload (`src/preload.ts`) exposes `window.electronAPI`. The stream-view preload exposes `window.streamAPI`.
@@ -145,7 +145,7 @@ Any place that renders a raw `Quality` value must translate `'best'` → `t('qua
 
 ## Type checking
 
-`npm run ts-lint` is `tsc --noEmit` over the whole project (src, tests, configs). Jest does not type-check (see Tests), and the webpack dev server's fork-ts-checker output shows the same errors during `npm start`.
+`npm run ts-lint` is `tsc --noEmit` over the whole project (src, tests, and the root `webpack.*.ts` / `forge.config.ts` configs). Jest does not type-check (see Tests), and the webpack dev server's fork-ts-checker output shows the same errors during `npm start`.
 
 ## Tests
 
@@ -161,7 +161,7 @@ CI (`.github/workflows/ci.yml`) runs on every PR and push to `main`:
 3. `.github/workflows/release.yml` checks the tag equals the `package.json` version and is on `main`, runs `npm ci`, lint, types and tests, packages, runs the smoke test, then uploads the installer to a **draft** release.
 4. Install the draft's installer and check it. Then click **Publish release** on GitHub: only then does the auto-updater offer it to users (it ignores drafts).
 
-Tests live in `tests/` and use `ts-jest` with `isolatedModules: true` (no type-checking during test runs — use `npm run ts-lint` for that). `tests/__mocks__/` provides manual mocks for `electron` and `electron-store`. Tests cover layout algorithms (`tests/layout/`), the main-process modules (`tests/main/`), the renderer stores, `App` and components (`tests/renderer/`), and the stream-view logger (`tests/stream-view/`).
+Tests live in `tests/` and use `ts-jest` with `isolatedModules: true` set in `tsconfig.json` (no type-checking during test runs — use `npm run ts-lint` for that). `tests/__mocks__/` provides manual mocks for `electron` and `electron-store`. Tests cover layout algorithms (`tests/layout/`), the main-process modules (`tests/main/`), the renderer stores, `App` and components (`tests/renderer/`), and the stream-view logger (`tests/stream-view/`).
 
 ## npm overrides
 

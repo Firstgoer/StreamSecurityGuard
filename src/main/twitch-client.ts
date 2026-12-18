@@ -239,18 +239,6 @@ export class TwitchClient {
     this.startTokenCheck();
   }
 
-  /** Every live channel the user follows (all pages, not just the first 20/100). */
-  async getFollowingLive(): Promise<{ login: string; title: string }[]> {
-    const auth = this.store.getAuth();
-    if (!auth) return [];
-    try {
-      const user = await this.fetchUser();
-      return await this.fetchLiveFollowed(user.id);
-    } catch {
-      return [];
-    }
-  }
-
   async getFollowingAll(): Promise<{ live: { login: string; title: string }[]; offline: string[] }> {
     const auth = this.store.getAuth();
     if (!auth) return { live: [], offline: [] };

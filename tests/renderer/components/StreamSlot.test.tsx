@@ -13,12 +13,12 @@ import { uiStore } from '../../../src/renderer/store/ui-store';
 
 const defaultBounds = { x: 0, y: 0, width: 800, height: 450 };
 
-function emptySlot(index: number) {
-  return { index, channel: null, quality: 'best' as const, muted: true, volume: 1, delay: null, status: 'empty' as const, availableQualities: null };
+function emptySlot(_index: number) {
+  return { channel: null, quality: 'best' as const, volume: 1, delay: null, status: 'empty' as const, availableQualities: null };
 }
 
-function playingSlot(index: number, channel = 'xqc') {
-  return { index, channel, quality: 'best' as const, muted: false, volume: 1, delay: null, status: 'playing' as const, availableQualities: null };
+function playingSlot(_index: number, channel = 'xqc') {
+  return { channel, quality: 'best' as const, volume: 1, delay: null, status: 'playing' as const, availableQualities: null };
 }
 
 beforeEach(() => {
@@ -111,7 +111,7 @@ describe('StreamSlot', () => {
   it('shows channel name and offline label when status is offline', () => {
     streamsStore.setState({
       slots: [
-        { index: 0, channel: 'shroud', quality: 'best', muted: true, volume: 1, delay: null, status: 'offline', availableQualities: null },
+        { channel: 'shroud', quality: 'best', volume: 1, delay: null, status: 'offline', availableQualities: null },
         emptySlot(1), emptySlot(2), emptySlot(3),
       ],
     });
@@ -123,7 +123,7 @@ describe('StreamSlot', () => {
   it('shows channel name and network error label when status is network_error', () => {
     streamsStore.setState({
       slots: [
-        { index: 0, channel: 'sodapoppin', quality: 'best', muted: true, volume: 1, delay: null, status: 'network_error', availableQualities: null },
+        { channel: 'sodapoppin', quality: 'best', volume: 1, delay: null, status: 'network_error', availableQualities: null },
         emptySlot(1), emptySlot(2), emptySlot(3),
       ],
     });
@@ -137,7 +137,7 @@ describe('StreamSlot', () => {
   it('renders without crashing when stream is paused and not hovered', () => {
     streamsStore.setState({
       slots: [
-        { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'paused', availableQualities: null },
+        { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'paused', availableQualities: null },
         emptySlot(1), emptySlot(2), emptySlot(3),
       ],
     });
@@ -313,7 +313,7 @@ describe('StreamSlot', () => {
     const user = userEvent.setup();
     streamsStore.setState({
       slots: [
-        { index: 0, channel: 'xqc', quality: 'best', muted: false, volume: 1, delay: null, status: 'paused', availableQualities: null },
+        { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'paused', availableQualities: null },
         emptySlot(1), emptySlot(2), emptySlot(3),
       ],
     });
@@ -333,7 +333,7 @@ describe('StreamSlot', () => {
   it('shows offline overlay with main-slot style when isMain=true (covers isMain ternary)', () => {
     streamsStore.setState({
       slots: [
-        { index: 0, channel: 'shroud', quality: 'best', muted: true, volume: 1, delay: null, status: 'offline', availableQualities: null },
+        { channel: 'shroud', quality: 'best', volume: 1, delay: null, status: 'offline', availableQualities: null },
         emptySlot(1), emptySlot(2), emptySlot(3),
       ],
     });
@@ -345,7 +345,7 @@ describe('StreamSlot', () => {
   it('shows network error overlay with main-slot style when isMain=true (covers isMain ternary)', () => {
     streamsStore.setState({
       slots: [
-        { index: 0, channel: 'sodapoppin', quality: 'best', muted: true, volume: 1, delay: null, status: 'network_error', availableQualities: null },
+        { channel: 'sodapoppin', quality: 'best', volume: 1, delay: null, status: 'network_error', availableQualities: null },
         emptySlot(1), emptySlot(2), emptySlot(3),
       ],
     });

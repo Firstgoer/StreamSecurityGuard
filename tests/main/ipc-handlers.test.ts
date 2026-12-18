@@ -236,12 +236,6 @@ describe('registerIpcHandlers', () => {
     expect(mockWcm.demagnify).toHaveBeenCalledWith(3);
   });
 
-  test('SWAP_STREAMS calls wcm.updateAllBounds', async () => {
-    const bounds = { 0: { x: 0, y: 0, width: 100, height: 100 } };
-    await handlers[IPC.SWAP_STREAMS](ev, bounds);
-    expect(mockWcm.updateAllBounds).toHaveBeenCalledWith(bounds);
-  });
-
   test('ENTER_EDIT_MODE calls wcm.pauseAll', async () => {
     await handlers[IPC.ENTER_EDIT_MODE](ev);
     expect(mockWcm.pauseAll).toHaveBeenCalledTimes(1);

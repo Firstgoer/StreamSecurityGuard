@@ -25,14 +25,15 @@ class BundleEventsPolyfill {
   }
 }
 
-rules.push({
+const cssRule = {
   test: /\.css$/,
   use: [{ loader: 'style-loader' }, { loader: 'css-loader' }],
-});
+};
 
 export const rendererConfig: Configuration = {
   module: {
-    rules,
+    // Copy, not push: `rules` is shared with the main-process config.
+    rules: [...rules, cssRule],
   },
   plugins: [
     ...plugins,

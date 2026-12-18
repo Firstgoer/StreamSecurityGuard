@@ -14,26 +14,21 @@ export class UpdateChecker {
   private readonly getVersion: () => string | null;
   private readonly ui: WebContents;
   private readonly autoUpdate?: () => void;
-  private timer: ReturnType<typeof setInterval> | null = null;
 
   /**
-   * @param streamlinkVersion installed version, or a getter when it can change (background updates)
+   * @param getVersion returns the installed streamlink version (it can change after background updates)
    * @param autoUpdate when the app manages the streamlink copy itself, called instead of showing
    *   the "update available" link, which only makes sense for a user-installed streamlink
    */
-  constructor(streamlinkVersion: string | null | (() => string | null), ui: WebContents, autoUpdate?: () => void) {
-    this.getVersion = typeof streamlinkVersion === 'function' ? streamlinkVersion : () => streamlinkVersion;
+  constructor(getVersion: () => string | null, ui: WebContents, autoUpdate?: () => void) {
+    this.getVersion = getVersion;
     this.ui = ui;
     this.autoUpdate = autoUpdate;
   }
 
   start(): void {
     this.check();
-    this.timer = setInterval(() => this.check(), CHECK_INTERVAL_MS);
-  }
-
-  stop(): void {
-    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    setInterval(() => this.check(), CHECK_INTERVAL_MS);
   }
 
   private async check(): Promise<void> {
