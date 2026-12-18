@@ -8,6 +8,8 @@ export interface StreamlinkStatus {
   downloading?: boolean;
   progress?: number;
   extracting?: boolean;
+  /** Background update of the app-managed copy (Windows); streams keep playing meanwhile. */
+  updating?: boolean;
 }
 
 export interface UpdateInfo {
@@ -42,6 +44,9 @@ interface UiState {
   streamlinkStatus: StreamlinkStatus | null;
   updateInfo:       { app?: UpdateInfo; streamlink?: UpdateInfo } | null;
   updateReady:      boolean;
+  /** App update download progress (0-100) while it downloads in the background. */
+  updateProgress:   number | null;
+  updateFailed:     boolean;
   dismissedUpdates: { app?: string; streamlink?: string };
   appVersion:       string | null;
   hardwareAcceleration:        boolean;
@@ -68,6 +73,8 @@ interface UiState {
   setStreamlinkStatus:    (status: StreamlinkStatus | null) => void;
   setUpdateInfo:          (info: { app?: UpdateInfo; streamlink?: UpdateInfo } | null) => void;
   setUpdateReady:         (v: boolean) => void;
+  setUpdateProgress:      (percent: number | null) => void;
+  setUpdateFailed:        (v: boolean) => void;
   dismissUpdate:          (kind: 'app' | 'streamlink', version: string) => void;
   setAppVersion:          (v: string) => void;
   setHardwareAcceleration:        (v: boolean) => void;
@@ -94,6 +101,8 @@ export const uiStore = create<UiState>((set, get) => ({
   streamlinkStatus: null,
   updateInfo:       null,
   updateReady:      false,
+  updateProgress:   null,
+  updateFailed:     false,
   dismissedUpdates: {},
   appVersion:       null,
   hardwareAcceleration:        true,
@@ -118,7 +127,9 @@ export const uiStore = create<UiState>((set, get) => ({
   setLocale:              (locale) => set({ locale }),
   setStreamlinkStatus:    (streamlinkStatus) => set({ streamlinkStatus }),
   setUpdateInfo:          (updateInfo) => set({ updateInfo }),
-  setUpdateReady:         (updateReady) => set({ updateReady }),
+  setUpdateReady:         (updateReady) => set({ updateReady, updateProgress: null, updateFailed: false }),
+  setUpdateProgress:      (updateProgress) => set({ updateProgress, updateFailed: false }),
+  setUpdateFailed:        (updateFailed) => set({ updateFailed, updateProgress: null }),
   dismissUpdate:          (kind, version) => set(s => ({ dismissedUpdates: { ...s.dismissedUpdates, [kind]: version } })),
   setAppVersion:          (appVersion) => set({ appVersion }),
   setHardwareAcceleration:        (hardwareAcceleration) => set({ hardwareAcceleration }),

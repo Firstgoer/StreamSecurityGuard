@@ -261,4 +261,30 @@ describe('UpdateChecker', () => {
 
     await expect((checker as any).check()).resolves.toBeUndefined();
   });
+
+  it('calls autoUpdate instead of showing the release link when the app manages streamlink', async () => {
+    (https.get as jest.Mock).mockImplementation(mockJsonGet({ tag_name: 'v7.0.0', html_url: 'https://github.com/releases' }));
+    const autoUpdate = jest.fn();
+    const checker = new UpdateChecker('6.0.0', mockUi as never, autoUpdate);
+    await (checker as any).check();
+    expect(autoUpdate).toHaveBeenCalledTimes(1);
+    expect(mockUi.send).not.toHaveBeenCalled();
+  });
+
+  it('does not call autoUpdate when already up to date', async () => {
+    (https.get as jest.Mock).mockImplementation(mockJsonGet({ tag_name: 'v6.0.0', html_url: 'https://github.com/releases' }));
+    const autoUpdate = jest.fn();
+    await (new UpdateChecker('6.0.0', mockUi as never, autoUpdate) as any).check();
+    expect(autoUpdate).not.toHaveBeenCalled();
+  });
+
+  it('reads the version through a getter on every check (it changes after a background update)', async () => {
+    (https.get as jest.Mock).mockImplementation(mockJsonGet({ tag_name: 'v7.0.0', html_url: 'https://github.com/releases' }));
+    let version = '6.0.0';
+    const autoUpdate = jest.fn(() => { version = '7.0.0'; });
+    const checker = new UpdateChecker(() => version, mockUi as never, autoUpdate);
+    await (checker as any).check();
+    await (checker as any).check();
+    expect(autoUpdate).toHaveBeenCalledTimes(1);
+  });
 });

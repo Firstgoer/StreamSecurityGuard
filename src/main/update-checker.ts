@@ -1,6 +1,7 @@
 import * as https from 'https';
 import { WebContents } from 'electron';
 import { IPC } from '../shared/ipc-channels';
+import { isNewerVersion } from './version';
 
 export interface UpdateInfo {
   latestVersion: string;
@@ -10,13 +11,20 @@ export interface UpdateInfo {
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 
 export class UpdateChecker {
-  private readonly streamlinkVersion: string | null;
+  private readonly getVersion: () => string | null;
   private readonly ui: WebContents;
+  private readonly autoUpdate?: () => void;
   private timer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(streamlinkVersion: string | null, ui: WebContents) {
-    this.streamlinkVersion = streamlinkVersion;
+  /**
+   * @param streamlinkVersion installed version, or a getter when it can change (background updates)
+   * @param autoUpdate when the app manages the streamlink copy itself, called instead of showing
+   *   the "update available" link, which only makes sense for a user-installed streamlink
+   */
+  constructor(streamlinkVersion: string | null | (() => string | null), ui: WebContents, autoUpdate?: () => void) {
+    this.getVersion = typeof streamlinkVersion === 'function' ? streamlinkVersion : () => streamlinkVersion;
     this.ui = ui;
+    this.autoUpdate = autoUpdate;
   }
 
   start(): void {
@@ -29,10 +37,12 @@ export class UpdateChecker {
   }
 
   private async check(): Promise<void> {
-    if (!this.streamlinkVersion) return;
+    const current = this.getVersion();
+    if (!current) return;
     try {
       const slRelease = await this.fetchLatest('streamlink/streamlink');
-      if (slRelease && this.isNewer(slRelease.tag_name, this.streamlinkVersion)) {
+      if (slRelease && isNewerVersion(slRelease.tag_name, current)) {
+        if (this.autoUpdate) { this.autoUpdate(); return; }
         try {
           this.ui.send(IPC.UPDATE_AVAILABLE, {
             streamlink: {
@@ -64,18 +74,5 @@ export class UpdateChecker {
         }
       ).on('error', () => resolve(null));
     });
-  }
-
-  private isNewer(tagName: string, currentVersion: string): boolean {
-    const parse = (v: string) => v.replace(/^v/, '').split('.').map(Number);
-    const latest = parse(tagName);
-    const current = parse(currentVersion);
-    for (let i = 0; i < Math.max(latest.length, current.length); i++) {
-      const l = latest[i] ?? 0;
-      const c = current[i] ?? 0;
-      if (l > c) return true;
-      if (l < c) return false;
-    }
-    return false;
   }
 }

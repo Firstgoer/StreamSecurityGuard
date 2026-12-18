@@ -88,6 +88,8 @@ beforeEach(() => {
   mockElectronAPI.onStreamlinkStatus.mockImplementation(() => {});
   mockElectronAPI.onUpdateAvailable.mockImplementation(() => {});
   mockElectronAPI.onUpdateReady.mockImplementation(() => {});
+  mockElectronAPI.onUpdateProgress.mockImplementation(() => {});
+  mockElectronAPI.onUpdateFailed.mockImplementation(() => {});
   mockElectronAPI.onPrefsInit.mockImplementation(() => {});
 
   // Reset stores
@@ -496,6 +498,20 @@ describe('App', () => {
     await waitFor(() => {
       expect(uiStore.getState().updateReady).toBe(true);
     });
+  });
+
+  it('onUpdateProgress and onUpdateFailed update the app update state', async () => {
+    let progressCb: ((p: number) => void) | null = null;
+    let failedCb: (() => void) | null = null;
+    mockElectronAPI.onUpdateProgress.mockImplementation((cb) => { progressCb = cb; });
+    mockElectronAPI.onUpdateFailed.mockImplementation((cb) => { failedCb = cb; });
+
+    await act(async () => { render(<App />); });
+
+    act(() => { progressCb!(42); });
+    expect(uiStore.getState().updateProgress).toBe(42);
+    act(() => { failedCb!(); });
+    expect(uiStore.getState()).toMatchObject({ updateFailed: true, updateProgress: null });
   });
 
   it('onPrefsInit fires and populates stores from prefs', async () => {
