@@ -27,6 +27,7 @@ beforeEach(() => {
     savePauseState:              true,
     saveQualityState:            true,
     streamQualities:             {},
+    defaultQuality:              'best',
     hardwareAcceleration:        true,
     appliedHardwareAcceleration: true,
     statsOpen:                   false,
@@ -43,6 +44,7 @@ beforeEach(() => {
   mockElectronAPI.deletePreset.mockResolvedValue(undefined);
   mockElectronAPI.setSlotCount.mockResolvedValue(undefined);
   mockElectronAPI.addStream.mockResolvedValue(undefined);
+  mockElectronAPI.removeStream.mockResolvedValue(undefined);
   mockElectronAPI.setMute.mockResolvedValue(undefined);
   mockElectronAPI.setAudioMode.mockResolvedValue(undefined);
   mockElectronAPI.setLowLatency.mockResolvedValue(undefined);
@@ -681,5 +683,87 @@ describe('SettingsPanel', () => {
     await waitFor(() => {
       expect(mockElectronAPI.setDefaultQuality).toHaveBeenCalledWith('720p60');
     });
+  });
+
+  // B1
+  it('default quality select shows and updates the store value', async () => {
+    const user = userEvent.setup();
+    uiStore.setState({ defaultQuality: '480p' });
+    render(<SettingsPanel />);
+
+    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    expect(select.value).toBe('480p');
+    await user.selectOptions(select, '720p60');
+
+    expect(uiStore.getState().defaultQuality).toBe('720p60');
+    expect(select.value).toBe('720p60');
+    expect(mockElectronAPI.setDefaultQuality).toHaveBeenCalledWith('720p60');
+  });
+
+  it('clear all reloads streams at the default quality', async () => {
+    const user = userEvent.setup();
+    uiStore.setState({ streamQualities: { xqc: '720p60' as const }, defaultQuality: '360p' });
+    streamsStore.setState({
+      slots: [
+        { channel: 'xqc', quality: '720p60', volume: 1, delay: null, status: 'playing', availableQualities: null },
+        emptySlot(1), emptySlot(2), emptySlot(3),
+      ],
+    });
+    render(<SettingsPanel />);
+
+    await user.click(await screen.findByRole('button', { name: /clear all/i }));
+
+    await waitFor(() => {
+      expect(mockElectronAPI.refreshStream).toHaveBeenCalledWith(0, 'xqc', '360p');
+    });
+    expect(streamsStore.getState().slots[0].quality).toBe('360p');
+  });
+
+  it('loading a preset uses the default quality for channels without a saved one', async () => {
+    const user = userEvent.setup();
+    uiStore.setState({
+      defaultQuality: '480p',
+      streamQualities: { xqc: '720p60' as const },
+      presets: [{ name: 'P', streams: ['xqc', 'shroud'], slotCount: 2 }],
+    });
+    mockElectronAPI.loadPreset.mockResolvedValueOnce({ name: 'P', streams: ['xqc', 'shroud'], slotCount: 2 });
+    render(<SettingsPanel />);
+
+    await user.click(await screen.findByText('P'));
+    await user.click(await screen.findByRole('button', { name: /^load$/i }));
+
+    await waitFor(() => {
+      expect(mockElectronAPI.addStream).toHaveBeenCalledWith(1, 'shroud', '480p');
+    });
+    expect(mockElectronAPI.addStream).toHaveBeenCalledWith(0, 'xqc', '720p60');
+  });
+
+  // B6
+  it('loading a preset stops streams in the slots it leaves empty', async () => {
+    const user = userEvent.setup();
+    streamsStore.setState({
+      slots: [
+        { channel: 'old0', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
+        { channel: 'old1', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
+        emptySlot(2),
+        { channel: 'old3', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
+      ],
+    });
+    // Shorter streams array than slotCount: slot 3 has no entry at all.
+    const preset = { name: 'P', streams: ['xqc', null, null], slotCount: 4 };
+    uiStore.setState({ presets: [preset] });
+    mockElectronAPI.loadPreset.mockResolvedValueOnce(preset);
+    render(<SettingsPanel />);
+
+    await user.click(await screen.findByText('P'));
+    await user.click(await screen.findByRole('button', { name: /^load$/i }));
+
+    await waitFor(() => {
+      expect(streamsStore.getState().slots.map(s => s.channel)).toEqual(['xqc', null, null, null]);
+    });
+    expect(mockElectronAPI.removeStream).toHaveBeenCalledWith(1);
+    expect(mockElectronAPI.removeStream).toHaveBeenCalledWith(3);
+    // Slot 2 was already empty; slot 0 is replaced by addStream.
+    expect(mockElectronAPI.removeStream).toHaveBeenCalledTimes(2);
   });
 });

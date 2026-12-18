@@ -19,6 +19,7 @@ beforeEach(() => {
   mockElectronAPI.savePreset.mockResolvedValue(undefined);
   mockElectronAPI.setSlotCount.mockResolvedValue(undefined);
   mockElectronAPI.addStream.mockResolvedValue(undefined);
+  mockElectronAPI.removeStream.mockResolvedValue(undefined);
   uiStore.setState({
     locale: 'en',
     presets: [],
@@ -26,6 +27,7 @@ beforeEach(() => {
     settingsOpen: true,
     saveQualityState: false,
     streamQualities: {},
+    defaultQuality: 'best',
   });
   layoutStore.setState({ slotCount: 4, mainSlot: null, windowWidth: 1280, windowHeight: 720 });
   streamsStore.setState({ slots: Array.from({ length: 4 }, (_, i) => emptySlot(i)) });
@@ -341,5 +343,33 @@ describe('ImportPresetModal — close behaviour', () => {
     // Instead ensure typing resets any error by verifying the error element does not appear after typing
     fireEvent.change(nameInput, { target: { value: 'A' } });
     expect(screen.queryByText('List name is required')).not.toBeInTheDocument();
+  });
+
+  // B6 (same path as loading a preset)
+  it('stops old streams in the extra slots it keeps (trimExtra=false)', async () => {
+    const playing = (channel: string) =>
+      ({ channel, quality: 'best' as const, volume: 1, delay: null, status: 'playing' as const, availableQualities: null });
+    streamsStore.setState({ slots: [playing('old0'), playing('old1'), emptySlot(2), playing('old3')] });
+    render(<ImportPresetModal onClose={jest.fn()} />);
+    fireEvent.change(screen.getByPlaceholderText(/my list/i), { target: { value: 'Two' } });
+    fireEvent.change(screen.getByPlaceholderText(/nuke73/i), { target: { value: 'xqc\nshroud' } });
+    fireEvent.click(screen.getByRole('button', { name: /import/i }));
+
+    await waitFor(() => {
+      expect(streamsStore.getState().slots.map(s => s.channel)).toEqual(['xqc', 'shroud', null, null]);
+    });
+    expect(layoutStore.getState().slotCount).toBe(4);
+    expect(mockElectronAPI.removeStream).toHaveBeenCalledTimes(1);
+    expect(mockElectronAPI.removeStream).toHaveBeenCalledWith(3);
+  });
+
+  it('imports at the default quality when quality memory is off', async () => {
+    uiStore.setState({ defaultQuality: '480p' });
+    render(<ImportPresetModal onClose={jest.fn()} />);
+    fireEvent.change(screen.getByPlaceholderText(/my list/i), { target: { value: 'Q' } });
+    fireEvent.change(screen.getByPlaceholderText(/nuke73/i), { target: { value: 'xqc' } });
+    fireEvent.click(screen.getByRole('button', { name: /import/i }));
+
+    await waitFor(() => expect(mockElectronAPI.addStream).toHaveBeenCalledWith(0, 'xqc', '480p'));
   });
 });

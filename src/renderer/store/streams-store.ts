@@ -5,6 +5,18 @@ function emptySlot(): StreamSlotState {
   return { channel: null, quality: 'best', volume: 1, delay: null, status: 'empty', availableQualities: null };
 }
 
+/**
+ * Merge `changes` into slot `idx`. Reports can still arrive for a slot that was
+ * just removed (slot count shrank), so an out-of-range index is ignored instead
+ * of growing the array.
+ */
+function patch(s: StreamsState, idx: number, changes: Partial<StreamSlotState>): StreamsState | Partial<StreamsState> {
+  if (idx < 0 || idx >= s.slots.length) return s;
+  const slots = [...s.slots];
+  slots[idx] = { ...slots[idx], ...changes };
+  return { slots };
+}
+
 interface StreamsState {
   slots: StreamSlotState[];
   setChannel:          (idx: number, channel: string, quality: Quality) => void;
@@ -33,20 +45,17 @@ export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT) {
           volume: channelChanged ? 1 : prev.volume };
         return { slots };
       }),
-    setQuality: (idx, quality) =>
-      set(s => { const slots = [...s.slots]; slots[idx] = { ...slots[idx], quality }; return { slots }; }),
-    setAvailableQualities: (idx, availableQualities) =>
-      set(s => { const slots = [...s.slots]; slots[idx] = { ...slots[idx], availableQualities }; return { slots }; }),
-    clearAvailableQualities: (idx) =>
-      set(s => { const slots = [...s.slots]; slots[idx] = { ...slots[idx], availableQualities: null }; return { slots }; }),
-    setStatus: (idx, status) =>
-      set(s => { const slots = [...s.slots]; slots[idx] = { ...slots[idx], status }; return { slots }; }),
-    setDelay: (idx, delay) =>
-      set(s => { const slots = [...s.slots]; slots[idx] = { ...slots[idx], delay }; return { slots }; }),
-    setVolume: (idx, volume) =>
-      set(s => { const slots = [...s.slots]; slots[idx] = { ...slots[idx], volume }; return { slots }; }),
+    setQuality: (idx, quality) => set(s => patch(s, idx, { quality })),
+    setAvailableQualities: (idx, availableQualities) => set(s => patch(s, idx, { availableQualities })),
+    clearAvailableQualities: (idx) => set(s => patch(s, idx, { availableQualities: null })),
+    setStatus: (idx, status) => set(s => patch(s, idx, { status })),
+    setDelay: (idx, delay) => set(s => patch(s, idx, { delay })),
+    setVolume: (idx, volume) => set(s => patch(s, idx, { volume })),
     removeSlot: (idx) =>
-      set(s => { const slots = [...s.slots]; slots[idx] = emptySlot(); return { slots }; }),
+      set(s => {
+        if (idx < 0 || idx >= s.slots.length) return s;
+        const slots = [...s.slots]; slots[idx] = emptySlot(); return { slots };
+      }),
     setSlotCount: (count) =>
       set(s => {
         const slots = Array.from({ length: count }, (_, i) => s.slots[i] ?? emptySlot());

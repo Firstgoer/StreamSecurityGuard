@@ -76,4 +76,38 @@ describe('streamsStore', () => {
     expect(store.getState().slots).toHaveLength(4);
     expect(store.getState().slots[0].channel).toBeNull();
   });
+
+  it('per-slot setters ignore indices outside the slot array (late reports from removed slots)', () => {
+    const store = createStreamsStore(2);
+    const before = store.getState().slots;
+    const s = store.getState();
+    for (const idx of [2, 5, -1]) {
+      s.setQuality(idx, '720p60');
+      s.setAvailableQualities(idx, ['best']);
+      s.clearAvailableQualities(idx);
+      s.setStatus(idx, 'playing');
+      s.setDelay(idx, 3);
+      s.setVolume(idx, 0.5);
+      s.removeSlot(idx);
+    }
+    expect(store.getState().slots).toBe(before);
+    expect(store.getState().slots).toHaveLength(2);
+  });
+
+  it('per-slot setters still update slots in range', () => {
+    const store = createStreamsStore(2);
+    const s = store.getState();
+    s.setChannel(1, 'xqc', 'best');
+    s.setQuality(1, '720p60');
+    s.setAvailableQualities(1, ['best', '720p60']);
+    s.setStatus(1, 'playing');
+    s.setVolume(1, 0.5);
+    expect(store.getState().slots[1]).toMatchObject({
+      channel: 'xqc', quality: '720p60', availableQualities: ['best', '720p60'], status: 'playing', volume: 0.5,
+    });
+    s.clearAvailableQualities(1);
+    expect(store.getState().slots[1].availableQualities).toBeNull();
+    s.removeSlot(1);
+    expect(store.getState().slots[1].channel).toBeNull();
+  });
 });

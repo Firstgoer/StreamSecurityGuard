@@ -24,7 +24,7 @@ beforeEach(() => {
   mockElectronAPI.removeStream.mockResolvedValue(undefined);
   mockElectronAPI.setSlotCount.mockResolvedValue(undefined);
   mockElectronAPI.getFollowing.mockResolvedValue({ live: [], offline: [] });
-  uiStore.setState({ editMode: true, locale: 'en' });
+  uiStore.setState({ editMode: true, locale: 'en', chatOpen: false });
   layoutStore.setState({ slotCount: 3, mainSlot: null, windowWidth: 1280, windowHeight: 720 });
   streamsStore.setState({
     slots: [
@@ -73,7 +73,7 @@ describe('EditMode', () => {
     await waitFor(() => {
       expect(layoutStore.getState().slotCount).toBe(4);
     });
-    expect(mockElectronAPI.setSlotCount).toHaveBeenCalledWith({}, []);
+    expect(mockElectronAPI.setSlotCount).toHaveBeenCalledWith(expect.any(Object), []);
   });
 
   it('- button decreases slot count by 1', async () => {
@@ -84,7 +84,7 @@ describe('EditMode', () => {
     await waitFor(() => {
       expect(layoutStore.getState().slotCount).toBe(2);
     });
-    expect(mockElectronAPI.setSlotCount).toHaveBeenCalledWith({}, [2]);
+    expect(mockElectronAPI.setSlotCount).toHaveBeenCalledWith(expect.any(Object), [2]);
   });
 
   it('- button does not go below 1 slot', async () => {
@@ -158,5 +158,43 @@ describe('EditMode', () => {
     await waitFor(() => {
       expect(layoutStore.getState().mainSlot).toBeNull();
     });
+  });
+
+  it('- button calls the IPC before shrinking either store, with bounds for the new count', async () => {
+    let storesAtIpc: { layout: number; streams: number } | null = null;
+    mockElectronAPI.setSlotCount.mockImplementation(async () => {
+      storesAtIpc = {
+        layout: layoutStore.getState().slotCount,
+        streams: streamsStore.getState().slots.length,
+      };
+    });
+    render(<EditMode />);
+    fireEvent.click(screen.getAllByRole('button')[1]);
+    await waitFor(() => {
+      expect(streamsStore.getState().slots).toHaveLength(2);
+    });
+    expect(storesAtIpc).toEqual({ layout: 3, streams: 3 });
+    const boundsMap = mockElectronAPI.setSlotCount.mock.calls[0][0];
+    expect(Object.keys(boundsMap)).toEqual(['0', '1']);
+    expect(layoutStore.getState().slotCount).toBe(2);
+  });
+
+  it('- button keeps a main slot that still fits', async () => {
+    layoutStore.setState({ slotCount: 3, mainSlot: 0 });
+    uiStore.setState({ chatOpen: true });
+    render(<EditMode />);
+    fireEvent.click(screen.getAllByRole('button')[1]);
+    await waitFor(() => {
+      expect(layoutStore.getState().slotCount).toBe(2);
+    });
+    expect(layoutStore.getState().mainSlot).toBe(0);
+  });
+
+  it('+ at the maximum slot count does nothing', async () => {
+    layoutStore.setState({ slotCount: 20 });
+    render(<EditMode />);
+    fireEvent.click(screen.getAllByRole('button')[2]);
+    await new Promise(r => setTimeout(r, 0));
+    expect(mockElectronAPI.setSlotCount).not.toHaveBeenCalled();
   });
 });

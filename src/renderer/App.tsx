@@ -3,7 +3,7 @@ import { layoutStore } from './store/layout-store';
 import { streamsStore } from './store/streams-store';
 import { audioStore } from './store/audio-store';
 import { uiStore } from './store/ui-store';
-import { QUALITIES, Quality, StreamStatus, SlotBounds, CHAT_PANEL_WIDTH } from '../shared/types';
+import { QUALITIES, Quality, Session, StreamStatus, SlotBounds, CHAT_PANEL_WIDTH } from '../shared/types';
 import { computeLayout, isChatShown } from './layout/compute-layout';
 import StreamSlot from './components/StreamSlot';
 import TopBar from './components/TopBar';
@@ -15,15 +15,43 @@ import type {ElectronAPI} from "../preload";
 
 declare const window: Window & { electronAPI: ElectronAPI };
 
+/** The session as it would be saved right now. */
+function currentSession(): Session {
+  const { slotCount, mainSlot } = layoutStore.getState();
+  const slots = streamsStore.getState().slots;
+  const { audioSlot, unmutedSlots } = audioStore.getState();
+  return {
+    slotCount,
+    streams: slots.map(s => s.channel),
+    mainSlot,
+    audioSlot,
+    mutedSlots: Array.from(unmutedSlots),
+    volumes: slots.map(s => s.volume),
+    pausedSlots: uiStore.getState().savePauseState
+      ? slots.map((s, i) => s.status === 'paused' ? i : -1).filter(i => i >= 0)
+      : [],
+  };
+}
+
 export default function App() {
   const { slotCount, mainSlot, windowWidth, windowHeight, setWindowSize } = layoutStore();
   const { slots } = streamsStore();
-  const { chatOpen, editMode, settingsOpen, helpOpen, importOpen, statsOpen, magnifiedSlot } = uiStore();
+  const { chatOpen, editMode, settingsOpen, helpOpen, importOpen, statsOpen, magnifiedSlot, savePauseState } = uiStore();
+  const audioMode = audioStore(s => s.mode);
+  const audioSlot = audioStore(s => s.audioSlot);
+  const unmutedSlots = audioStore(s => s.unmutedSlots);
   const [sessionReady, setSessionReady] = useState(false);
   const pausedOnRestoreRef = useRef<Set<number>>(new Set());
   const prevStatsSlotRef = useRef<number | null>(null);
 
   const mainChannel = mainSlot !== null ? (slots[mainSlot]?.channel ?? null) : null;
+  // Only the fields that end up in the saved session. Delay and status reports
+  // replace `slots` every couple of seconds per stream; they must not trigger a save.
+  const sessionKey = JSON.stringify({
+    slotCount, mainSlot, audioMode, audioSlot,
+    unmuted: Array.from(unmutedSlots).sort((a, b) => a - b),
+    slots: slots.map(s => [s.channel, s.quality, s.volume, savePauseState && s.status === 'paused']),
+  });
   const layout = computeLayout({
     slotCount, mainSlot, windowWidth, windowHeight,
     chatOpen: isChatShown(chatOpen, mainChannel),
@@ -51,6 +79,9 @@ export default function App() {
         if (Array.isArray(session.mutedSlots)) {
           audioStore.getState().initUnmuted(session.mutedSlots);
         }
+        // Keep the audio store's main/audio slot in step with the restored layout,
+        // otherwise single mode plays slot 0 and multi mode leaves two streams audible.
+        audioStore.getState().restoreSlots(session.mainSlot, session.audioSlot);
         if (Array.isArray(session.volumes)) {
           session.volumes.forEach((v: number, i: number) => {
             streamsStore.getState().setVolume(i, v);
@@ -86,8 +117,11 @@ export default function App() {
         }
         // Fetch available qualities once per channel (cache survives quality switches).
         const slot = streamsStore.getState().slots[idx];
-        if (slot.channel && slot.availableQualities === null) {
-          window.electronAPI.getAvailableQualities(slot.channel).then((raw: string[]) => {
+        if (slot?.channel && slot.availableQualities === null) {
+          const channel = slot.channel;
+          window.electronAPI.getAvailableQualities(channel).then((raw: string[]) => {
+            // The slot may have switched to another channel while the list was loading.
+            if (streamsStore.getState().slots[idx]?.channel !== channel) return;
             if (raw.length > 0) {
               const available = QUALITIES.filter((q: Quality) =>
                 q === 'best' || q === 'worst' ||
@@ -151,6 +185,7 @@ export default function App() {
       uiStore.getState().setSaveQualityState(prefs.saveQualityState ?? true);
       uiStore.getState().setPresets(presets ?? []);
       uiStore.getState().setStreamQualities(streamQualities ?? {});
+      uiStore.getState().setDefaultQuality(prefs.defaultQuality ?? 'best');
       uiStore.getState().setLocale(prefs.locale ?? 'en');
       uiStore.getState().setHardwareAcceleration(prefs.hardwareAcceleration ?? true);
       uiStore.getState().setAppliedHardwareAcceleration(appliedHardwareAcceleration);
@@ -187,13 +222,17 @@ export default function App() {
         if (helpOpen) { setHelpOpen(false); return; }
         if (settingsOpen) { setSettingsOpen(false); return; }
       }
+      if (editMode && !helpOpen && (e.key === 'Escape' || e.key.toUpperCase() === 'E')) {
+        window.electronAPI.exitEditMode();
+        setEditMode(false);
+        return;
+      }
       if (helpOpen || editMode || settingsOpen) return;
 
       switch (e.key.toUpperCase()) {
         case 'E':
-          /* istanbul ignore if */
-          if (editMode) { window.electronAPI.exitEditMode(); setEditMode(false); }
-          else { window.electronAPI.enterEditMode(); setEditMode(true); }
+          window.electronAPI.enterEditMode();
+          setEditMode(true);
           break;
         case 'C': setChatOpen(!uiStore.getState().chatOpen); break;
         case 'D': setMainSlot(null); break;
@@ -225,20 +264,7 @@ export default function App() {
 
     // Save session on unload
     window.addEventListener('beforeunload', () => {
-      const { slotCount, mainSlot } = layoutStore.getState();
-      const slots = streamsStore.getState().slots;
-      const { audioSlot, unmutedSlots } = audioStore.getState();
-      window.electronAPI.saveSession({
-        slotCount,
-        streams: slots.map(s => s.channel),
-        mainSlot,
-        audioSlot,
-        mutedSlots: Array.from(unmutedSlots),
-        volumes: slots.map(s => s.volume),
-        pausedSlots: uiStore.getState().savePauseState
-          ? slots.map((s, i) => s.status === 'paused' ? i : -1).filter(i => i >= 0)
-          : [],
-      });
+      window.electronAPI.saveSession(currentSession());
     });
 
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -250,24 +276,11 @@ export default function App() {
     window.electronAPI.setChatPanelOpen(chatOpen);
   }, [chatOpen, sessionReady]);
 
-  // Auto-save session whenever streams change — but not before session is restored
+  // Auto-save whenever a persisted field changes, but not before the session is restored.
   useEffect(() => {
     if (!sessionReady) return;
-    const { slotCount, mainSlot } = layoutStore.getState();
-    const { audioSlot } = audioStore.getState();
-    const savePauseState = uiStore.getState().savePauseState;
-    window.electronAPI.saveSession({
-      slotCount,
-      streams: slots.map(s => s.channel),
-      mainSlot,
-      audioSlot,
-      mutedSlots: Array.from(audioStore.getState().unmutedSlots),
-      volumes: slots.map(s => s.volume),
-      pausedSlots: savePauseState
-        ? slots.map((s, i) => s.status === 'paused' ? i : -1).filter(i => i >= 0)
-        : [],
-    });
-  }, [slots, sessionReady]);
+    window.electronAPI.saveSession(currentSession());
+  }, [sessionKey, sessionReady]);
 
   const prevBoundsRef = useRef<string>('');
   useEffect(() => {
@@ -281,16 +294,15 @@ export default function App() {
   }, [layout]);
 
   useEffect(() => {
-    const channel = mainSlot !== null ? (slots[mainSlot]?.channel ?? null) : null;
     window.electronAPI.chatUpdate({
       open: chatOpen,
-      channel,
+      channel: mainChannel,
       x: windowWidth - CHAT_PANEL_WIDTH,
       y: 48,
       width: CHAT_PANEL_WIDTH,
       height: windowHeight - 48,
     });
-  }, [chatOpen, mainSlot, slots, windowWidth, windowHeight]);
+  }, [chatOpen, mainChannel, windowWidth, windowHeight]);
 
   // Keep modal z-order correct relative to the chat view.
   // chatOpen is included so that if a modal is already open when chat is toggled,

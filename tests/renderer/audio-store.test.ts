@@ -85,4 +85,28 @@ describe('audioStore — multi mode', () => {
     store.getState().setMode('single');
     expect(store.getState().mode).toBe('single');
   });
+
+  it('restoreSlots sets main and audio slot without touching the unmuted set', () => {
+    const store = createAudioStore('single', 0);
+    store.getState().initUnmuted([2, 3]);
+    store.getState().restoreSlots(2, 3);
+    expect(store.getState().mainSlot).toBe(2);
+    expect(store.getState().audioSlot).toBe(3);
+    expect(Array.from(store.getState().unmutedSlots)).toEqual([2, 3]);
+  });
+
+  it('restoreSlots keeps current values for a null main slot or missing audio slot', () => {
+    const store = createAudioStore('multi', 1);
+    store.getState().restoreSlots(null, undefined);
+    expect(store.getState().mainSlot).toBe(1);
+    expect(store.getState().audioSlot).toBe(1);
+  });
+
+  it('after restore, picking a new main in multi mode mutes the restored main', () => {
+    const store = createAudioStore('multi', 0);
+    store.getState().initUnmuted([2]);
+    store.getState().restoreSlots(2, 0);
+    store.getState().setMainSlot(1);
+    expect(Array.from(store.getState().unmutedSlots)).toEqual([1]);
+  });
 });

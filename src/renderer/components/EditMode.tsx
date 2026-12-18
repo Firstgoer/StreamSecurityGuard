@@ -3,7 +3,8 @@ import { Minus, Plus, Tv, X } from 'lucide-react';
 import { uiStore } from '../store/ui-store';
 import { layoutStore } from '../store/layout-store';
 import { streamsStore } from '../store/streams-store';
-import { MAX_SLOTS } from '../../shared/types';
+import { computeLayout, isChatShown } from '../layout/compute-layout';
+import { MAX_SLOTS, SlotBounds } from '../../shared/types';
 import AddStreamPanel from './AddStreamPanel';
 import { useTranslation } from '../hooks/useTranslation';
 
@@ -24,12 +25,24 @@ export default function EditMode() {
 
   async function handleSlotCountChange(delta: number) {
     const next = Math.max(1, Math.min(MAX_SLOTS, slotCount + delta));
+    if (next === slotCount) return;
     const removedSlots: number[] = [];
     for (let i = next; i < slotCount; i++) removedSlots.push(i);
-    streamsStore.getState().setSlotCount(next);
+    const nextMain = mainSlot !== null && mainSlot < next ? mainSlot : null;
+    const { windowWidth, windowHeight } = layoutStore.getState();
+    const { chatOpen } = uiStore.getState();
+    const nextMainChannel = nextMain !== null ? (slots[nextMain]?.channel ?? null) : null;
+    const layout = computeLayout({
+      slotCount: next, mainSlot: nextMain, windowWidth, windowHeight,
+      chatOpen: isChatShown(chatOpen, nextMainChannel),
+    });
+    const boundsMap: Record<number, SlotBounds> = {};
+    layout.slots.forEach((b, i) => { boundsMap[i] = b; });
+    // Documented order: main-side bounds + view teardown, then layoutStore, then streamsStore.
+    await window.electronAPI.setSlotCount(boundsMap, removedSlots);
     setSlotCount(next);
-    if (mainSlot !== null && mainSlot >= next) setMainSlot(null);
-    window.electronAPI.setSlotCount({}, removedSlots);
+    if (nextMain !== mainSlot) setMainSlot(null);
+    streamsStore.getState().setSlotCount(next);
   }
 
   async function handleRemove(idx: number) {

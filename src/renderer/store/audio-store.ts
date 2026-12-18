@@ -14,6 +14,8 @@ interface AudioState {
   setMode:       (mode: AudioMode) => void;
   setMainSlot:   (idx: number) => void;
   initUnmuted:   (slots: number[]) => void;
+  /** Restore main/audio slot from a saved session without touching the unmuted set. */
+  restoreSlots:  (mainSlot: number | null, audioSlot: number | undefined) => void;
   muteSlot:    (idx: number) => void;
 }
 
@@ -41,6 +43,10 @@ export function createAudioStore(mode: AudioMode = 'multi', mainSlot = 0) {
     setSingleMuted:(v) => set({ singleMuted: v }),
     setMode:       (mode) => set({ mode }),
     initUnmuted:   (slots) => set({ unmutedSlots: new Set(slots) }),
+    restoreSlots:  (mainSlot, audioSlot) => set(s => ({
+      mainSlot:  mainSlot ?? s.mainSlot,
+      audioSlot: typeof audioSlot === 'number' ? audioSlot : s.audioSlot,
+    })),
     muteSlot:    (idx) => set(s => {
       if (s.mode !== 'multi') return s;
       const unmutedSlots = new Set(s.unmutedSlots);

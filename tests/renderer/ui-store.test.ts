@@ -5,6 +5,7 @@ beforeEach(() => {
     locale: 'en',
     saveQualityState: true,
     streamQualities:  {},
+    defaultQuality:   'best',
     dismissedUpdates: {},
     presets:          [],
   });
@@ -63,6 +64,21 @@ describe('uiStore getSavedQuality', () => {
   it('returns best for unknown channel even when saveQualityState is true', () => {
     uiStore.getState().setSaveQualityState(true);
     expect(uiStore.getState().getSavedQuality('unknown_ch')).toBe('best');
+  });
+
+  it('falls back to the default quality for a channel without a saved one', () => {
+    uiStore.getState().setDefaultQuality('480p');
+    uiStore.getState().saveStreamQuality('xqc', '720p60');
+    expect(uiStore.getState().defaultQuality).toBe('480p');
+    expect(uiStore.getState().getSavedQuality('unknown_ch')).toBe('480p');
+    expect(uiStore.getState().getSavedQuality('xqc')).toBe('720p60');
+  });
+
+  it('uses the default quality for every channel when quality memory is off', () => {
+    uiStore.getState().setDefaultQuality('360p');
+    uiStore.getState().setSaveQualityState(false);
+    uiStore.getState().saveStreamQuality('xqc', '720p60');
+    expect(uiStore.getState().getSavedQuality('xqc')).toBe('360p');
   });
 });
 
