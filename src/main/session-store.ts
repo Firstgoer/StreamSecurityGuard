@@ -19,6 +19,18 @@ type ElectronStoreFix = {
   set<Key extends keyof StoredData>(key: Key, value?: StoredData[Key]): void;
 }
 
+// Renames a broken file to `<name>.broken-<timestamp>` next to it. Never deletes user data.
+function moveAside(file: string): void {
+  if (!fs.existsSync(file)) return;
+  const target = `${file}.broken-${Date.now()}`;
+  try {
+    fs.renameSync(file, target);
+    console.error(`[session-store] moved ${file} to ${target}`);
+  } catch (err) {
+    console.error(`[session-store] could not move ${file} aside:`, err);
+  }
+}
+
 type WithStoreAPI = ElectronStore<StoredData> & ElectronStoreFix;
 
 export class SessionStore {
@@ -26,10 +38,23 @@ export class SessionStore {
 
   constructor() {
     const encryptionKey = SessionStore.getOrCreateEncryptionKey();
-    this.store = new ElectronStore<StoredData>({
+    const create = () => new ElectronStore<StoredData>({
       defaults: DEFAULTS,
       encryptionKey,
     }) as WithStoreAPI;
+    try {
+      this.store = create();
+    } catch (err) {
+      // Unreadable or corrupt settings must not stop the app from starting: keep the file
+      // for the user (renamed, never deleted) and start over with defaults.
+      console.error('[session-store] settings file could not be loaded, starting with defaults:', err);
+      moveAside(SessionStore.configFile());
+      this.store = create();
+    }
+  }
+
+  private static configFile(): string {
+    return path.join(app.getPath('userData'), 'config.json');
   }
 
   // Returns OS-backed safeStorage key; falls back to legacy key if unavailable.
@@ -41,7 +66,15 @@ export class SessionStore {
     const keyFile = path.join(app.getPath('userData'), 'ssg-key.enc');
 
     if (fs.existsSync(keyFile)) {
-      return safeStorage.decryptString(fs.readFileSync(keyFile));
+      try {
+        return safeStorage.decryptString(fs.readFileSync(keyFile));
+      } catch (err) {
+        // Without the key the settings file cannot be read either: set both aside together
+        // so they can still be recovered, then continue with a fresh key and defaults.
+        console.error('[session-store] encryption key could not be read, starting with defaults:', err);
+        moveAside(keyFile);
+        moveAside(SessionStore.configFile());
+      }
     }
 
     const newKey = crypto.randomBytes(32).toString('hex');

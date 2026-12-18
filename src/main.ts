@@ -197,6 +197,19 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(createWindow);
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('activate', () => { if (!win) createWindow(); });
+// One app per profile: a second launch focuses the running window instead of opening another
+// one that would fight over the same settings file. The lock is per userData directory, so the
+// smoke test (own --user-data-dir) still runs alongside a normal instance.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
+  app.whenReady().then(createWindow);
+}
+// Single-window app: closing the window quits on every platform (macOS included), so there is
+// never a running app without a window and a dock icon that does nothing.
+app.on('window-all-closed', () => { app.quit(); });

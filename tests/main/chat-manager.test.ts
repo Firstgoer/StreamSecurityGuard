@@ -19,7 +19,7 @@ function makeMockView() {
   return {
     setBounds: jest.fn(),
     setBackgroundColor: jest.fn(),
-    webContents: { loadURL: jest.fn() },
+    webContents: { loadURL: jest.fn(), close: jest.fn(), isDestroyed: jest.fn(() => false) },
   };
 }
 
@@ -39,7 +39,7 @@ describe('ChatManager', () => {
 
     mockShell = { webContents: {} };
 
-    mockWin = { contentView: mockContentView };
+    mockWin = { contentView: mockContentView, isDestroyed: jest.fn(() => false) };
 
     // Make WebContentsView constructor return a fresh mock each call
     let callCount = 0;
@@ -115,6 +115,30 @@ describe('ChatManager', () => {
     manager.update({ open: false, channel: null, x: 0, y: 0, width: 0, height: 0 });
 
     expect(mockContentView.removeChildView).toHaveBeenCalledWith(view);
+  });
+
+  test('closing chat closes the view webContents (frees its renderer process)', () => {
+    manager.update({ open: true, channel: 'xqc', x: 0, y: 0, width: 400, height: 600 });
+    const view = (WebContentsView as unknown as jest.Mock).mock.results[0].value;
+    manager.update({ open: false, channel: null, x: 0, y: 0, width: 0, height: 0 });
+    expect(view.webContents.close).toHaveBeenCalledTimes(1);
+  });
+
+  test('closing chat skips close() when webContents is already destroyed', () => {
+    manager.update({ open: true, channel: 'xqc', x: 0, y: 0, width: 400, height: 600 });
+    const view = (WebContentsView as unknown as jest.Mock).mock.results[0].value;
+    view.webContents.isDestroyed.mockReturnValue(true);
+    manager.update({ open: false, channel: null, x: 0, y: 0, width: 0, height: 0 });
+    expect(view.webContents.close).not.toHaveBeenCalled();
+  });
+
+  test('closing chat skips removeChildView when the window is destroyed', () => {
+    manager.update({ open: true, channel: 'xqc', x: 0, y: 0, width: 400, height: 600 });
+    const view = (WebContentsView as unknown as jest.Mock).mock.results[0].value;
+    mockWin.isDestroyed.mockReturnValue(true);
+    manager.update({ open: false, channel: null, x: 0, y: 0, width: 0, height: 0 });
+    expect(mockContentView.removeChildView).not.toHaveBeenCalled();
+    expect(view.webContents.close).toHaveBeenCalledTimes(1);
   });
 
   // ─── setModalOpen ──────────────────────────────────────────────────────────

@@ -78,7 +78,9 @@ export class ChatManager {
 
   private close(): void {
     if (!this.view) return;
-    this.win.contentView.removeChildView(this.view);
+    if (!this.win.isDestroyed()) this.win.contentView.removeChildView(this.view);
+    // Detaching alone keeps the renderer process alive; close it to free it.
+    if (!this.view.webContents.isDestroyed()) this.view.webContents.close();
     this.view = null;
     this.currentChannel = null;
   }
