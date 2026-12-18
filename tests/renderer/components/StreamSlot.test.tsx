@@ -429,6 +429,33 @@ describe('StreamSlot', () => {
     );
   });
 
+  // ---- While a slot is magnified ----
+
+  it('hides every slot overlay while a slot is magnified and restores it after release', () => {
+    streamsStore.setState({ slots: [playingSlot(0, 'main'), playingSlot(1, 'tile'), emptySlot(2), emptySlot(3)] });
+    const { container } = render(
+      <>
+        <StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />
+        <StreamSlot slotIndex={1} bounds={defaultBounds} isMain={false} />
+      </>
+    );
+    const tile = container.children[1] as HTMLElement;
+    fireEvent.mouseEnter(tile);
+    expect(tile.querySelectorAll('button').length).toBeGreaterThan(0);
+
+    // Right-hold on the tile magnifies it: no overlay (including its own) is drawn.
+    fireEvent.mouseDown(tile, { button: 2 });
+    expect(uiStore.getState().magnifiedSlot).toBe(1);
+    expect(container.childElementCount).toBe(0);
+    expect(screen.queryByText('main')).toBeNull();
+    expect(screen.queryByText('tile')).toBeNull();
+
+    act(() => { uiStore.setState({ magnifiedSlot: null }); });
+    expect(container.childElementCount).toBe(2);
+    expect(screen.getByText('main')).toBeInTheDocument();
+    expect(screen.getByText('tile')).toBeInTheDocument();
+  });
+
   // ---- Single audio mode ----
 
   it('in single mode clicking volume on the audioSlot toggles singleMuted', async () => {

@@ -9,11 +9,18 @@ import { layoutStore } from '../../src/renderer/store/layout-store';
 import { streamsStore } from '../../src/renderer/store/streams-store';
 import { audioStore } from '../../src/renderer/store/audio-store';
 
-// Mock heavy child components so App renders without needing their full dependencies
-jest.mock('../../src/renderer/components/StreamSlot', () => ({
-  __esModule: true,
-  default: ({ slotIndex }: { slotIndex: number }) => <div data-testid={`stream-slot-${slotIndex}`} />,
-}));
+// Mock heavy child components so App renders without needing their full dependencies.
+// Tests that need the real tile overlays (magnify) set mockUseRealStreamSlot = true.
+let mockUseRealStreamSlot = false;
+jest.mock('../../src/renderer/components/StreamSlot', () => {
+  const RealStreamSlot = jest.requireActual('../../src/renderer/components/StreamSlot').default;
+  return {
+    __esModule: true,
+    default: (props: { slotIndex: number }) => (mockUseRealStreamSlot
+      ? <RealStreamSlot {...props} />
+      : <div data-testid={`stream-slot-${props.slotIndex}`} />),
+  };
+});
 jest.mock('../../src/renderer/components/TopBar', () => ({
   __esModule: true,
   default: () => <div data-testid="top-bar" />,
@@ -57,6 +64,7 @@ function emptySlot(index: number) {
 beforeEach(() => {
   (window as any).electronAPI = mockElectronAPI;
   jest.clearAllMocks();
+  mockUseRealStreamSlot = false;
 
   // Default resolved values so effects don't throw
   mockElectronAPI.getAuth.mockResolvedValue(null);
@@ -182,6 +190,36 @@ describe('App', () => {
       uiStore.setState({ magnifiedSlot: 0 });
     });
     expect(screen.getByText('xqc')).toBeInTheDocument();
+  });
+
+  it('hides tile overlays while a slot is magnified and restores them after release', async () => {
+    mockUseRealStreamSlot = true;
+    await act(async () => { render(<App />); });
+    act(() => {
+      layoutStore.setState({ slotCount: 4, mainSlot: 0 });
+      streamsStore.setState({
+        slots: [
+          { index: 0, channel: 'mainch', quality: 'best', muted: false, volume: 1, delay: null, status: 'playing', availableQualities: null },
+          { index: 1, channel: 'tile1', quality: 'best', muted: true, volume: 1, delay: null, status: 'playing', availableQualities: null },
+          { index: 2, channel: 'tile2', quality: 'best', muted: true, volume: 1, delay: null, status: 'playing', availableQualities: null },
+          emptySlot(3),
+        ],
+      });
+    });
+    expect(screen.getByText('mainch')).toBeInTheDocument();
+    expect(screen.getByText('tile2')).toBeInTheDocument();
+
+    act(() => { uiStore.setState({ magnifiedSlot: 1 }); });
+    expect(screen.queryByText('mainch')).toBeNull();
+    expect(screen.queryByText('tile2')).toBeNull();
+    // Only App's label above the magnified view names the magnified channel.
+    expect(screen.getAllByText('tile1')).toHaveLength(1);
+
+    act(() => { fireEvent.mouseUp(window, { button: 2 }); });
+    expect(uiStore.getState().magnifiedSlot).toBeNull();
+    expect(screen.getByText('mainch')).toBeInTheDocument();
+    expect(screen.getByText('tile1')).toBeInTheDocument();
+    expect(screen.getByText('tile2')).toBeInTheDocument();
   });
 
   // ---- Keyboard shortcuts ----
