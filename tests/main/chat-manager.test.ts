@@ -1,4 +1,4 @@
-import { ChatManager } from '../../src/main/chat-manager';
+import { ChatManager, lockDown } from '../../src/main/chat-manager';
 
 jest.mock('../../src/main/extension-shims', () => ({ registerExtensionShims: jest.fn() }));
 jest.mock('electron-chrome-web-store', () => ({
@@ -19,7 +19,7 @@ function makeMockView() {
   return {
     setBounds: jest.fn(),
     setBackgroundColor: jest.fn(),
-    webContents: { loadURL: jest.fn(), close: jest.fn(), isDestroyed: jest.fn(() => false) },
+    webContents: { loadURL: jest.fn(), close: jest.fn(), isDestroyed: jest.fn(() => false), setWindowOpenHandler: jest.fn(), on: jest.fn() },
   };
 }
 
@@ -226,5 +226,79 @@ describe('ChatManager', () => {
   test('init does not throw when ensure7TV fails', async () => {
     (installChromeWebStore as jest.Mock).mockRejectedValueOnce(new Error('7TV unavailable'));
     await expect(manager.init()).resolves.toBeUndefined();
+  });
+});
+
+describe('chat view lockdown', () => {
+  type OpenHandler = (d: { url: string }) => { action: string; overrideBrowserWindowOptions?: unknown };
+  function makeWc() {
+    const events: Record<string, (...a: any[]) => void> = {};
+    const wc = {
+      setWindowOpenHandler: jest.fn(),
+      on: jest.fn((name: string, fn: (...a: any[]) => void) => { events[name] = fn; }),
+    };
+    lockDown(wc as any);
+    const open = wc.setWindowOpenHandler.mock.calls[0][0] as OpenHandler;
+    return { wc, events, open };
+  }
+
+  beforeEach(() => jest.clearAllMocks());
+
+  test('a chat view created by ChatManager is locked down', () => {
+    const views: any[] = [];
+    (WebContentsView as unknown as jest.Mock).mockImplementation(() => { const v = makeMockView(); views.push(v); return v; });
+    const m = new ChatManager({ contentView: { addChildView: jest.fn() }, isDestroyed: () => false } as any, { webContents: {} } as any);
+    m.update({ open: true, channel: 'xqc', x: 0, y: 0, width: 300, height: 600 });
+    expect(views[0].webContents.setWindowOpenHandler).toHaveBeenCalledTimes(1);
+    expect(views[0].webContents.on).toHaveBeenCalledWith('will-navigate', expect.any(Function));
+  });
+
+  test('popups are denied; https links open in the default browser instead', async () => {
+    const { open } = makeWc();
+    expect(open({ url: 'https://www.youtube.com/watch?v=x' })).toEqual({ action: 'deny' });
+    await Promise.resolve();
+    expect(electronMock.shell.openExternal).toHaveBeenCalledWith('https://www.youtube.com/watch?v=x');
+  });
+
+  test('non-https popups are denied and not opened anywhere', async () => {
+    const { open } = makeWc();
+    expect(open({ url: 'file:///etc/passwd' })).toEqual({ action: 'deny' });
+    expect(open({ url: 'javascript:alert(1)' })).toEqual({ action: 'deny' });
+    await Promise.resolve();
+    expect(electronMock.shell.openExternal).not.toHaveBeenCalled();
+  });
+
+  test('Twitch login popups stay in the app, in a sandboxed window on the chat session', () => {
+    const { open } = makeWc();
+    const r = open({ url: 'https://www.twitch.tv/login?popup=true' });
+    expect(r.action).toBe('allow');
+    expect(r.overrideBrowserWindowOptions).toMatchObject({
+      webPreferences: { partition: 'persist:chat', sandbox: true, nodeIntegration: false, contextIsolation: true },
+    });
+    expect(open({ url: 'https://passport.twitch.tv/x' }).action).toBe('allow');
+    // Other Twitch pages (clips, channels) open in the browser like any link.
+    expect(open({ url: 'https://www.twitch.tv/xqc/clip/abc' })).toEqual({ action: 'deny' });
+  });
+
+  test('windows the chat opens get the same rules', () => {
+    const { events } = makeWc();
+    const child = { webContents: { setWindowOpenHandler: jest.fn(), on: jest.fn() } };
+    events['did-create-window'](child);
+    expect(child.webContents.setWindowOpenHandler).toHaveBeenCalledTimes(1);
+  });
+
+  test('navigation stays on twitch.tv; anything else is blocked and opened in the browser', async () => {
+    const { events } = makeWc();
+    const stay = { preventDefault: jest.fn() };
+    events['will-navigate'](stay, 'https://www.twitch.tv/popout/xqc/chat?popout=');
+    expect(stay.preventDefault).not.toHaveBeenCalled();
+    const leave = { preventDefault: jest.fn() };
+    events['will-navigate'](leave, 'https://evil.example/phish');
+    expect(leave.preventDefault).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    expect(electronMock.shell.openExternal).toHaveBeenCalledWith('https://evil.example/phish');
+    const http = { preventDefault: jest.fn() };
+    events['will-navigate'](http, 'http://www.twitch.tv/');
+    expect(http.preventDefault).toHaveBeenCalledTimes(1);
   });
 });

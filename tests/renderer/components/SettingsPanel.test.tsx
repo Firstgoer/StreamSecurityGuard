@@ -521,7 +521,7 @@ describe('SettingsPanel', () => {
   });
 
   it('renders username and logout button when auth is set', async () => {
-    uiStore.setState({ auth: { twitchToken: 't', refreshToken: 'r', username: 'TestUser', avatar: '' } });
+    uiStore.setState({ auth: { username: 'TestUser', avatar: '' } });
     render(<SettingsPanel />);
 
     expect(screen.getByText('TestUser')).toBeInTheDocument();
@@ -530,7 +530,7 @@ describe('SettingsPanel', () => {
 
   it('clicking logout button calls electronAPI.logout and clears auth', async () => {
     const user = userEvent.setup();
-    uiStore.setState({ auth: { twitchToken: 't', refreshToken: 'r', username: 'TestUser', avatar: '' } });
+    uiStore.setState({ auth: { username: 'TestUser', avatar: '' } });
     render(<SettingsPanel />);
 
     await user.click(screen.getByRole('button', { name: /logout/i }));

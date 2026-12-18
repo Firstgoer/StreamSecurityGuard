@@ -27,7 +27,6 @@ const mockSlm = {
   killSlot: jest.fn(),
   getHlsUrl: jest.fn(),
   listQualities: jest.fn(),
-  setToken: jest.fn(),
 };
 const mockStore = {
   getPreferences: jest.fn().mockReturnValue({ lowLatency: false }),
@@ -122,13 +121,11 @@ describe('registerIpcHandlers', () => {
     [IPC.SAVE_PRESET,            [preset],              () => mockStore.savePreset,          [preset]],
     [IPC.LOAD_PRESET,            ['Morning'],           () => mockStore.loadPreset,          ['Morning']],
     [IPC.DELETE_PRESET,          ['Morning'],           () => mockStore.deletePreset,        ['Morning']],
-    [IPC.AUTH_GET,               [],                    () => mockStore.getAuth,             []],
     [IPC.GET_AVAILABLE_QUALITIES, ['xqc'],              () => mockSlm.listQualities,         ['xqc']],
     [IPC.GET_STREAM_INFO,        ['xqc'],               () => mockTwitch.getStreamInfo,      ['xqc']],
     [IPC.AUTH_LOGIN,             [],                    () => mockTwitch.startLoginFlow,     []],
     [IPC.AUTH_LOGIN_CANCEL,      [],                    () => mockTwitch.cancelLogin,        []],
     [IPC.GET_FOLLOWING,          [],                    () => mockTwitch.getFollowingAll,    []],
-    [IPC.OPEN_EXTERNAL,          ['https://x.test'],    () => shell.openExternal as jest.Mock, ['https://x.test']],
     [IPC.CLIPBOARD_WRITE,        ['ABCD1234'],          () => clipboard.writeText as jest.Mock, ['ABCD1234']],
     [IPC.CHAT_UPDATE,            [chatArgs],            () => mockChat.update,               [chatArgs]],
     [IPC.SET_MODAL_OPEN,         [true],                () => mockChat.setModalOpen,         [true]],
@@ -157,7 +154,7 @@ describe('registerIpcHandlers', () => {
   test('ADD_STREAM passes lowLatency from preferences to getHlsUrl', async () => {
     mockStore.getPreferences.mockReturnValue({ lowLatency: true });
     await handlers[IPC.ADD_STREAM](ev, 0, 'channel', 'best');
-    expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('channel', 'best', true);
+    expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('channel', 'best', true, 0);
   });
 
   test('ADD_STREAM STREAM_OFFLINE sends offline status', async () => {
@@ -172,25 +169,13 @@ describe('registerIpcHandlers', () => {
     expect(mockUi.send).toHaveBeenCalledWith(IPC.STREAM_STATUS, 0, 'network_error');
   });
 
-  test('ADD_STREAM UNAUTHORIZED with successful token refresh retries and succeeds', async () => {
-    mockSlm.getHlsUrl
-      .mockRejectedValueOnce(new Error('UNAUTHORIZED'))
-      .mockResolvedValueOnce('https://example.com/retried.m3u8');
-    mockTwitch.validateAndRefresh.mockResolvedValueOnce('new-token');
-    await handlers[IPC.ADD_STREAM](ev, 0, 'ch', 'best');
-    expect(mockTwitch.validateAndRefresh).toHaveBeenCalledTimes(1);
-    expect(mockSlm.setToken).toHaveBeenCalledWith('new-token');
-    expect(mockUi.send).toHaveBeenCalledWith(IPC.TOKEN_REFRESHED);
-    expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(2);
-  });
-
-  test('ADD_STREAM UNAUTHORIZED with failed refresh sends error status without infinite loop', async () => {
+  test('ADD_STREAM UNAUTHORIZED is a plain error for that slot: no token refresh, no retry, no reload', async () => {
     mockSlm.getHlsUrl.mockRejectedValueOnce(new Error('UNAUTHORIZED'));
-    mockTwitch.validateAndRefresh.mockResolvedValueOnce('');
     await handlers[IPC.ADD_STREAM](ev, 0, 'ch', 'best');
-    expect(mockTwitch.validateAndRefresh).toHaveBeenCalledTimes(1);
+    expect(mockTwitch.validateAndRefresh).not.toHaveBeenCalled();
     expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(1);
     expect(mockUi.send).toHaveBeenCalledWith(IPC.STREAM_STATUS, 0, 'error');
+    expect(mockUi.send.mock.calls.map(([ch]) => ch)).not.toContain('auth:token-refreshed');
   });
 
   test('ADD_STREAM generic error sends error status', async () => {
@@ -230,7 +215,6 @@ describe('registerIpcHandlers', () => {
     expect(mockTwitch.logout.mock.invocationCallOrder[0])
       .toBeLessThan(mockStore.setAuth.mock.invocationCallOrder[0]);
     expect(mockStore.setAuth).toHaveBeenCalledWith(null);
-    expect(mockSlm.setToken).toHaveBeenCalledWith('');
     expect(mockUi.send).toHaveBeenCalledWith(IPC.AUTH_CHANGED, null);
   });
 
@@ -337,9 +321,9 @@ describe('registerIpcHandlers', () => {
     test('returns the body\'s ArrayBuffer (sent once, no extra copy)', async () => {
       const body = Buffer.from(new Uint8Array([1, 2, 3]).buffer);
       mockGetBuffer.mockResolvedValueOnce(body);
-      const result = await handlers[IPC.PLAYER_FETCH_HLS]({ sender }, 'https://example.com/seg.ts', 1);
+      const result = await handlers[IPC.PLAYER_FETCH_HLS]({ sender }, 'https://abc123.j.cloudfront.hls.ttvnw.net/seg.ts', 1);
       expect(result).toBe(body.buffer);
-      expect(mockGetBuffer).toHaveBeenCalledWith('https://example.com/seg.ts', expect.objectContaining({
+      expect(mockGetBuffer).toHaveBeenCalledWith('https://abc123.j.cloudfront.hls.ttvnw.net/seg.ts', expect.objectContaining({
         headers: { 'User-Agent': 'Mozilla/5.0' },
         signal: expect.any(AbortSignal),
       }));
@@ -347,7 +331,7 @@ describe('registerIpcHandlers', () => {
 
     test('passes errors (HTTP status, timeout, network) on so hls.js retries', async () => {
       mockGetBuffer.mockRejectedValueOnce(new Error('HTTP 404'));
-      await expect(handlers[IPC.PLAYER_FETCH_HLS]({ sender }, 'https://example.com/seg.ts', 1)).rejects.toThrow('HTTP 404');
+      await expect(handlers[IPC.PLAYER_FETCH_HLS]({ sender }, 'https://abc123.j.cloudfront.hls.ttvnw.net/seg.ts', 1)).rejects.toThrow('HTTP 404');
     });
 
     test('PLAYER_ABORT_HLS aborts the matching request only', async () => {
@@ -356,9 +340,9 @@ describe('registerIpcHandlers', () => {
         signals.push(opts.signal);
         return new Promise((_res, rej) => opts.signal.addEventListener('abort', () => rej(new Error('aborted'))));
       });
-      const a = handlers[IPC.PLAYER_FETCH_HLS]({ sender }, 'https://example.com/a.ts', 1);
-      handlers[IPC.PLAYER_FETCH_HLS]({ sender }, 'https://example.com/b.ts', 2);
-      handlers[IPC.PLAYER_FETCH_HLS]({ sender: { id: 8 } }, 'https://example.com/c.ts', 1);
+      const a = handlers[IPC.PLAYER_FETCH_HLS]({ sender }, 'https://video-edge-1.abs.hls.ttvnw.net/a.ts', 1);
+      handlers[IPC.PLAYER_FETCH_HLS]({ sender }, 'https://video-edge-1.abs.hls.ttvnw.net/b.ts', 2);
+      handlers[IPC.PLAYER_FETCH_HLS]({ sender: { id: 8 } }, 'https://video-edge-1.abs.hls.ttvnw.net/c.ts', 1);
       listeners[IPC.PLAYER_ABORT_HLS]({ sender }, 1);
       await expect(a).rejects.toThrow('aborted');
       expect(signals.map(s => s.aborted)).toEqual([true, false, false]);
@@ -367,11 +351,43 @@ describe('registerIpcHandlers', () => {
       mockGetBuffer.mockReset();
     });
 
+    test.each([
+      'https://example.com/seg.ts',
+      'http://usher.ttvnw.net/x.m3u8',
+      'https://127.0.0.1/x',
+      'https://localhost:8080/x',
+      'file:///etc/passwd',
+      'https://ttvnw.net.evil.com/x.m3u8',
+    ])('refuses %s without fetching it', async (url) => {
+      await expect(handlers[IPC.PLAYER_FETCH_HLS]({ sender }, url, 1)).rejects.toThrow('HLS URL not allowed');
+      expect(mockGetBuffer).not.toHaveBeenCalled();
+    });
+
     test('works without a request id (nothing to abort)', async () => {
       mockGetBuffer.mockResolvedValueOnce(Buffer.from('x'));
-      await handlers[IPC.PLAYER_FETCH_HLS]({ sender }, 'https://example.com/seg.ts');
+      await handlers[IPC.PLAYER_FETCH_HLS]({ sender }, 'https://abc123.j.cloudfront.hls.ttvnw.net/seg.ts');
       expect(() => listeners[IPC.PLAYER_ABORT_HLS]({ sender }, undefined)).not.toThrow();
     });
+  });
+
+  describe('auth and external links', () => {
+    test('AUTH_GET returns only the name and avatar, never the tokens', async () => {
+      mockStore.getAuth.mockReturnValueOnce({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: 'a.png' });
+      expect(await handlers[IPC.AUTH_GET](ev)).toEqual({ username: 'u', avatar: 'a.png' });
+      expect(await handlers[IPC.AUTH_GET](ev)).toBeNull();
+    });
+
+    test('OPEN_EXTERNAL opens https links to the allowed sites', async () => {
+      await handlers[IPC.OPEN_EXTERNAL](ev, 'https://www.twitch.tv/activate?device-code=X');
+      await handlers[IPC.OPEN_EXTERNAL](ev, 'https://github.com/Firstgoer/StreamSecurityGuard/releases/tag/v1.0.0');
+      expect(shell.openExternal).toHaveBeenCalledTimes(2);
+    });
+
+    test.each(['file:///Applications/Calculator.app', 'smb://host/share', 'https://evil.example/x', 'http://github.com/x'])(
+      'OPEN_EXTERNAL refuses %s', async (url) => {
+        expect(await handlers[IPC.OPEN_EXTERNAL](ev, url)).toBe(false);
+        expect(shell.openExternal).not.toHaveBeenCalled();
+      });
   });
 
   describe('resuming a long-paused stream reloads it', () => {
@@ -406,7 +422,7 @@ describe('registerIpcHandlers', () => {
       await handlers[IPC.SET_PAUSED](ev, 0, false);
       await flush();
       expect(resumes(0)).toBe(0);
-      expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('xqc', '720p60', false);
+      expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('xqc', '720p60', false, 0);
       expect(loads()).toBe(2);
     });
 
@@ -469,11 +485,11 @@ describe('registerIpcHandlers', () => {
       await flush();
       expect([...(mockWcm.resumeAll.mock.calls[0][0] as Set<number>)].sort()).toEqual([1, 2]);
       expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(1);
-      expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('b', 'best', false);
+      expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('b', 'best', false, 1);
       // The user-paused slot keeps its pause: resuming it later still sees it as stale.
       await handlers[IPC.SET_PAUSED](ev, 2, false);
       await flush();
-      expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('c', 'best', false);
+      expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('c', 'best', false, 2);
     });
 
     test('a long edit mode counts as a pause; slots that never played are left alone', async () => {
@@ -584,31 +600,6 @@ describe('registerIpcHandlers', () => {
     expect(mockUi.send).not.toHaveBeenCalledWith(IPC.STREAM_STATUS, 0, 'offline');
   });
 
-  test('ADD_STREAM stale gen after token refresh returns early', async () => {
-    let resolveRefresh!: (token: string) => void;
-    mockSlm.getHlsUrl
-      .mockRejectedValueOnce(new Error('UNAUTHORIZED'))
-      .mockResolvedValueOnce('https://example.com/second.m3u8');
-    mockTwitch.validateAndRefresh.mockReturnValueOnce(
-      new Promise<string>(res => { resolveRefresh = res; })
-    );
-
-    const first = handlers[IPC.ADD_STREAM](ev, 0, 'ch1', 'best');
-    // Let first call reach validateAndRefresh
-    await new Promise(r => process.nextTick(r));
-    await new Promise(r => process.nextTick(r));
-
-    // Start second call — bumps the generation
-    await handlers[IPC.ADD_STREAM](ev, 0, 'ch2', 'best');
-
-    (mockUi.send as jest.Mock).mockClear();
-    resolveRefresh('new-token');
-    await first;
-
-    // Stale gen check prevents retry: ch1 UNAUTHORIZED (1) + ch2 success (1) = 2, no retry for ch1
-    expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(2);
-  });
-
   test('SET_SLOT_COUNT increments existing generation counter (non-zero start)', async () => {
     // First call to ADD_STREAM sets generation for slot 0 to 1
     await handlers[IPC.ADD_STREAM](ev, 0, 'ch', 'best');
@@ -642,10 +633,36 @@ describe('registerIpcHandlers', () => {
       mockUi.send.mockClear();
       jest.advanceTimersByTime(10_000);
       await flush();
-      expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('xqc', '720p60', false);
+      expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('xqc', '720p60', false, 0);
       expect(retrySends(0)).toEqual([null]);
       // The tile keeps its dead status while the background check runs.
       expect(statusSends(0)).toEqual([]);
+    });
+
+    test('an unauthorized answer on a retry is a plain error and ends the retries', async () => {
+      mockSlm.getHlsUrl.mockRejectedValueOnce(new Error('NETWORK_ERROR'));
+      await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', 'best');
+      expect(retrySends(0)).toEqual([1_010_000]);
+      mockSlm.getHlsUrl.mockRejectedValueOnce(new Error('UNAUTHORIZED'));
+      jest.advanceTimersByTime(10_000);
+      await flush();
+      expect(statusSends(0).at(-1)).toBe('error');
+      expect(mockTwitch.validateAndRefresh).not.toHaveBeenCalled();
+      mockSlm.getHlsUrl.mockClear();
+      jest.advanceTimersByTime(10 * 60_000);
+      await flush();
+      expect(mockSlm.getHlsUrl).not.toHaveBeenCalled();
+    });
+
+    test('a start whose streamlink run was cancelled says nothing and schedules nothing', async () => {
+      mockSlm.getHlsUrl.mockRejectedValueOnce(new Error('CANCELLED'));
+      await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', 'best');
+      expect(statusSends(0)).toEqual(['loading']);
+      expect(retrySends(0)).toEqual([]);
+      mockSlm.getHlsUrl.mockClear();
+      jest.advanceTimersByTime(10 * 60_000);
+      await flush();
+      expect(mockSlm.getHlsUrl).not.toHaveBeenCalled();
     });
 
     test('streamlink saying offline schedules a check in 5 minutes', async () => {

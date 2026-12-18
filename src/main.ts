@@ -14,8 +14,9 @@ import { TwitchClient } from './main/twitch-client';
 import { detectLocale } from './main/detect-locale';
 import { registerIpcHandlers } from './main/ipc-handlers';
 import { resolveWindowBounds } from './main/window-bounds';
-import { isSmokeTest, runSmokeChecks, UI_READY, PLAYER_READY } from './main/smoke-test';
+import { isSmokeTest, runSmokeChecks, UI_READY, PLAYER_READY, CSP_PRESENT } from './main/smoke-test';
 import { IPC } from './shared/ipc-channels';
+import { toPublicAuth } from './shared/auth';
 
 app.setName('StreamSecurityGuard');
 
@@ -70,7 +71,6 @@ function createWindow() {
     store.setLocale(detectLocale([...app.getPreferredSystemLanguages(), app.getLocale()]));
   }
   const slm = new StreamlinkManager();
-  slm.setToken(store.getAuth()?.twitchToken ?? '');
 
   // Saved bounds may point at a monitor that is gone; resolveWindowBounds falls back to the
   // primary display then. Maximizing waits until the window is shown (maximize() would show it).
@@ -122,6 +122,8 @@ function createWindow() {
     runSmokeChecks([
       { name: 'UI rendered', webContents: uiShell.webContents, expression: UI_READY },
       { name: 'stream player loaded', webContents: player.webContents, expression: PLAYER_READY },
+      { name: 'UI has CSP', webContents: uiShell.webContents, expression: CSP_PRESENT },
+      { name: 'stream player has CSP', webContents: player.webContents, expression: CSP_PRESENT },
     ]).then(failed => {
       console.log(failed.length ? `[smoke-test] FAILED: ${failed.join(', ')}` : '[smoke-test] passed');
       app.exit(failed.length ? 1 : 0);
@@ -135,10 +137,10 @@ function createWindow() {
     uiShell.webContents.send('prefs:init', store.getPreferences(), store.getPresets(), store.getStreamQualities(), app.getVersion(), appliedHardwareAcceleration);
     const auth = store.getAuth();
     if (auth) {
-      uiShell.webContents.send('auth:changed', auth);
+      uiShell.webContents.send(IPC.AUTH_CHANGED, toPublicAuth(auth));
       twitch.startTokenCheck();
       // Validate stored token in background; refresh silently if expired.
-      twitch.validateAndRefresh().then(token => slm.setToken(token));
+      void twitch.validateAndRefresh();
     }
     if (app.isPackaged) {
       autoUpdater.logger = log;

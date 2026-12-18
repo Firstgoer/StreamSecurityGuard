@@ -63,6 +63,12 @@ export interface WindowBounds {
   isMaximized?: boolean;
 }
 
+/** What the renderer gets about the login (see toPublicAuth): never the tokens. */
+export interface PublicAuth {
+  username: string;
+  avatar: string;
+}
+
 export interface StoredData {
   auth: {
     twitchToken: string;

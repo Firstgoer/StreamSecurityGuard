@@ -60,7 +60,6 @@ export const IPC = {
   STREAM_RETRY:        'stream:retry',   // (slotIndex, nextRetryAt epoch ms | null)
   AUTH_CHANGED:        'auth:changed',
   AUTH_LOGIN_FAILED:   'auth:login-failed',
-  TOKEN_REFRESHED:     'auth:token-refreshed',
 
   // Main → Stream view WebContentsView
   PLAYER_LOAD:         'player:load',

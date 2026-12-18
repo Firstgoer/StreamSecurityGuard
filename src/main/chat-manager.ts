@@ -1,6 +1,7 @@
 import { WebContentsView, BrowserWindow, session, app } from 'electron';
 import {installChromeWebStore, installExtension} from "electron-chrome-web-store";
 import { registerExtensionShims } from './extension-shims';
+import { isAllowedChatUrl, isTwitchLoginUrl, openExternalSafe } from './url-policy';
 
 const CHAT_PARTITION = 'persist:chat';
 const SEVEN_TV_EXT_ID = 'lppmekppnliemjclknbagdhoocikieoi';
@@ -58,6 +59,7 @@ export class ChatManager {
       },
     });
     this.view.setBackgroundColor('#0d1117');
+    lockDown(this.view.webContents);
     // Add above all views including uiShell so chat is clickable by default.
     this.win.contentView.addChildView(this.view);
     // If a modal is open, uiShell must stay on top of the new view.
@@ -105,6 +107,32 @@ export class ChatManager {
       session: chatSession
     });
   }
+}
+
+const LOGIN_WINDOW: Electron.BrowserWindowConstructorOptions = {
+  width: 500,
+  height: 750,
+  autoHideMenuBar: true,
+  webPreferences: { partition: CHAT_PARTITION, nodeIntegration: false, contextIsolation: true, sandbox: true },
+};
+
+/**
+ * Keep a chat-session page on Twitch: links to other sites (and any popup but Twitch's login)
+ * open in the default browser over https instead of in a bare window that shares the logged-in
+ * chat session. Login popups get the same rules.
+ */
+export function lockDown(wc: Electron.WebContents): void {
+  wc.setWindowOpenHandler(({ url }) => {
+    if (isTwitchLoginUrl(url)) return { action: 'allow', overrideBrowserWindowOptions: LOGIN_WINDOW };
+    void openExternalSafe(url);
+    return { action: 'deny' };
+  });
+  wc.on('will-navigate', (event, url) => {
+    if (isAllowedChatUrl(url)) return;
+    event.preventDefault();
+    void openExternalSafe(url);
+  });
+  wc.on('did-create-window', (child) => lockDown(child.webContents));
 }
 
 function chatUrl(channel: string): string {

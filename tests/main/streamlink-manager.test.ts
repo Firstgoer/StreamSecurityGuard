@@ -229,11 +229,89 @@ describe('StreamlinkManager — non-Windows', () => {
     expect((manager as any).processes.size).toBe(0);
   });
 
-  // ---- setToken / setBinaryPath on non-Windows ----
+  // ---- per-slot process tracking ----
 
-  it('setToken stores the token (verified indirectly via no throw)', () => {
-    expect(() => manager.setToken('oauth:abc123')).not.toThrow();
+  // execFile that, like the real one, returns a child at once and answers later via finish().
+  function deferredExec() {
+    const runs: { proc: { kill: jest.Mock }; args: string[]; finish: (err: Error | null, out: string, errOut?: string) => void }[] = [];
+    mockExecFile.mockImplementation(((_cmd: unknown, args: unknown, _opts: unknown, cb: unknown) => {
+      const proc = { kill: jest.fn() };
+      runs.push({ proc, args: args as string[], finish: (e, o, se = '') => (cb as (e: Error | null, o: string, s: string) => void)(e, o, se) });
+      return proc as unknown as ChildProcess;
+    }) as unknown as typeof execFile);
+    return runs;
+  }
+  const flush = () => new Promise(r => setImmediate(r));
+
+  it('getHlsUrl with a slot tracks its process, so killSlot kills it and its late result is dropped', async () => {
+    const runs = deferredExec();
+    const p = manager.getHlsUrl('ch', 'best', false, 2);
+    await flush();
+    expect(runs).toHaveLength(1);
+    manager.killSlot(2);
+    expect(runs[0].proc.kill).toHaveBeenCalledTimes(1);
+    runs[0].finish(null, 'https://late.example/stream.m3u8\n');
+    await expect(p).rejects.toThrow('CANCELLED');
   });
+
+  it('a new start on the same slot kills the previous run; only the new result counts', async () => {
+    const runs = deferredExec();
+    const first = manager.getHlsUrl('a', 'best', false, 0);
+    await flush();
+    const second = manager.getHlsUrl('b', 'best', false, 0);
+    await flush();
+    expect(runs[0].proc.kill).toHaveBeenCalledTimes(1);
+    runs[1].finish(null, 'https://b.example/stream.m3u8\n');
+    runs[0].finish(null, 'https://a.example/stream.m3u8\n');
+    await expect(second).resolves.toBe('https://b.example/stream.m3u8');
+    await expect(first).rejects.toThrow('CANCELLED');
+    // Finished runs are forgotten: killing the slot now has nothing to kill.
+    manager.killSlot(0);
+    expect(runs[1].proc.kill).not.toHaveBeenCalled();
+  });
+
+  it('other slots are not touched by a slot restart or kill', async () => {
+    const runs = deferredExec();
+    const p1 = manager.getHlsUrl('a', 'best', false, 1);
+    await flush();
+    manager.getHlsUrl('b', 'best', false, 3).catch(() => undefined);
+    await flush();
+    manager.killSlot(3);
+    expect(runs[0].proc.kill).not.toHaveBeenCalled();
+    runs[0].finish(null, 'https://a.example/stream.m3u8\n');
+    await expect(p1).resolves.toBe('https://a.example/stream.m3u8');
+  });
+
+  it('a failed run on a slot still reports its error and is forgotten', async () => {
+    const runs = deferredExec();
+    const p = manager.getHlsUrl('ch', 'best', false, 0);
+    await flush();
+    runs[0].finish(Object.assign(new Error('exit 1'), { code: 1 }), '', 'error: No playable streams found');
+    await expect(p).rejects.toThrow('STREAM_OFFLINE');
+    manager.killSlot(0);
+    expect(runs[0].proc.kill).not.toHaveBeenCalled();
+  });
+
+  it('killAll kills the running process of every slot', async () => {
+    const runs = deferredExec();
+    const ps = [manager.getHlsUrl('a', 'best', false, 0), manager.getHlsUrl('b', 'best', false, 1)];
+    await flush();
+    await manager.killAll();
+    expect(runs.map(r => r.proc.kill.mock.calls.length)).toEqual([1, 1]);
+    runs.forEach(r => r.finish(null, 'https://x.example/s.m3u8\n'));
+    for (const p of ps) await expect(p).rejects.toThrow('CANCELLED');
+  });
+
+  it('streamlink never gets a Twitch token argument', async () => {
+    const runs = deferredExec();
+    const p = manager.getHlsUrl('ch', 'best', true, 0);
+    await flush();
+    expect(runs[0].args.join(' ')).not.toMatch(/api-header|oauth|authorization/i);
+    runs[0].finish(null, 'https://x.example/s.m3u8\n');
+    await p;
+  });
+
+  // ---- setBinaryPath on non-Windows ----
 
   it('setBinaryPath on non-Windows updates binary without throwing (markReady is no-op)', () => {
     expect(() => manager.setBinaryPath('/usr/local/bin/streamlink')).not.toThrow();
@@ -300,6 +378,15 @@ describe('StreamlinkManager — Windows platform', () => {
     expect(url).toBe('https://example.com/stream.m3u8');
 
     await manager.killAll();
+  });
+
+  it('a slot killed while waiting for the binary never spawns streamlink', async () => {
+    const manager = new StreamlinkManager();
+    const p = manager.getHlsUrl('channel', 'best', false, 0);
+    manager.killSlot(0);
+    manager.setBinaryPath('C:\\path\\to\\streamlink.exe');
+    await expect(p).rejects.toThrow('CANCELLED');
+    expect(mockExecFile).not.toHaveBeenCalled();
   });
 
   it('setBinaryPath updates the binary path used for execFile', async () => {
