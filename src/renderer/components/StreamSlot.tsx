@@ -41,7 +41,7 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   const slot = streamsStore(s => s.slots[slotIndex]);
   const { setMainSlot } = layoutStore();
   const { mode, isSlotMuted, toggleMute, audioSlot } = audioStore();
-  const { setChatOpen, chatOpen, statsOpen } = uiStore();
+  const { setChatOpen, chatOpen, statsOpen, magnifiedSlot } = uiStore();
 
   useEffect(() => {
     if (!hovered || !isMain || !slot?.channel) return;
@@ -74,6 +74,9 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   }
 
   if (!bounds || !slot) return null;
+  // The UI shell sits above every native stream view, so tile overlays would
+  // draw over the magnified video. Hide them all until the magnifier is released.
+  if (magnifiedSlot !== null) return null;
 
   const isOffline = !!slot.channel && (slot.status === 'offline' || slot.status === 'error');
   const isNetworkError = !!slot.channel && slot.status === 'network_error';
