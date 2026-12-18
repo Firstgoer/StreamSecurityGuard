@@ -57,6 +57,7 @@ const mockTwitch = {
   getFollowingAll:    jest.fn().mockResolvedValue({ live: [], offline: [] }),
   getStreamInfo:      jest.fn().mockResolvedValue(null),
   stopFollowingPoll:  jest.fn(),
+  stopTokenCheck:     jest.fn(),
 };
 const mockChat = { update: jest.fn(), setModalOpen: jest.fn() };
 
@@ -177,6 +178,7 @@ describe('registerIpcHandlers', () => {
   test('AUTH_LOGOUT calls twitch.stopFollowingPoll before clearing auth', async () => {
     await handlers[IPC.AUTH_LOGOUT](ev);
     expect(mockTwitch.stopFollowingPoll).toHaveBeenCalledTimes(1);
+    expect(mockTwitch.stopTokenCheck).toHaveBeenCalledTimes(1);
     expect(mockStore.setAuth).toHaveBeenCalledWith(null);
     expect(mockSlm.setToken).toHaveBeenCalledWith('');
     expect(mockUi.send).toHaveBeenCalledWith(IPC.AUTH_CHANGED, null);
