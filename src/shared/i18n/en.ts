@@ -11,6 +11,7 @@ export const en = {
   // StreamSlot
   slot_offline: 'offline',
   slot_network_error: 'network error',
+  slot_retryIn: 'Retrying in {time}',
   slot_delay: '{n}s',
   slot_durationHms: '{h}h {m}m {s}s',
   slot_durationMs: '{m}m {s}s',

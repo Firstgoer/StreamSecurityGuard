@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { StreamSlotState, Quality, StreamStatus, DEFAULT_SLOT_COUNT } from '../../shared/types';
 
 function emptySlot(): StreamSlotState {
-  return { channel: null, quality: 'best', volume: 1, delay: null, status: 'empty', availableQualities: null };
+  return { channel: null, quality: 'best', volume: 1, delay: null, status: 'empty', availableQualities: null, retryAt: null };
 }
 
 /**
@@ -25,6 +25,7 @@ interface StreamsState {
   clearAvailableQualities: (idx: number) => void;
   setStatus:           (idx: number, status: StreamStatus) => void;
   setDelay:            (idx: number, delay: number) => void;
+  setRetryAt:          (idx: number, at: number | null) => void;
   setVolume:           (idx: number, volume: number) => void;
   removeSlot:          (idx: number) => void;
   setSlotCount:        (count: number) => void;
@@ -40,7 +41,7 @@ export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT) {
         const prev = slots[idx];
         const channelChanged = prev.channel !== channel;
         // Preserve cached qualities and volume when channel hasn't changed (quality switch = same streamer)
-        slots[idx] = { ...prev, channel, quality, status: 'loading', delay: null,
+        slots[idx] = { ...prev, channel, quality, status: 'loading', delay: null, retryAt: null,
           availableQualities: channelChanged ? null : prev.availableQualities,
           volume: channelChanged ? 1 : prev.volume };
         return { slots };
@@ -50,6 +51,7 @@ export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT) {
     clearAvailableQualities: (idx) => set(s => patch(s, idx, { availableQualities: null })),
     setStatus: (idx, status) => set(s => patch(s, idx, { status })),
     setDelay: (idx, delay) => set(s => patch(s, idx, { delay })),
+    setRetryAt: (idx, retryAt) => set(s => patch(s, idx, { retryAt })),
     setVolume: (idx, volume) => set(s => patch(s, idx, { volume })),
     removeSlot: (idx) =>
       set(s => {

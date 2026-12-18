@@ -10,6 +10,7 @@ import { ChatManager, ChatUpdateArgs } from './chat-manager';
 import { SlotBounds, Quality, Session, Preset } from '../shared/types';
 
 import { getBuffer } from './http';
+import { StreamRecovery } from './stream-recovery';
 
 /** A resumed stream this far behind live (seconds) is reloaded instead of played from where it stopped. */
 export const STALE_RESUME_DELAY_S = 60;
@@ -40,6 +41,33 @@ export function registerIpcHandlers(
   // (by the user or by edit mode). A paused player may stop reporting, so the pause time counts too.
   const lastDelay = new Map<number, number>();
   const pausedAt = new Map<number, { at: number; delay: number }>();
+  let editing = false;
+  // Background retries for dead tiles (offline / network_error); see stream-recovery.ts.
+  // A background check starts quietly: the tile keeps showing "offline" instead of flashing "loading".
+  const quietStart = new Set<number>();
+  const recovery = new StreamRecovery({
+    retry: (slotIndex) => {
+      const stream = slotStreams.get(slotIndex);
+      /* istanbul ignore next -- removing a slot cancels its retry first */
+      if (!stream) return;
+      quietStart.add(slotIndex);
+      void startStream(slotIndex, stream.channel, stream.quality);
+    },
+    notify: (slotIndex, at) => ui.send(IPC.STREAM_RETRY, slotIndex, at),
+    isPaused: (slotIndex) => userPaused.has(slotIndex),
+    canRetryNow: () => !editing,
+  });
+
+  function sendStatus(slotIndex: number, status: string) {
+    ui.send(IPC.STREAM_STATUS, slotIndex, status);
+    recovery.onStatus(slotIndex, status);
+  }
+
+  /** The user (not a background retry) starts, changes or drops the slot's stream. */
+  function userStart(slotIndex: number, channel: string, quality: Quality) {
+    recovery.cancel(slotIndex);
+    return startStream(slotIndex, channel, quality);
+  }
 
   function forgetSlot(slotIndex: number) {
     userPaused.delete(slotIndex);
@@ -87,7 +115,7 @@ export function registerIpcHandlers(
     slm.killSlot(slotIndex);
     wcm.destroyView(slotIndex);
     const view = wcm.createView(slotIndex);
-    ui.send(IPC.STREAM_STATUS, slotIndex, 'loading');
+    if (!quietStart.delete(slotIndex)) ui.send(IPC.STREAM_STATUS, slotIndex, 'loading');
     try {
       const { lowLatency } = store.getPreferences();
       const url = await slm.getHlsUrl(channel, quality, lowLatency);
@@ -113,10 +141,10 @@ export function registerIpcHandlers(
         ui.send(IPC.STREAM_STATUS, slotIndex, 'error');
       } else if (msg === 'STREAM_OFFLINE') {
         console.warn(`[stream:${slotIndex}] ${channel} is offline`);
-        ui.send(IPC.STREAM_STATUS, slotIndex, 'offline');
+        sendStatus(slotIndex, 'offline');
       } else if (msg === 'NETWORK_ERROR') {
         console.warn(`[stream:${slotIndex}] network error for ${channel}`);
-        ui.send(IPC.STREAM_STATUS, slotIndex, 'network_error');
+        sendStatus(slotIndex, 'network_error');
       } else {
         console.error(`[stream:${slotIndex}] failed to start ${channel}:`, err);
         ui.send(IPC.STREAM_STATUS, slotIndex, 'error');
@@ -125,11 +153,12 @@ export function registerIpcHandlers(
   }
 
   ipcMain.handle(IPC.ADD_STREAM, (_e, slotIndex: number, channel: string, quality: Quality) =>
-    startStream(slotIndex, channel, quality));
+    userStart(slotIndex, channel, quality));
 
   ipcMain.handle(IPC.REMOVE_STREAM, (_e, slotIndex: number) => {
     streamGeneration.set(slotIndex, (streamGeneration.get(slotIndex) ?? 0) + 1);
     forgetSlot(slotIndex);
+    recovery.cancel(slotIndex);
     slotStreams.delete(slotIndex);
     slm.killSlot(slotIndex);
     wcm.destroyView(slotIndex);
@@ -137,10 +166,10 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle(IPC.REFRESH_STREAM, (_e, slotIndex: number, channel: string, quality: Quality) =>
-    startStream(slotIndex, channel, quality));
+    userStart(slotIndex, channel, quality));
 
   ipcMain.handle(IPC.SET_QUALITY, (_e, slotIndex: number, channel: string, quality: Quality) =>
-    startStream(slotIndex, channel, quality));
+    userStart(slotIndex, channel, quality));
 
   ipcMain.handle(IPC.SET_MUTE, (_e, slotIndex: number, muted: boolean) => {
     wcm.sendToView(slotIndex, IPC.PLAYER_MUTE, muted);
@@ -170,10 +199,12 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle(IPC.ENTER_EDIT_MODE, () => {
+    editing = true;
     for (const idx of slotStreams.keys()) markPaused(idx);
     wcm.pauseAll();
   });
   ipcMain.handle(IPC.EXIT_EDIT_MODE, () => {
+    editing = false;
     // User-paused slots stay paused (and keep their pause time); stale ones reload.
     const skip = new Set(userPaused);
     for (const idx of [...slotStreams.keys()]) {
@@ -186,6 +217,7 @@ export function registerIpcHandlers(
     for (const idx of removedSlots) {
       streamGeneration.set(idx, (streamGeneration.get(idx) ?? 0) + 1);
       forgetSlot(idx);
+      recovery.cancel(idx);
       slotStreams.delete(idx);
       slm.killSlot(idx);
       wcm.destroyView(idx);
@@ -229,7 +261,7 @@ export function registerIpcHandlers(
 
   ipcMain.on(IPC.PLAYER_STATUS_REPORT, (event, status: string) => {
     const slotIndex = wcm.getSlotByWebContentsId(event.sender.id);
-    if (slotIndex !== null) ui.send(IPC.STREAM_STATUS, slotIndex, status);
+    if (slotIndex !== null) sendStatus(slotIndex, status);
   });
 
   ipcMain.handle(IPC.AUTH_GET, () => store.getAuth());

@@ -76,6 +76,9 @@ const electronApi = {
   onStreamStats:    (cb: (slotIndex: number, stats: { width: number; height: number; bufferLength: number; bandwidth: number }) => void) => {
       ipcRenderer.on(IPC.STREAM_STATS, (_e, idx, stats) => cb(idx, stats));
     },
+  onStreamRetry:    (cb: (slotIndex: number, at: number | null) => void) => {
+      ipcRenderer.on(IPC.STREAM_RETRY, (_e, idx, at) => cb(idx, at));
+    },
   onAuthChanged:    (cb: (auth: AuthInfo) => void) => {
       ipcRenderer.on(IPC.AUTH_CHANGED, (_e, auth) => cb(auth));
     },

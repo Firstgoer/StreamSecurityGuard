@@ -136,6 +136,9 @@ export default function App() {
     window.electronAPI.onStreamDelay((idx: number, delay: number) => {
       streamsStore.getState().setDelay(idx, delay);
     });
+    window.electronAPI.onStreamRetry((idx, at) => {
+      streamsStore.getState().setRetryAt(idx, at);
+    });
 
     window.electronAPI.onAuthChanged((auth) => {
       uiStore.getState().setAuth(auth);

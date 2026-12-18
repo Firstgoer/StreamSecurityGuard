@@ -16,6 +16,8 @@ export interface StreamSlotState {
   delay: number | null;
   status: StreamStatus;
   availableQualities: Quality[] | null;
+  /** When main's next background retry of this dead tile is due (epoch ms); absent/null: none. */
+  retryAt?: number | null;
 }
 
 export interface Session {
