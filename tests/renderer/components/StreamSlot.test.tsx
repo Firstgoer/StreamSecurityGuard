@@ -120,34 +120,53 @@ describe('StreamSlot', () => {
     });
     afterEach(() => jest.useRealTimers());
 
-    it('ticks down under the network error label', () => {
+    const hover = (container: HTMLElement) => fireEvent.mouseEnter(container.firstChild as HTMLElement);
+
+    it('ticks down under the network error label while hovered', () => {
       streamsStore.setState({ slots: [deadSlot('network_error', 1_035_000), emptySlot(1), emptySlot(2), emptySlot(3)] });
-      render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+      const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+      expect(screen.queryByText(/Retrying in/)).toBeNull(); // not hovered yet
+      hover(container);
       expect(screen.getByText('Retrying in 0:35')).toBeInTheDocument();
       act(() => { jest.advanceTimersByTime(1000); });
       expect(screen.getByText('Retrying in 0:34')).toBeInTheDocument();
+      fireEvent.mouseLeave(container.firstChild as HTMLElement);
+      expect(screen.queryByText(/Retrying in/)).toBeNull();
+    });
+
+    it('is never shown for offline channels, even when hovered', () => {
+      streamsStore.setState({ slots: [deadSlot('offline', 1_035_000), emptySlot(1), emptySlot(2), emptySlot(3)] });
+      const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+      hover(container);
+      expect(screen.queryByText(/Retrying in/)).toBeNull();
     });
 
     it('is translated (ru) and shown on the main tile', () => {
       uiStore.setState({ locale: 'ru' });
-      streamsStore.setState({ slots: [deadSlot('offline', 1_000_000 + 125_000), emptySlot(1), emptySlot(2), emptySlot(3)] });
-      render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+      streamsStore.setState({ slots: [deadSlot('network_error', 1_000_000 + 125_000), emptySlot(1), emptySlot(2), emptySlot(3)] });
+      const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+      hover(container);
       expect(screen.getByText('Повтор через 2:05')).toBeInTheDocument();
     });
 
     it('is hidden while the next check is 5 minutes or more away, then appears', () => {
-      streamsStore.setState({ slots: [deadSlot('offline', 1_000_000 + 5 * 60_000), emptySlot(1), emptySlot(2), emptySlot(3)] });
-      render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+      streamsStore.setState({ slots: [deadSlot('network_error', 1_000_000 + 5 * 60_000), emptySlot(1), emptySlot(2), emptySlot(3)] });
+      const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+      hover(container);
       expect(screen.queryByText(/Retrying in/)).toBeNull();
       act(() => { jest.advanceTimersByTime(1000); });
       expect(screen.getByText('Retrying in 4:59')).toBeInTheDocument();
     });
 
     it('shows 0:00 once overdue and nothing without a scheduled retry', () => {
-      streamsStore.setState({ slots: [deadSlot('offline', 990_000), deadSlot('offline', null), emptySlot(2), emptySlot(3)] });
-      render(<><StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} /><StreamSlot slotIndex={1} bounds={defaultBounds} isMain={false} /></>);
-      expect(screen.getAllByText(/Retrying in/)).toHaveLength(1);
+      streamsStore.setState({ slots: [deadSlot('network_error', 990_000), deadSlot('network_error', null), emptySlot(2), emptySlot(3)] });
+      const a = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+      hover(a.container);
       expect(screen.getByText('Retrying in 0:00')).toBeInTheDocument();
+      a.unmount();
+      const b = render(<StreamSlot slotIndex={1} bounds={defaultBounds} isMain={false} />);
+      hover(b.container);
+      expect(screen.queryByText(/Retrying in/)).toBeNull();
     });
   });
 
