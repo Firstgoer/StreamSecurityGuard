@@ -100,7 +100,15 @@ function createWindow() {
   });
 
   const twitch = new TwitchClient(store, uiShell.webContents);
-  registerIpcHandlers(uiShell.webContents, wcm, slm, store, twitch, chat);
+  // Set once an update has downloaded: a restart the user asks for (hardware acceleration)
+  // then installs it and starts the new version instead of relaunching the old one while the
+  // installer runs on quit. Either way it is a normal quit, so bounds and session are saved.
+  let updateDownloaded = false;
+  const restartApp = () => {
+    if (updateDownloaded) autoUpdater.quitAndInstall(true, true);
+    else { app.relaunch(); app.quit(); }
+  };
+  registerIpcHandlers(uiShell.webContents, wcm, slm, store, twitch, chat, restartApp);
   if (!smokeTest) chat.init(); // installs 7TV from the Chrome Web Store (network)
 
   if (smokeTest) {
@@ -155,6 +163,7 @@ function createWindow() {
         try { uiShell.webContents.send(IPC.UPDATE_PROGRESS, Math.round(p.percent)); } catch { /* renderer closed */ }
       });
       autoUpdater.on('update-downloaded', () => {
+        updateDownloaded = true;
         try { uiShell.webContents.send(IPC.UPDATE_READY); } catch { /* renderer closed */ }
       });
       // Also fires for failed checks (offline); the UI only reacts once an update is known.

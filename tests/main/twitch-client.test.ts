@@ -580,6 +580,28 @@ describe('TwitchClient', () => {
       expect(mockUi.send).not.toHaveBeenCalled();
     });
 
+    test('logout while the user is being fetched does not log back in', async () => {
+      queuePosts(DEVICE, { access_token: 'acc', refresh_token: 'ref' });
+      (https.get as jest.Mock).mockImplementationOnce((url: unknown, opts: unknown, cb: unknown) => {
+        client.logout(); // the user logs out while /helix/users is in flight
+        return mockJsonGet(USER)(url, opts, cb);
+      });
+      const startSpy = jest.spyOn(client, 'startTokenCheck');
+      await client.startLoginFlow();
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(mockStore.setAuth).not.toHaveBeenCalled();
+      expect(mockUi.send).not.toHaveBeenCalled();
+      expect(startSpy).not.toHaveBeenCalled();
+    });
+
+    test('logout stops device polling', async () => {
+      queuePosts(DEVICE);
+      await client.startLoginFlow();
+      client.logout();
+      await jest.advanceTimersByTimeAsync(30_000);
+      expect(https.request).toHaveBeenCalledTimes(1);
+    });
+
     test('ignores a poll response that arrives after cancel', async () => {
       queuePosts(DEVICE, { access_token: 'acc', refresh_token: 'ref' });
       await client.startLoginFlow();
@@ -618,5 +640,66 @@ describe('TwitchClient', () => {
     expect(a).toBe('new');
     expect(b).toBe('new');
     expect(https.request).toHaveBeenCalledTimes(1);
+  });
+  describe('logout during a token refresh', () => {
+    const AUTH = { twitchToken: 'old', refreshToken: 'r1', username: 'u', avatar: '' };
+    beforeEach(() => { mockStore.getAuth.mockReturnValue(AUTH); });
+
+    test('logout while the token is being validated skips the refresh', async () => {
+      (https.get as jest.Mock).mockImplementationOnce(mockStatusGet(401));
+      const p = client.validateAndRefresh();
+      client.logout();
+      await expect(p).resolves.toBe('');
+      expect(https.request).not.toHaveBeenCalled();
+      expect(mockStore.setAuth).not.toHaveBeenCalled();
+      expect(mockUi.send).not.toHaveBeenCalled();
+    });
+
+    test('logout while the refresh request is in flight does not store the new tokens', async () => {
+      (https.get as jest.Mock).mockImplementationOnce(mockStatusGet(401));
+      (https.request as jest.Mock).mockImplementationOnce((opts: unknown, cb: unknown) => {
+        client.logout();
+        return mockJsonPost({ access_token: 'new', refresh_token: 'r2' })(opts, cb);
+      });
+      await expect(client.validateAndRefresh()).resolves.toBe('');
+      expect(mockStore.setAuth).not.toHaveBeenCalled();
+      expect(mockUi.send).not.toHaveBeenCalled();
+    });
+
+    test('a refresh that fails after logout returns no token', async () => {
+      (https.get as jest.Mock).mockImplementationOnce(mockStatusGet(401));
+      (https.request as jest.Mock).mockImplementationOnce(() => {
+        client.logout();
+        const req = new EventEmitter() as any;
+        req.write = jest.fn();
+        req.end = jest.fn(() => process.nextTick(() => req.emit('error', new Error('ENOTFOUND'))));
+        return req;
+      });
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      await expect(client.validateAndRefresh()).resolves.toBe('');
+    });
+
+    test('logout stops the hourly token check', () => {
+      const spy = jest.spyOn(client, 'stopTokenCheck');
+      client.logout();
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    test('a rejected refresh token stops the hourly token check', async () => {
+      (https.get as jest.Mock).mockImplementationOnce(mockStatusGet(401));
+      (https.request as jest.Mock).mockImplementationOnce(mockJsonPost({ status: 400, message: 'Invalid refresh token' }, 400));
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      const spy = jest.spyOn(client, 'stopTokenCheck');
+      await client.validateAndRefresh();
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    test('a refresh started after logout and a new login works normally', async () => {
+      client.logout();
+      (https.get as jest.Mock).mockImplementationOnce(mockStatusGet(401));
+      (https.request as jest.Mock).mockImplementationOnce(mockJsonPost({ access_token: 'new', refresh_token: 'r2' }));
+      await expect(client.validateAndRefresh()).resolves.toBe('new');
+      expect(mockStore.setAuth).toHaveBeenCalledWith(expect.objectContaining({ twitchToken: 'new' }));
+    });
   });
 });

@@ -81,8 +81,11 @@ export class WebContentsManager {
     for (const [idx] of this.views) this.sendToView(idx, IPC.PLAYER_PAUSE);
   }
 
-  resumeAll(): void {
-    for (const [idx] of this.views) this.sendToView(idx, IPC.PLAYER_RESUME);
+  /** Resumes every view except `skip` (slots the user paused themselves stay paused). */
+  resumeAll(skip: ReadonlySet<number> = new Set()): void {
+    for (const [idx] of this.views) {
+      if (!skip.has(idx)) this.sendToView(idx, IPC.PLAYER_RESUME);
+    }
   }
 
   getView(slotIndex: number): WebContentsView | undefined {
