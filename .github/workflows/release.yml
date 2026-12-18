@@ -53,6 +53,19 @@ jobs:
       - name: Launch packaged app (smoke test)
         run: npm run smoke-test
 
+      # electron-builder uploads its files in parallel; with no release yet, each upload created
+      # its own draft (1.1.2 came out split in two). Create the one draft up front so every
+      # file lands in it. Skipped when re-running a workflow whose draft already exists.
+      - name: Create draft release
+        shell: bash
+        run: |
+          existing=$(gh release list --limit 30 --json tagName --jq ".[] | select(.tagName == \"$GITHUB_REF_NAME\") | .tagName")
+          if [ -z "$existing" ]; then
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "${GITHUB_REF_NAME#v}" --notes ""
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       # Uploads to a DRAFT release (electron-builder.yml), which the updater ignores. Install
       # the draft's installer, check it, then click "Publish release" to ship it to users.
       - name: Build installer and upload to draft release
