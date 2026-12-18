@@ -46,6 +46,8 @@ export class WebContentsManager {
     if (!this.win.isDestroyed()) {
       this.win.contentView.removeChildView(view);
     }
+    // Detaching alone keeps the renderer process alive; close it to free it.
+    if (!view.webContents.isDestroyed()) view.webContents.close();
     this.views.delete(slotIndex);
   }
 

@@ -234,4 +234,73 @@ describe('SessionStore getOrCreateEncryptionKey', () => {
     expect(fs.writeFileSync).toHaveBeenCalled();
     expect(MockStore).toHaveBeenCalledWith(expect.objectContaining({ encryptionKey: 'new-random-key' }));
   });
+
+  it('moves a key file that cannot be decrypted (and its settings) aside and starts fresh', () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.spyOn(Date, 'now').mockReturnValue(1234);
+    (safeStorage.isEncryptionAvailable as jest.Mock).mockReturnValue(true);
+    (app.getPath as jest.Mock).mockReturnValue('/data');
+    (fs.existsSync as jest.Mock).mockReturnValue(true);
+    (fs.readFileSync as jest.Mock).mockReturnValue(Buffer.from('garbage'));
+    (safeStorage.decryptString as jest.Mock).mockImplementation(() => { throw new Error('decrypt failed'); });
+    (crypto.randomBytes as jest.Mock).mockReturnValue({ toString: () => 'fresh-key' });
+    (safeStorage.encryptString as jest.Mock).mockReturnValue(Buffer.from('enc'));
+
+    new SessionStore();
+
+    expect(fs.renameSync).toHaveBeenCalledWith(expect.stringContaining('ssg-key.enc'), expect.stringMatching(/ssg-key\.enc\.broken-1234$/));
+    expect(fs.renameSync).toHaveBeenCalledWith(expect.stringContaining('config.json'), expect.stringMatching(/config\.json\.broken-1234$/));
+    expect(fs.unlinkSync).not.toHaveBeenCalled();
+    expect(fs.writeFileSync).toHaveBeenCalled();
+    expect(MockStore).toHaveBeenCalledWith(expect.objectContaining({ encryptionKey: 'fresh-key' }));
+    jest.restoreAllMocks();
+  });
+});
+
+describe('SessionStore broken settings file', () => {
+  const MockStore = ElectronStore as jest.MockedClass<typeof ElectronStore>;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    MockStore.mockReset();
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    (safeStorage.isEncryptionAvailable as jest.Mock).mockReturnValue(false);
+    (app.getPath as jest.Mock).mockReturnValue('/data');
+  });
+
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  function failFirstLoad() {
+    MockStore
+      .mockImplementationOnce((() => { throw new SyntaxError('Unexpected token'); }) as any)
+      .mockImplementation((() => ({ get: jest.fn().mockReturnValue(undefined), set: jest.fn() })) as any);
+  }
+
+  it('moves an unreadable settings file aside and starts with defaults', () => {
+    failFirstLoad();
+    (fs.existsSync as jest.Mock).mockReturnValue(true);
+    jest.spyOn(Date, 'now').mockReturnValue(42);
+
+    const store = new SessionStore();
+
+    expect(fs.renameSync).toHaveBeenCalledWith(expect.stringContaining('config.json'), expect.stringMatching(/config\.json\.broken-42$/));
+    expect(MockStore).toHaveBeenCalledTimes(2);
+    expect(store.getPreferences().audioMode).toBe('multi');
+  });
+
+  it('does not try to move a settings file that does not exist', () => {
+    failFirstLoad();
+    (fs.existsSync as jest.Mock).mockReturnValue(false);
+    new SessionStore();
+    expect(fs.renameSync).not.toHaveBeenCalled();
+    expect(MockStore).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs and carries on when the broken file cannot be renamed', () => {
+    failFirstLoad();
+    (fs.existsSync as jest.Mock).mockReturnValue(true);
+    (fs.renameSync as jest.Mock).mockImplementationOnce(() => { throw new Error('EPERM'); });
+    expect(() => new SessionStore()).not.toThrow();
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('could not move'), expect.any(Error));
+  });
 });

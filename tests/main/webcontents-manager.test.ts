@@ -17,6 +17,7 @@ function fakeView(): WebContentsView {
       on: jest.fn(),
       focus: jest.fn(),
       loadURL: jest.fn(),
+      close: jest.fn(),
     },
     setBackgroundColor: jest.fn(),
     setBounds: jest.fn(),
@@ -73,6 +74,28 @@ describe('WebContentsManager', () => {
     wcm.destroyView(0);
     expect(children.length).toBe(1);
     expect(wcm.getView(0)).toBeUndefined();
+  });
+
+  test('destroyView closes the view webContents (frees its renderer process)', () => {
+    const view = wcm.createView(0);
+    wcm.destroyView(0);
+    expect(view.webContents.close).toHaveBeenCalledTimes(1);
+  });
+
+  test('destroyView skips close() when webContents is already destroyed', () => {
+    const view = wcm.createView(0);
+    (view.webContents.isDestroyed as jest.Mock).mockReturnValue(true);
+    wcm.destroyView(0);
+    expect(view.webContents.close).not.toHaveBeenCalled();
+    expect(wcm.getView(0)).toBeUndefined();
+  });
+
+  test('destroyAll closes every view webContents', () => {
+    const v0 = wcm.createView(0);
+    const v1 = wcm.createView(1);
+    wcm.destroyAll();
+    expect(v0.webContents.close).toHaveBeenCalledTimes(1);
+    expect(v1.webContents.close).toHaveBeenCalledTimes(1);
   });
 
   test('destroyView is a no-op for unknown slot', () => {
