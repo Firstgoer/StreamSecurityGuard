@@ -8,7 +8,8 @@ import { uiStore } from '../../src/renderer/store/ui-store';
 import { layoutStore } from '../../src/renderer/store/layout-store';
 import { streamsStore } from '../../src/renderer/store/streams-store';
 import { audioStore } from '../../src/renderer/store/audio-store';
-import { CHAT_PANEL_WIDTH } from '../../src/shared/types';
+import { CHAT_PANEL_WIDTH, StreamStats } from '../../src/shared/types';
+import { statsStore } from '../../src/renderer/store/stats-store';
 
 // Mock heavy child components so App renders without needing their full dependencies.
 // Tests that need the real tile overlays (magnify) set mockUseRealStreamSlot = true.
@@ -87,16 +88,16 @@ beforeEach(() => {
   mockElectronAPI.saveSession.mockResolvedValue(undefined);
 
   // Stub all listener registrations
-  mockElectronAPI.onStreamStatus.mockImplementation(() => {});
-  mockElectronAPI.onStreamDelay.mockImplementation(() => {});
-  mockElectronAPI.onStreamStats.mockImplementation(() => {});
-  mockElectronAPI.onAuthChanged.mockImplementation(() => {});
-  mockElectronAPI.onStreamlinkStatus.mockImplementation(() => {});
-  mockElectronAPI.onUpdateAvailable.mockImplementation(() => {});
-  mockElectronAPI.onUpdateReady.mockImplementation(() => {});
-  mockElectronAPI.onUpdateProgress.mockImplementation(() => {});
-  mockElectronAPI.onUpdateFailed.mockImplementation(() => {});
-  mockElectronAPI.onPrefsInit.mockImplementation(() => {});
+  mockElectronAPI.onStreamStatus.mockImplementation(() => jest.fn());
+  mockElectronAPI.onStreamDelay.mockImplementation(() => jest.fn());
+  mockElectronAPI.onStreamStats.mockImplementation(() => jest.fn());
+  mockElectronAPI.onAuthChanged.mockImplementation(() => jest.fn());
+  mockElectronAPI.onStreamlinkStatus.mockImplementation(() => jest.fn());
+  mockElectronAPI.onUpdateAvailable.mockImplementation(() => jest.fn());
+  mockElectronAPI.onUpdateReady.mockImplementation(() => jest.fn());
+  mockElectronAPI.onUpdateProgress.mockImplementation(() => jest.fn());
+  mockElectronAPI.onUpdateFailed.mockImplementation(() => jest.fn());
+  mockElectronAPI.onPrefsInit.mockImplementation(() => jest.fn());
 
   // Reset stores
   uiStore.setState({
@@ -369,9 +370,54 @@ describe('App', () => {
     expect(mockElectronAPI.onStreamlinkStatus).toHaveBeenCalled();
   });
 
+  it('unmounting removes every push-event listener and window listener it added', async () => {
+    const pushEvents = [
+      'onStreamStatus', 'onStreamDelay', 'onStreamStats', 'onStreamRetry', 'onAuthChanged', 'onLoginFailed',
+      'onStreamlinkStatus', 'onUpdateAvailable', 'onUpdateReady', 'onUpdateProgress', 'onUpdateFailed', 'onPrefsInit',
+    ] as const;
+    const unsubscribers = pushEvents.map(name => {
+      const unsubscribe = jest.fn();
+      mockElectronAPI[name].mockImplementation(() => unsubscribe);
+      return unsubscribe;
+    });
+    const removeSpy = jest.spyOn(window, 'removeEventListener');
+
+    let unmount: () => void = () => {};
+    await act(async () => { ({ unmount } = render(<App />)); });
+    pushEvents.forEach(name => expect(mockElectronAPI[name]).toHaveBeenCalledTimes(1));
+    unsubscribers.forEach(u => expect(u).not.toHaveBeenCalled());
+
+    unmount();
+    unsubscribers.forEach(u => expect(u).toHaveBeenCalledTimes(1));
+    const removed = removeSpy.mock.calls.map(([type]) => type);
+    expect(removed).toEqual(expect.arrayContaining(['mouseup', 'keydown', 'beforeunload', 'resize']));
+    removeSpy.mockRestore();
+  });
+
+  it('onLoginFailed drops the device code and flags the failure', async () => {
+    let failedCb: (() => void) | null = null;
+    mockElectronAPI.onLoginFailed.mockImplementation((cb) => { failedCb = cb; return jest.fn(); });
+    uiStore.setState({ deviceLogin: { userCode: 'ABCD', verificationUri: 'https://x', expiresIn: 60 }, loginFailed: false });
+    await act(async () => { render(<App />); });
+
+    act(() => { failedCb!(); });
+    expect(uiStore.getState().deviceLogin).toBeNull();
+    expect(uiStore.getState().loginFailed).toBe(true);
+  });
+
+  it('onStreamStats stores each slot\'s stats for its tile', async () => {
+    let statsCb: ((idx: number, stats: StreamStats) => void) | null = null;
+    mockElectronAPI.onStreamStats.mockImplementation((cb) => { statsCb = cb; return jest.fn(); });
+    await act(async () => { render(<App />); });
+
+    const stats = { width: 1920, height: 1080, bufferLength: 2, bandwidth: 6000 };
+    act(() => { statsCb!(2, stats); });
+    expect(statsStore.getState().stats[2]).toEqual(stats);
+  });
+
   it('onStreamStatus "playing" fires setMute and setVolume IPC', async () => {
     let statusCb: ((idx: number, status: string) => void) | null = null;
-    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; });
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; return jest.fn(); });
 
     await act(async () => { render(<App />); });
 
@@ -494,7 +540,7 @@ describe('App', () => {
 
   it('onStreamDelay fires and updates streamsStore delay', async () => {
     let delayCb: ((idx: number, delay: number) => void) | null = null;
-    mockElectronAPI.onStreamDelay.mockImplementation((cb) => { delayCb = cb; });
+    mockElectronAPI.onStreamDelay.mockImplementation((cb) => { delayCb = cb; return jest.fn(); });
 
     await act(async () => { render(<App />); });
 
@@ -507,7 +553,7 @@ describe('App', () => {
 
   it('onStreamRetry stores the next retry time on the slot', async () => {
     let retryCb: ((idx: number, at: number | null) => void) | null = null;
-    mockElectronAPI.onStreamRetry.mockImplementation((cb) => { retryCb = cb; });
+    mockElectronAPI.onStreamRetry.mockImplementation((cb) => { retryCb = cb; return jest.fn(); });
 
     await act(async () => { render(<App />); });
 
@@ -519,7 +565,7 @@ describe('App', () => {
 
   it('onAuthChanged fires and updates uiStore auth', async () => {
     let authCb: ((auth: any) => void) | null = null;
-    mockElectronAPI.onAuthChanged.mockImplementation((cb) => { authCb = cb; });
+    mockElectronAPI.onAuthChanged.mockImplementation((cb) => { authCb = cb; return jest.fn(); });
 
     await act(async () => { render(<App />); });
 
@@ -532,7 +578,7 @@ describe('App', () => {
 
   it('onStreamlinkStatus fires and updates uiStore streamlinkStatus', async () => {
     let statusCb: ((s: any) => void) | null = null;
-    mockElectronAPI.onStreamlinkStatus.mockImplementation((cb) => { statusCb = cb; });
+    mockElectronAPI.onStreamlinkStatus.mockImplementation((cb) => { statusCb = cb; return jest.fn(); });
 
     await act(async () => { render(<App />); });
 
@@ -545,7 +591,7 @@ describe('App', () => {
 
   it('onUpdateAvailable fires and updates uiStore updateInfo', async () => {
     let updateCb: ((info: any) => void) | null = null;
-    mockElectronAPI.onUpdateAvailable.mockImplementation((cb) => { updateCb = cb; });
+    mockElectronAPI.onUpdateAvailable.mockImplementation((cb) => { updateCb = cb; return jest.fn(); });
 
     await act(async () => { render(<App />); });
 
@@ -558,7 +604,7 @@ describe('App', () => {
 
   it('onUpdateReady fires and sets uiStore updateReady to true', async () => {
     let readyCb: (() => void) | null = null;
-    mockElectronAPI.onUpdateReady.mockImplementation((cb) => { readyCb = cb; });
+    mockElectronAPI.onUpdateReady.mockImplementation((cb) => { readyCb = cb; return jest.fn(); });
 
     await act(async () => { render(<App />); });
 
@@ -572,8 +618,8 @@ describe('App', () => {
   it('onUpdateProgress and onUpdateFailed update the app update state', async () => {
     let progressCb: ((p: number) => void) | null = null;
     let failedCb: (() => void) | null = null;
-    mockElectronAPI.onUpdateProgress.mockImplementation((cb) => { progressCb = cb; });
-    mockElectronAPI.onUpdateFailed.mockImplementation((cb) => { failedCb = cb; });
+    mockElectronAPI.onUpdateProgress.mockImplementation((cb) => { progressCb = cb; return jest.fn(); });
+    mockElectronAPI.onUpdateFailed.mockImplementation((cb) => { failedCb = cb; return jest.fn(); });
 
     await act(async () => { render(<App />); });
 
@@ -585,7 +631,7 @@ describe('App', () => {
 
   it('onPrefsInit fires and populates stores from prefs', async () => {
     let prefsCb: ((...args: any[]) => void) | null = null;
-    mockElectronAPI.onPrefsInit.mockImplementation((cb) => { prefsCb = cb; });
+    mockElectronAPI.onPrefsInit.mockImplementation((cb) => { prefsCb = cb; return jest.fn(); });
 
     await act(async () => { render(<App />); });
 
@@ -608,7 +654,7 @@ describe('App', () => {
 
   it('onStreamStatus "playing" with slot in pausedOnRestore list sets status to paused', async () => {
     let statusCb: ((idx: number, status: string) => void) | null = null;
-    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; });
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; return jest.fn(); });
     // Return a session with slot 0 paused so pausedOnRestoreRef gets slot 0
     mockElectronAPI.loadSession.mockResolvedValueOnce({
       slotCount: 4,
@@ -630,7 +676,7 @@ describe('App', () => {
 
   it('onStreamStatus "playing" triggers getAvailableQualities for channel with null qualities', async () => {
     let statusCb: ((idx: number, status: string) => void) | null = null;
-    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; });
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; return jest.fn(); });
     mockElectronAPI.getAvailableQualities.mockResolvedValue(['1080p60', 'best']);
 
     await act(async () => { render(<App />); });
@@ -652,7 +698,7 @@ describe('App', () => {
 
   it('onStreamStatus "playing" with empty quality list does not set availableQualities', async () => {
     let statusCb: ((idx: number, status: string) => void) | null = null;
-    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; });
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; return jest.fn(); });
     mockElectronAPI.getAvailableQualities.mockResolvedValue([]);
 
     await act(async () => { render(<App />); });
@@ -759,7 +805,7 @@ describe('App', () => {
 
   it('onStreamStatus "playing" for out-of-bounds idx uses volume fallback and skips qualities (lines 75, 84)', async () => {
     let statusCb: ((idx: number, status: string) => void) | null = null;
-    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; });
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; return jest.fn(); });
     mockElectronAPI.getAvailableQualities.mockResolvedValue([]);
 
     await act(async () => { render(<App />); });
@@ -776,7 +822,7 @@ describe('App', () => {
 
   it('onPrefsInit with partial prefs (missing fields) uses ?? defaults (lines 131-137)', async () => {
     let prefsCb: ((...args: any[]) => void) | null = null;
-    mockElectronAPI.onPrefsInit.mockImplementation((cb) => { prefsCb = cb; });
+    mockElectronAPI.onPrefsInit.mockImplementation((cb) => { prefsCb = cb; return jest.fn(); });
 
     await act(async () => { render(<App />); });
     act(() => {
@@ -900,7 +946,7 @@ describe('App', () => {
   // B1
   it('onPrefsInit loads the default quality, used for channels without a saved one', async () => {
     let prefsCb: ((...args: any[]) => void) | null = null;
-    mockElectronAPI.onPrefsInit.mockImplementation((cb) => { prefsCb = cb; });
+    mockElectronAPI.onPrefsInit.mockImplementation((cb) => { prefsCb = cb; return jest.fn(); });
     await act(async () => { render(<App />); });
 
     act(() => {
@@ -914,7 +960,7 @@ describe('App', () => {
 
   it('onPrefsInit without a default quality falls back to best', async () => {
     let prefsCb: ((...args: any[]) => void) | null = null;
-    mockElectronAPI.onPrefsInit.mockImplementation((cb) => { prefsCb = cb; });
+    mockElectronAPI.onPrefsInit.mockImplementation((cb) => { prefsCb = cb; return jest.fn(); });
     uiStore.setState({ defaultQuality: '360p' });
     await act(async () => { render(<App />); });
 
@@ -926,7 +972,7 @@ describe('App', () => {
   // B4
   it('delay and status reports do not save the session or re-send the chat update', async () => {
     let delayCb: ((idx: number, delay: number) => void) | null = null;
-    mockElectronAPI.onStreamDelay.mockImplementation((cb) => { delayCb = cb; });
+    mockElectronAPI.onStreamDelay.mockImplementation((cb) => { delayCb = cb; return jest.fn(); });
     await act(async () => { render(<App />); });
     await waitFor(() => expect(mockElectronAPI.saveSession).toHaveBeenCalled());
     const saves = mockElectronAPI.saveSession.mock.calls.length;
@@ -1022,7 +1068,7 @@ describe('App', () => {
   // B7
   it('drops a quality list that arrives after the slot switched channel', async () => {
     let statusCb: ((idx: number, status: string) => void) | null = null;
-    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; });
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; return jest.fn(); });
     let resolveQualities: (raw: string[]) => void = () => {};
     mockElectronAPI.getAvailableQualities.mockImplementation(
       () => new Promise(r => { resolveQualities = r; }),
@@ -1047,10 +1093,10 @@ describe('App', () => {
     expect(streamsStore.getState().slots[0].availableQualities).toBeNull();
   });
 
-  it('applies a quality list when the slot still has the same channel', async () => {
+  it('applies a quality list (already stripped by main) when the slot still has the same channel', async () => {
     let statusCb: ((idx: number, status: string) => void) | null = null;
-    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; });
-    mockElectronAPI.getAvailableQualities.mockResolvedValue(['720p60 (source)', 'worst']);
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; return jest.fn(); });
+    mockElectronAPI.getAvailableQualities.mockResolvedValue(['720p60', 'worst']);
 
     await act(async () => { render(<App />); });
     act(() => {
@@ -1071,7 +1117,7 @@ describe('App', () => {
   // B12
   it('a late status report for a removed slot does not grow the slot array', async () => {
     let statusCb: ((idx: number, status: string) => void) | null = null;
-    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; });
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; return jest.fn(); });
     await act(async () => { render(<App />); });
 
     act(() => { statusCb!(7, 'offline'); });

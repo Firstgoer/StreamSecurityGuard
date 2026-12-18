@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { WebContents } from 'electron';
 import { IPC } from '../shared/ipc-channels';
+import type { StreamlinkStatus } from '../shared/types';
 import { isNewerVersion, normalizeVersion } from './version';
 import { getJson } from './http';
 
@@ -15,17 +16,6 @@ interface GithubRelease {
 interface WindowsBuild {
   version: string;
   url: string;
-}
-
-export interface StreamlinkStatus {
-  available: boolean;
-  version?: string;
-  checking?: boolean;
-  downloading?: boolean;
-  progress?: number;
-  extracting?: boolean;
-  /** Background update of the app-managed copy; streams keep using the current one meanwhile. */
-  updating?: boolean;
 }
 
 // Points at the streamlink.exe in use, so a leftover older build folder is never picked by mistake.

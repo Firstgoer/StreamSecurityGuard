@@ -8,6 +8,7 @@ import { mockElectronAPI } from '../../__mocks__/window-electron-api';
 import { uiStore } from '../../../src/renderer/store/ui-store';
 import { layoutStore } from '../../../src/renderer/store/layout-store';
 import { streamsStore } from '../../../src/renderer/store/streams-store';
+import { audioStore } from '../../../src/renderer/store/audio-store';
 
 function emptySlot(_i: number) {
   return { channel: null, quality: 'best' as const, volume: 1, delay: null, status: 'empty' as const, availableQualities: null };
@@ -176,6 +177,18 @@ describe('ImportPresetModal — handleImport success', () => {
     expect(mockElectronAPI.addStream).toHaveBeenCalledWith(0, 'xqc', 'best');
     expect(mockElectronAPI.addStream).toHaveBeenCalledWith(1, 'shroud', 'best');
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('imported streams start muted, like a loaded preset', async () => {
+    audioStore.setState({ mode: 'multi', mainSlot: 0, audioSlot: 0, unmutedSlots: new Set([0, 1]), singleMuted: false });
+    render(<ImportPresetModal onClose={jest.fn()} />);
+    fireEvent.change(screen.getByPlaceholderText(/my list/i), { target: { value: 'P' } });
+    fireEvent.change(screen.getByPlaceholderText(/nuke73/i), { target: { value: 'xqc\nshroud' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /import/i }));
+
+    await waitFor(() => expect(mockElectronAPI.addStream).toHaveBeenCalledTimes(2));
+    expect(audioStore.getState().unmutedSlots.size).toBe(0);
   });
 
   it('closes settings panel after successful import', async () => {

@@ -1,7 +1,8 @@
-import './logger';
+import '../shared/renderer-logger';
 // eslint-disable-next-line import/no-named-as-default
 import Hls, { type Loader, type LoaderContext, type LoaderCallbacks, type LoaderConfiguration, type LoaderStats } from 'hls.js';
 import { HlsRecoveryPolicy } from './hls-recovery';
+import type { StreamStats } from '../shared/types';
 // hls.js exports `Events` and `isSupported` as ES named exports in its .mjs
 // build, but webpack here resolves the CJS `main` (./dist/hls.js) where they
 // are not reachable that way — they come through as `undefined`. Access them
@@ -20,7 +21,7 @@ interface StreamAPI {
   onStatsEnabled: (cb: (enabled: boolean) => void) => void;
   reportDelay:  (delay: number) => void;
   reportStatus: (status: string) => void;
-  reportStats:  (stats: { width: number; height: number; bufferLength: number; bandwidth: number }) => void;
+  reportStats:  (stats: StreamStats) => void;
   fetchHls: (url: string, requestId: number) => Promise<ArrayBuffer>;
   abortHls: (requestId: number) => void;
 }

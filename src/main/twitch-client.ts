@@ -3,7 +3,7 @@ import * as https from 'https';
 import { SessionStore } from './session-store';
 import { IPC } from '../shared/ipc-channels';
 import { toPublicAuth } from '../shared/auth';
-import { DeviceCodeInfo } from '../shared/types';
+import { DeviceCodeInfo, StreamInfo } from '../shared/types';
 import { getJson, HttpError } from './http';
 
 interface HelixResponse<T> { data: T[]; pagination?: { cursor?: string } }
@@ -292,7 +292,7 @@ export class TwitchClient {
     return items;
   }
 
-  async getStreamInfo(channel: string): Promise<{ viewerCount: number; startedAt: string } | null> {
+  async getStreamInfo(channel: string): Promise<StreamInfo | null> {
     const auth = this.store.getAuth();
     if (!auth) return null;
     try {

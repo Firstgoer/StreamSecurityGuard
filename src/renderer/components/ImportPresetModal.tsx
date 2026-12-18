@@ -2,9 +2,8 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { uiStore } from '../store/ui-store';
 import { layoutStore } from '../store/layout-store';
-import { streamsStore } from '../store/streams-store';
-import { computeLayout, isChatShown } from '../layout/compute-layout';
-import { Preset, MAX_SLOTS, SlotBounds } from '../../shared/types';
+import { applySlotsAndStreams } from '../actions/apply-preset';
+import { Preset, MAX_SLOTS } from '../../shared/types';
 import { useTranslation } from '../hooks/useTranslation';
 
 import type { ElectronAPI } from '../../preload';
@@ -40,8 +39,8 @@ export default function ImportPresetModal({ onClose }: Props) {
     /* istanbul ignore next */
     if (streams.length > MAX_SLOTS) { setError(t('modal_errorMax').replace('{max}', String(MAX_SLOTS))); return; }
 
-    const { slotCount: currentCount, windowWidth, windowHeight, setSlotCount: setLayoutCount, setMainSlot } = layoutStore.getState();
-    const { chatOpen, presets, setPresets, setSettingsOpen } = uiStore.getState();
+    const { slotCount: currentCount } = layoutStore.getState();
+    const { presets, setPresets, setSettingsOpen } = uiStore.getState();
 
     const newCount = trimExtra ? streams.length : Math.max(streams.length, currentCount);
     const preset: Preset = { name: trimmedName, streams, slotCount: streams.length };
@@ -49,30 +48,8 @@ export default function ImportPresetModal({ onClose }: Props) {
     await window.electronAPI.savePreset(preset);
     setPresets([...presets.filter(p => p.name !== trimmedName), preset]);
 
-    const removedSlots: number[] = [];
-    for (let i = newCount; i < currentCount; i++) removedSlots.push(i);
-
-    const layout = computeLayout({ slotCount: newCount, mainSlot: null, windowWidth, windowHeight, chatOpen: isChatShown(chatOpen, null) });
-    const boundsMap: Record<number, SlotBounds> = {};
-    layout.slots.forEach((b, i) => { boundsMap[i] = b; });
-
-    await window.electronAPI.setSlotCount(boundsMap, removedSlots);
-    setLayoutCount(newCount);
-    streamsStore.getState().setSlotCount(newCount);
-    setMainSlot(null);
-
-    for (let i = 0; i < newCount; i++) {
-      const ch = streams[i];
-      if (ch) {
-        const q = uiStore.getState().getSavedQuality(ch);
-        streamsStore.getState().setChannel(i, ch, q);
-        window.electronAPI.addStream(i, ch, q);
-      } else if (streamsStore.getState().slots[i]?.channel) {
-        // Extra slots kept after the imported streams start empty, like the saved preset.
-        window.electronAPI.removeStream(i);
-        streamsStore.getState().removeSlot(i);
-      }
-    }
+    // Extra slots kept after the imported streams start empty, like the saved preset.
+    await applySlotsAndStreams(newCount, streams);
 
     setSettingsOpen(false);
     onClose();

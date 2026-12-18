@@ -3,8 +3,10 @@ import { layoutStore } from './store/layout-store';
 import { streamsStore } from './store/streams-store';
 import { audioStore } from './store/audio-store';
 import { uiStore } from './store/ui-store';
-import { QUALITIES, Quality, Session, StreamStatus, SlotBounds, CHAT_PANEL_WIDTH } from '../shared/types';
-import { computeLayout, isChatShown } from './layout/compute-layout';
+import { QUALITIES, Quality, Session, StreamStatus, CHAT_PANEL_WIDTH } from '../shared/types';
+import { computeLayout, isChatShown, magnifierRect, toBoundsMap } from './layout/compute-layout';
+import { statsStore } from './store/stats-store';
+import { toggleMute } from './actions/audio';
 import StreamSlot from './components/StreamSlot';
 import TopBar from './components/TopBar';
 import EditMode from './components/EditMode';
@@ -102,97 +104,105 @@ export default function App() {
       setSessionReady(true);
     });
 
-    window.electronAPI.onStreamStatus((idx: number, status: string) => {
-      streamsStore.getState().setStatus(idx, status as StreamStatus);
-      if (status === 'playing') {
-        // Restore correct mute/volume state (player always starts muted for autoplay).
-        window.electronAPI.setMute(idx, audioStore.getState().isSlotMuted(idx));
-        /* istanbul ignore next */
-        window.electronAPI.setVolume(idx, streamsStore.getState().slots[idx]?.volume ?? 1);
-        // Restore paused state from previous session.
-        if (pausedOnRestoreRef.current.has(idx)) {
-          pausedOnRestoreRef.current.delete(idx);
-          window.electronAPI.setPaused(idx, true);
-          streamsStore.getState().setStatus(idx, 'paused');
+    const { electronAPI: api } = window;
+    const unsubscribers = [
+      api.onStreamStatus((idx: number, status: string) => {
+        streamsStore.getState().setStatus(idx, status as StreamStatus);
+        if (status === 'playing') {
+          // Restore correct mute/volume state (player always starts muted for autoplay).
+          window.electronAPI.setMute(idx, audioStore.getState().isSlotMuted(idx));
+          /* istanbul ignore next */
+          window.electronAPI.setVolume(idx, streamsStore.getState().slots[idx]?.volume ?? 1);
+          // Restore paused state from previous session.
+          if (pausedOnRestoreRef.current.has(idx)) {
+            pausedOnRestoreRef.current.delete(idx);
+            window.electronAPI.setPaused(idx, true);
+            streamsStore.getState().setStatus(idx, 'paused');
+          }
+          // Fetch available qualities once per channel (cache survives quality switches).
+          const slot = streamsStore.getState().slots[idx];
+          if (slot?.channel && slot.availableQualities === null) {
+            const channel = slot.channel;
+            // Main already strips suffixes like " (source)" from the names.
+            window.electronAPI.getAvailableQualities(channel).then((raw: string[]) => {
+              // The slot may have switched to another channel while the list was loading.
+              if (streamsStore.getState().slots[idx]?.channel !== channel) return;
+              if (raw.length > 0) {
+                const available = QUALITIES.filter((q: Quality) =>
+                  q === 'best' || q === 'worst' || raw.includes(q)
+                );
+                if (available.length > 0) streamsStore.getState().setAvailableQualities(idx, available);
+              }
+            }).catch((err: unknown) => { console.error('[qualities] fetch failed:', err); });
+          }
         }
-        // Fetch available qualities once per channel (cache survives quality switches).
-        const slot = streamsStore.getState().slots[idx];
-        if (slot?.channel && slot.availableQualities === null) {
-          const channel = slot.channel;
-          window.electronAPI.getAvailableQualities(channel).then((raw: string[]) => {
-            // The slot may have switched to another channel while the list was loading.
-            if (streamsStore.getState().slots[idx]?.channel !== channel) return;
-            if (raw.length > 0) {
-              const available = QUALITIES.filter((q: Quality) =>
-                q === 'best' || q === 'worst' ||
-                raw.some((r: string) => r.replace(/\s*\([^)]*\)/g, '').trim() === q)
-              );
-              if (available.length > 0) streamsStore.getState().setAvailableQualities(idx, available);
-            }
-          }).catch((err: unknown) => { console.error('[qualities] fetch failed:', err); });
-        }
-      }
-    });
-    window.electronAPI.onStreamDelay((idx: number, delay: number) => {
-      streamsStore.getState().setDelay(idx, delay);
-    });
-    window.electronAPI.onStreamRetry((idx, at) => {
-      streamsStore.getState().setRetryAt(idx, at);
-    });
+      }),
+      api.onStreamDelay((idx: number, delay: number) => {
+        streamsStore.getState().setDelay(idx, delay);
+      }),
+      api.onStreamRetry((idx, at) => {
+        streamsStore.getState().setRetryAt(idx, at);
+      }),
+      // One listener for every tile's stats; StreamSlot reads its own entry.
+      api.onStreamStats((idx, stats) => {
+        statsStore.getState().setStats(idx, stats);
+      }),
 
-    window.electronAPI.onAuthChanged((auth) => {
-      uiStore.getState().setAuth(auth);
-    });
+      api.onAuthChanged((auth) => {
+        uiStore.getState().setAuth(auth);
+      }),
 
-    window.electronAPI.onLoginFailed(() => {
-      uiStore.getState().setDeviceLogin(null);
-      uiStore.getState().setLoginFailed(true);
-    });
+      api.onLoginFailed(() => {
+        uiStore.getState().setDeviceLogin(null);
+        uiStore.getState().setLoginFailed(true);
+      }),
 
-    window.electronAPI.onStreamlinkStatus((status) => {
-      uiStore.getState().setStreamlinkStatus(status);
-    });
+      api.onStreamlinkStatus((status) => {
+        uiStore.getState().setStreamlinkStatus(status);
+      }),
 
-    window.electronAPI.onUpdateAvailable((info) => {
-      uiStore.getState().setUpdateInfo(info);
-    });
+      api.onUpdateAvailable((info) => {
+        uiStore.getState().setUpdateInfo(info);
+      }),
 
-    window.electronAPI.onUpdateReady(() => {
-      uiStore.getState().setUpdateReady(true);
-    });
+      api.onUpdateReady(() => {
+        uiStore.getState().setUpdateReady(true);
+      }),
 
-    window.electronAPI.onUpdateProgress((percent) => {
-      uiStore.getState().setUpdateProgress(percent);
-    });
+      api.onUpdateProgress((percent) => {
+        uiStore.getState().setUpdateProgress(percent);
+      }),
 
-    window.electronAPI.onUpdateFailed(() => {
-      uiStore.getState().setUpdateFailed(true);
-    });
+      api.onUpdateFailed(() => {
+        uiStore.getState().setUpdateFailed(true);
+      }),
 
-    window.electronAPI.onPrefsInit((prefs, presets, streamQualities, appVersion: string, appliedHardwareAcceleration: boolean) => {
-      if (appVersion) uiStore.getState().setAppVersion(appVersion);
-      audioStore.getState().setMode(prefs.audioMode);
-      uiStore.getState().setChatOpen(prefs.chatPanelOpen);
-      uiStore.getState().setLowLatency(prefs.lowLatency ?? false);
-      uiStore.getState().setSavePauseState(prefs.savePauseState ?? true);
-      uiStore.getState().setSaveQualityState(prefs.saveQualityState ?? true);
-      uiStore.getState().setPresets(presets ?? []);
-      uiStore.getState().setStreamQualities(streamQualities ?? {});
-      uiStore.getState().setDefaultQuality(prefs.defaultQuality ?? 'best');
-      uiStore.getState().setLocale(prefs.locale ?? 'en');
-      uiStore.getState().setHardwareAcceleration(prefs.hardwareAcceleration ?? true);
-      uiStore.getState().setAppliedHardwareAcceleration(appliedHardwareAcceleration);
-    });
+      api.onPrefsInit((prefs, presets, streamQualities, appVersion: string, appliedHardwareAcceleration: boolean) => {
+        if (appVersion) uiStore.getState().setAppVersion(appVersion);
+        audioStore.getState().setMode(prefs.audioMode);
+        uiStore.getState().setChatOpen(prefs.chatPanelOpen);
+        uiStore.getState().setLowLatency(prefs.lowLatency ?? false);
+        uiStore.getState().setSavePauseState(prefs.savePauseState ?? true);
+        uiStore.getState().setSaveQualityState(prefs.saveQualityState ?? true);
+        uiStore.getState().setPresets(presets ?? []);
+        uiStore.getState().setStreamQualities(streamQualities ?? {});
+        uiStore.getState().setDefaultQuality(prefs.defaultQuality ?? 'best');
+        uiStore.getState().setLocale(prefs.locale ?? 'en');
+        uiStore.getState().setHardwareAcceleration(prefs.hardwareAcceleration ?? true);
+        uiStore.getState().setAppliedHardwareAcceleration(appliedHardwareAcceleration);
+      }),
+    ];
 
-    // Release magnifier on middle-button up anywhere in the window
-    window.addEventListener('mouseup', (e: MouseEvent) => {
+    // Release magnifier on right-button up anywhere in the window
+    const handleMouseUp = (e: MouseEvent) => {
       if (e.button !== 2) return;
       const idx = uiStore.getState().magnifiedSlot;
       if (idx !== null) {
         uiStore.getState().setMagnifiedSlot(null);
         window.electronAPI.demagnifySlot(idx);
       }
-    });
+    };
+    window.addEventListener('mouseup', handleMouseUp);
 
     // Keyboard shortcuts
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -234,19 +244,7 @@ export default function App() {
             window.electronAPI.refreshStream(mainSlot, mainChannel, slots[mainSlot].quality);
           break;
         case 'M':
-          if (mainSlot !== null) {
-            const { mode, toggleMute, audioSlot, singleMuted, setSingleMuted, setAudioSlot } = audioStore.getState();
-            if (mode === 'multi') {
-              toggleMute(mainSlot);
-              window.electronAPI.setMute(mainSlot, audioStore.getState().isSlotMuted(mainSlot));
-            } else if (mainSlot === audioSlot) {
-              setSingleMuted(!singleMuted);
-              window.electronAPI.setMute(mainSlot, !singleMuted);
-            } else {
-              setAudioSlot(mainSlot);
-              for (let i = 0; i < slots.length; i++) window.electronAPI.setMute(i, i !== mainSlot);
-            }
-          }
+          if (mainSlot !== null) toggleMute(mainSlot);
           break;
         case ' ':
           e.preventDefault();
@@ -256,11 +254,15 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown);
 
     // Save session on unload
-    window.addEventListener('beforeunload', () => {
-      window.electronAPI.saveSession(currentSession());
-    });
+    const handleBeforeUnload = () => { window.electronAPI.saveSession(currentSession()); };
+    window.addEventListener('beforeunload', handleBeforeUnload);
 
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      unsubscribers.forEach(unsubscribe => unsubscribe());
+      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
   }, []);
 
   // Persist chat panel open state whenever it changes
@@ -277,8 +279,7 @@ export default function App() {
 
   const prevBoundsRef = useRef<string>('');
   useEffect(() => {
-    const boundsMap: Record<number, SlotBounds> = {};
-    layout.slots.forEach((b, i) => { boundsMap[i] = b; });
+    const boundsMap = toBoundsMap(layout);
     const key = JSON.stringify(boundsMap);
     if (key !== prevBoundsRef.current) {
       prevBoundsRef.current = key;
@@ -316,10 +317,7 @@ export default function App() {
     prevStatsSlotRef.current = mainSlot;
   }, [statsOpen, mainSlot]);
 
-  const magnW = Math.round(windowWidth * 0.6);
-  const magnH = Math.round(magnW * 9 / 16);
-  const magnX = Math.round((windowWidth - magnW) / 2);
-  const magnY = Math.round((windowHeight - magnH) / 2);
+  const { x: magnX, y: magnY, width: magnW, height: magnH } = magnifierRect(windowWidth, windowHeight);
 
   return (
     <div style={{ position: 'relative', width: windowWidth, height: windowHeight, background: 'transparent', userSelect: 'none' }}>

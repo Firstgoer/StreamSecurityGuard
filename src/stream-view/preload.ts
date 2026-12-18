@@ -1,6 +1,7 @@
 import 'electron-log/preload';
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/ipc-channels';
+import type { StreamStats } from '../shared/types';
 
 contextBridge.exposeInMainWorld('streamAPI', {
   onLoad:   (cb: (url: string) => void) => {
@@ -23,7 +24,7 @@ contextBridge.exposeInMainWorld('streamAPI', {
   },
   reportDelay:  (delay: number)  => ipcRenderer.send(IPC.PLAYER_DELAY_REPORT, delay),
   reportStatus: (status: string) => ipcRenderer.send(IPC.PLAYER_STATUS_REPORT, status),
-  reportStats:  (stats: { width: number; height: number; bufferLength: number; bandwidth: number }) =>
+  reportStats:  (stats: StreamStats) =>
     ipcRenderer.send(IPC.PLAYER_STATS_REPORT, stats),
   fetchHls:     (url: string, requestId: number) => ipcRenderer.invoke(IPC.PLAYER_FETCH_HLS, url, requestId),
   abortHls:     (requestId: number) => ipcRenderer.send(IPC.PLAYER_ABORT_HLS, requestId),

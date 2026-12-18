@@ -1,19 +1,11 @@
 import { WebContentsView, BrowserWindow, session, app } from 'electron';
 import {installChromeWebStore, installExtension} from "electron-chrome-web-store";
 import { registerExtensionShims } from './extension-shims';
+import type { ChatUpdateArgs } from '../shared/types';
 import { isAllowedChatUrl, isTwitchLoginUrl, openExternalSafe } from './url-policy';
 
 const CHAT_PARTITION = 'persist:chat';
 const SEVEN_TV_EXT_ID = 'lppmekppnliemjclknbagdhoocikieoi';
-
-export interface ChatUpdateArgs {
-  open: boolean;
-  channel: string | null;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
 
 export class ChatManager {
   private readonly win: BrowserWindow;

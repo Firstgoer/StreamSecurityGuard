@@ -1,13 +1,21 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Gauge, LayoutGrid, MessageSquare, Pause, Play, Plus, RotateCcw, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
 import { SlotBounds } from '../../shared/types';
 import { layoutStore } from '../store/layout-store';
 import { streamsStore } from '../store/streams-store';
 import { audioStore } from '../store/audio-store';
 import { uiStore } from '../store/ui-store';
+import { statsStore } from '../store/stats-store';
+import { magnifierRect } from '../layout/compute-layout';
+import { syncAllMutes, toggleMute } from '../actions/audio';
 import QualityPicker from './QualityPicker';
 import { useTranslation } from '../hooks/useTranslation';
-import type { Translations } from '../../shared/i18n';
+import { formatDelay } from './stream-slot/format';
+import { useStreamInfo } from './stream-slot/useStreamInfo';
+import InfoCard from './stream-slot/InfoCard';
+import StatsCard from './stream-slot/StatsCard';
+import VolumeControl from './stream-slot/VolumeControl';
+import OfflineCard from './stream-slot/OfflineCard';
 
 import type { ElectronAPI } from '../../preload';
 declare const window: Window & { electronAPI: ElectronAPI };
@@ -17,9 +25,6 @@ interface Props {
   bounds: SlotBounds | undefined;
   isMain: boolean;
 }
-
-// Slider height (80) + vertical padding (8 top + 8 bottom).
-const VOLUME_POPUP_HEIGHT = 96;
 
 function TwitchIcon({ size }: { size: number }) {
   return (
@@ -33,51 +38,13 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   const t = useTranslation();
   const [hovered, setHovered] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
-  const [volumeHovered, setVolumeHovered] = useState(false);
-  const [streamStats, setStreamStats] = useState<{ width: number; height: number; bufferLength: number; bandwidth: number } | null>(null);
-  const [infoLoading, setInfoLoading] = useState(false);
-  const [streamInfo, setStreamInfo] = useState<{ viewerCount: number; startedAt: string } | null>(null);
-  const [, setTick] = useState(0);
-  const infoFetchedAtRef = useRef(0);
+  const streamStats = statsStore(s => s.stats[slotIndex] ?? null);
   const slot = streamsStore(s => s.slots[slotIndex]);
   const channel = slot?.channel ?? null;
-  // Channel the cached info (and its 30 s throttle) belongs to.
-  const infoChannelRef = useRef<string | null>(channel);
+  const { loading: infoLoading, info: streamInfo } = useStreamInfo(channel, hovered && isMain);
   const { setMainSlot } = layoutStore();
-  const { mode, isSlotMuted, toggleMute, audioSlot } = audioStore();
+  const { mode, isSlotMuted, audioSlot } = audioStore();
   const { setChatOpen, chatOpen, statsOpen, magnifiedSlot, locale } = uiStore();
-
-  useEffect(() => {
-    // A new channel in this tile: drop the old channel's info and throttle.
-    if (infoChannelRef.current !== channel) {
-      infoChannelRef.current = channel;
-      infoFetchedAtRef.current = 0;
-      setStreamInfo(null);
-      setInfoLoading(false);
-    }
-    if (!hovered || !isMain || !channel) return;
-    if (Date.now() - infoFetchedAtRef.current < 30_000) return;
-    infoFetchedAtRef.current = Date.now();
-    setInfoLoading(true);
-    window.electronAPI.getStreamInfo(channel).then((info) => {
-      // Ignore a late answer for a channel this tile no longer shows.
-      if (infoChannelRef.current !== channel) return;
-      setStreamInfo(info ?? null);
-      setInfoLoading(false);
-    });
-  }, [hovered, isMain, channel]);
-
-  useEffect(() => {
-    if (!hovered || !isMain || !streamInfo) return;
-    const id = setInterval(() => setTick(t => t + 1), 1000);
-    return () => clearInterval(id);
-  }, [hovered, isMain, streamInfo]);
-
-  useEffect(() => {
-    window.electronAPI.onStreamStats((idx: number, stats: { width: number; height: number; bufferLength: number; bandwidth: number }) => {
-      if (idx === slotIndex) setStreamStats(stats);
-    });
-  }, [slotIndex]);
 
   const slotVolume = slot?.volume ?? 1;
 
@@ -117,40 +84,16 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
     setMainSlot(slotIndex);
     audioStore.getState().setMainSlot(slotIndex);
     // Re-apply mute states to all slots now that the audio main changed
-    const count = streamsStore.getState().slots.length;
-    for (let i = 0; i < count; i++) {
-      window.electronAPI.setMute(i, audioStore.getState().isSlotMuted(i));
-    }
+    syncAllMutes();
   }
 
   function handleDoubleClick() {
     if (isMain) setMainSlot(null);
   }
 
-  function doMuteToggle() {
-    if (mode === 'multi') {
-      toggleMute(slotIndex);
-      window.electronAPI.setMute(slotIndex, audioStore.getState().isSlotMuted(slotIndex));
-    } else {
-      const { audioSlot, singleMuted, setSingleMuted, setAudioSlot } = audioStore.getState();
-      if (slotIndex === audioSlot) {
-        // Already the audio source — toggle true mute on it
-        setSingleMuted(!singleMuted);
-        window.electronAPI.setMute(slotIndex, !singleMuted);
-      } else {
-        // Make this slot the audio source (clears singleMuted via setAudioSlot)
-        setAudioSlot(slotIndex);
-        const count = streamsStore.getState().slots.length;
-        for (let i = 0; i < count; i++) {
-          window.electronAPI.setMute(i, i !== slotIndex);
-        }
-      }
-    }
-  }
-
   function handleRightClick(e: React.MouseEvent) {
     e.preventDefault();
-    if (isMain) doMuteToggle(); // secondary right-click handled by onMouseDown (magnify)
+    if (isMain) toggleMute(slotIndex); // secondary right-click handled by onMouseDown (magnify)
   }
 
   function handleRefresh() {
@@ -171,17 +114,13 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
     if (e.button === 1) {
       // Middle click on secondary → mute toggle
       e.preventDefault();
-      doMuteToggle();
+      toggleMute(slotIndex);
     } else if (e.button === 2) {
       // Right hold on secondary → magnify
       e.preventDefault();
       const { windowWidth, windowHeight } = layoutStore.getState();
-      const mW = Math.round(windowWidth * 0.6);
-      const mH = Math.round(mW * 9 / 16);
-      const mx = Math.round((windowWidth - mW) / 2);
-      const my = Math.round((windowHeight - mH) / 2);
       uiStore.getState().setMagnifiedSlot(slotIndex);
-      window.electronAPI.magnifySlot(slotIndex, { x: mx, y: my, width: mW, height: mH });
+      window.electronAPI.magnifySlot(slotIndex, magnifierRect(windowWidth, windowHeight));
     }
   }
 
@@ -195,16 +134,6 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
     transition: 'background 0.15s',
   };
 
-  // Same window-edge logic as QualityPicker: open upward only if the popup top
-  // would land at least 40px below the window top, otherwise flip to downward.
-  const volumeButtonBarHeight = isMain ? 70 : 48;
-  const volumePopupTopIfUpward = bounds.y + bounds.height - volumeButtonBarHeight - VOLUME_POPUP_HEIGHT;
-  const volumeOpenUpward = volumePopupTopIfUpward >= 40;
-  const volumePopupStyle: React.CSSProperties = {
-    ...styles.volumePopup,
-    ...(volumeOpenUpward ? { bottom: '100%' } : { top: '100%' }),
-  };
-
   return (
     <div
       style={overlayStyle}
@@ -213,27 +142,14 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
       onContextMenu={handleRightClick}
       onMouseDown={handleMouseDown}
       onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => { setHovered(false); setQualityOpen(false); setVolumeHovered(false); }}
+      onMouseLeave={() => { setHovered(false); setQualityOpen(false); }}
     >
       {!hasChannel && (
         <div style={styles.emptySlot}><Plus size={28} color="#374151" /></div>
       )}
 
       {isInactive && (
-        <div style={styles.offlineOverlay}>
-          <div style={isMain ? styles.offlineCardMain : styles.offlineCard}>
-            <div style={isMain ? styles.offlineNameMain : styles.offlineName}>{slot.channel}</div>
-            <div
-              style={{
-                ...(isMain ? styles.offlineLabelMain : styles.offlineLabel),
-                ...(isNetworkError ? { color: '#fbbf24' } : null),
-              }}
-            >
-              {isNetworkError ? t('slot_network_error') : t('slot_offline')}
-            </div>
-            {slot.retryAt != null && <RetryCountdown at={slot.retryAt} isMain={isMain} t={t} />}
-          </div>
-        </div>
+        <OfflineCard channel={slot.channel} networkError={isNetworkError} retryAt={slot.retryAt} isMain={isMain} t={t} />
       )}
 
       {hasChannel && !isInactive && (
@@ -259,66 +175,20 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
       {hovered && hasChannel && (
         <div style={ctrlSt}>
           {isMain && (
-            <>
-              <button style={btnSt} onClick={e => { e.stopPropagation(); setMainSlot(null); }}><LayoutGrid size={S} /></button>
-              <div
-                style={{ position: 'relative' }}
-                onMouseEnter={() => setVolumeHovered(true)}
-                onMouseLeave={() => setVolumeHovered(false)}
-              >
-                <button style={btnSt} onClick={e => { e.stopPropagation(); doMuteToggle(); }}>{isMainMuted ? <VolumeX size={S} /> : <Volume2 size={S} />}</button>
-                {volumeHovered && (
-                  <div style={volumePopupStyle} onClick={e => e.stopPropagation()}>
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      value={slotVolume}
-                      onChange={e => handleVolumeChange(parseFloat(e.target.value))}
-                      style={{
-                        writingMode: 'vertical-lr' as const,
-                        direction: 'rtl' as const,
-                        width: 28,
-                        height: 80,
-                        cursor: 'pointer',
-                        accentColor: '#818cf8',
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
-              <button style={btnSt} onClick={e => { e.stopPropagation(); setChatOpen(!chatOpen); }}><MessageSquare size={S} /></button>
-            </>
+            <button style={btnSt} onClick={e => { e.stopPropagation(); setMainSlot(null); }}><LayoutGrid size={S} /></button>
           )}
-          {!isMain && (
-            <div
-              style={{ position: 'relative' }}
-              onMouseEnter={() => setVolumeHovered(true)}
-              onMouseLeave={() => setVolumeHovered(false)}
-            >
-              <button style={btnSt} onClick={e => { e.stopPropagation(); doMuteToggle(); }}>{isSlotMuted(slotIndex) ? <VolumeX size={S} /> : <Volume2 size={S} />}</button>
-              {volumeHovered && (
-                <div style={volumePopupStyle} onClick={e => e.stopPropagation()}>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={slotVolume}
-                    onChange={e => handleVolumeChange(parseFloat(e.target.value))}
-                    style={{
-                      writingMode: 'vertical-lr' as const,
-                      direction: 'rtl' as const,
-                      width: 28,
-                      height: 80,
-                      cursor: 'pointer',
-                      accentColor: '#818cf8',
-                    }}
-                  />
-                </div>
-              )}
-            </div>
+          <VolumeControl
+            muted={isSlotMuted(slotIndex)}
+            volume={slotVolume}
+            isMain={isMain}
+            bounds={bounds}
+            buttonStyle={btnSt}
+            iconSize={S}
+            onToggleMute={() => toggleMute(slotIndex)}
+            onVolumeChange={handleVolumeChange}
+          />
+          {isMain && (
+            <button style={btnSt} onClick={e => { e.stopPropagation(); setChatOpen(!chatOpen); }}><MessageSquare size={S} /></button>
           )}
           {canPause && (
             <button style={btnSt} onClick={e => { e.stopPropagation(); handleTogglePause(); }}>{isPaused ? <Play size={S} /> : <Pause size={S} />}</button>
@@ -329,34 +199,10 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
       )}
 
       {hovered && isMain && hasChannel && (
-        <div style={styles.infoCard}>
-          <div style={styles.infoTitle}>{t('info_statsTitle')}</div>
-          {infoLoading ? (
-            <span style={styles.infoMuted}>{t('info_loading')}</span>
-          ) : streamInfo ? (
-            <>
-              <div style={styles.infoViewers}>{t('info_viewers').replace('{count}', formatViewers(streamInfo.viewerCount, t, locale))}</div>
-              <div style={styles.infoMuted}>{t('info_live').replace('{duration}', formatDuration(streamInfo.startedAt, t))}</div>
-            </>
-          ) : (
-            <span style={styles.infoMuted}>{t('info_unavailable')}</span>
-          )}
-          {showDelay && (
-            <div style={styles.infoDelay}><Gauge size={13} />{formatDelay(slot.delay!, t, locale)}</div>
-          )}
-        </div>
+        <InfoCard loading={infoLoading} info={streamInfo} delay={showDelay ? slot.delay! : null} t={t} locale={locale} />
       )}
 
-      {statsOpen && streamStats && isMain && (
-        <div style={styles.statsCard}>
-          <div style={styles.statsTitle}>{t('stats_title')}</div>
-          {streamStats.width > 0 && streamStats.height > 0 && (
-            <div style={styles.statRow}>{streamStats.width}×{streamStats.height}</div>
-          )}
-          <div style={styles.statRow}>{t('stats_buffer').replace('{n}', String(streamStats.bufferLength))}</div>
-          <div style={styles.statRow}>{t('stats_bandwidth').replace('{n}', String(streamStats.bandwidth))}</div>
-        </div>
-      )}
+      {statsOpen && streamStats && isMain && <StatsCard stats={streamStats} t={t} />}
 
       {qualityOpen && (
         <QualityPicker
@@ -383,40 +229,6 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center', justifyContent: 'center',
     color: '#374151', fontSize: 32, background: 'rgba(0,0,0,0.3)',
   },
-  offlineOverlay: {
-    position: 'absolute', inset: 0, display: 'flex',
-    alignItems: 'center', justifyContent: 'center',
-    pointerEvents: 'none',
-  },
-  // Dark pill sized to the text, so it hides no more of the tile than the label itself.
-  offlineCard: {
-    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,
-    maxWidth: 'calc(100% - 16px)',
-    background: 'rgba(0,0,0,0.65)', borderRadius: 6, padding: '4px 10px',
-    fontFamily: 'system-ui', textShadow: TEXT_SHADOW,
-  },
-  offlineCardMain: {
-    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-    maxWidth: 'calc(100% - 32px)',
-    background: 'rgba(0,0,0,0.65)', borderRadius: 12, padding: '10px 22px',
-    fontFamily: 'system-ui', textShadow: TEXT_SHADOW,
-  },
-  offlineName: {
-    color: '#e5e7eb', fontSize: 14, fontWeight: 600, ...ELLIPSIS,
-  },
-  offlineNameMain: {
-    color: '#e5e7eb', fontSize: 28, fontWeight: 600, ...ELLIPSIS,
-  },
-  offlineLabel: {
-    color: '#9ca3af', fontSize: 11, fontWeight: 600,
-    textTransform: 'uppercase' as const, letterSpacing: 1,
-  },
-  offlineLabelMain: {
-    color: '#9ca3af', fontSize: 22, fontWeight: 600,
-    textTransform: 'uppercase' as const, letterSpacing: 1,
-  },
-  retryLabel: { color: '#9ca3af', fontSize: 11, fontVariantNumeric: 'tabular-nums' },
-  retryLabelMain: { color: '#9ca3af', fontSize: 18, fontVariantNumeric: 'tabular-nums' },
   nameLabel: {
     position: 'absolute', bottom: 8, left: 8,
     maxWidth: 'calc(100% - 16px)',
@@ -435,15 +247,6 @@ const styles: Record<string, React.CSSProperties> = {
   },
   nameText: { ...ELLIPSIS, minWidth: 0 },
   delay: { color: '#d1d5db', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 3, marginLeft: 6, flexShrink: 0 },
-  infoCard: {
-    position: 'absolute', bottom: 88, right: 16,
-    background: 'rgba(0,0,0,0.82)', borderRadius: 10, padding: '10px 14px',
-    minWidth: 160, pointerEvents: 'none', fontFamily: 'system-ui',
-  },
-  infoTitle: { color: '#6b7280', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 },
-  infoViewers: { color: '#fff', fontSize: 16, fontWeight: 600, marginBottom: 4 },
-  infoMuted: { color: '#9ca3af', fontSize: 14 },
-  infoDelay: { color: '#9ca3af', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4, marginTop: 6 },
   statusIcon: {
     position: 'absolute', bottom: 8, right: 8,
     background: 'rgba(0,0,0,0.7)', borderRadius: 4, padding: '4px 5px',
@@ -466,19 +269,6 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex', gap: 8,
     background: 'rgba(0,0,0,0.4)', borderRadius: 10, padding: 5,
   },
-  volumePopup: {
-    position: 'absolute',
-    left: '50%',
-    transform: 'translateX(-50%)',
-    background: 'rgba(0,0,0,0.8)',
-    borderRadius: 6,
-    padding: '8px 4px',
-    display: 'flex',
-    flexDirection: 'column' as const,
-    alignItems: 'center',
-    gap: 4,
-    zIndex: 200,
-  },
   btn: {
     background: 'rgba(0,0,0,0.65)', border: 'none', color: '#fff',
     borderRadius: 4, padding: '5px 7px', cursor: 'pointer',
@@ -489,60 +279,4 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: 8, padding: '10px 14px', cursor: 'pointer',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
   },
-  statsCard: {
-    position: 'absolute', top: 70, right: 16,
-    background: 'rgba(0,0,0,0.82)', borderRadius: 8, padding: '8px 12px',
-    minWidth: 140, pointerEvents: 'none', fontFamily: 'system-ui', zIndex: 10,
-  },
-  statsTitle: { color: '#6b7280', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 },
-  statRow: { color: '#f9fafb', fontSize: 14, fontWeight: 500, marginTop: 2 },
 };
-
-type T = (key: keyof Translations) => string;
-
-/** The countdown is shown only once the next retry is closer than this. */
-export const RETRY_COUNTDOWN_MAX_MS = 5 * 60_000;
-
-/** Ticking "Retrying in 0:35" under a dead tile's label; hidden while the retry is ≥ 5 min away. */
-function RetryCountdown({ at, isMain, t }: { at: number; isMain: boolean; t: T }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [at]);
-  const label = formatRetryIn(at - now, t);
-  if (label === null) return null;
-  return <div style={isMain ? styles.retryLabelMain : styles.retryLabel}>{label}</div>;
-}
-
-/** "Retrying in m:ss" for a retry `remainingMs` away, or null when it is ≥ 5 min away. */
-export function formatRetryIn(remainingMs: number, t: T): string | null {
-  if (remainingMs >= RETRY_COUNTDOWN_MAX_MS) return null;
-  const secs = Math.max(0, Math.ceil(remainingMs / 1000));
-  const time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  return t('slot_retryIn').replace('{time}', time);
-}
-
-function formatNumber(n: number, digits: number, locale: string): string {
-  return n.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
-}
-
-export function formatDelay(delay: number, t: T, locale: string): string {
-  return t('slot_delay').replace('{n}', formatNumber(delay, 2, locale));
-}
-
-export function formatViewers(count: number, t: T, locale: string): string {
-  if (count >= 1_000_000) return t('slot_viewersMillions').replace('{n}', formatNumber(count / 1_000_000, 1, locale));
-  if (count >= 1_000) return t('slot_viewersThousands').replace('{n}', formatNumber(count / 1_000, 1, locale));
-  return count.toString();
-}
-
-export function formatDuration(startedAt: string, t: T): string {
-  const secs = Math.max(0, Math.floor((Date.now() - new Date(startedAt).getTime()) / 1000));
-  const h = Math.floor(secs / 3600);
-  const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
-  const s = String(secs % 60).padStart(2, '0');
-  if (h > 0) return t('slot_durationHms').replace('{h}', String(h)).replace('{m}', m).replace('{s}', s);
-  return t('slot_durationMs').replace('{m}', String(Math.floor(secs / 60))).replace('{s}', s);
-}

@@ -3,6 +3,7 @@ import { QUALITIES, Quality, SlotBounds } from '../../shared/types';
 import { uiStore } from '../store/ui-store';
 import { streamsStore } from '../store/streams-store';
 import { useTranslation } from '../hooks/useTranslation';
+import { displayQuality } from '../display-quality';
 
 import type { ElectronAPI } from '../../preload';
 declare const window: Window & { electronAPI: ElectronAPI };
@@ -23,12 +24,6 @@ export default function QualityPicker({ slotIndex, currentQuality, channel, isMa
   const availableQualities = streamsStore(s => s.slots[slotIndex]?.availableQualities);
   const qualities = availableQualities ?? QUALITIES;
   const loading = availableQualities === null;
-
-  function displayQuality(q: Quality): string {
-    if (q === 'best') return t('quality_best');
-    if (q === 'worst') return t('quality_worst');
-    return q;
-  }
 
   function pick(q: Quality) {
     window.electronAPI.setQuality(slotIndex, channel, q);
@@ -63,7 +58,7 @@ export default function QualityPicker({ slotIndex, currentQuality, channel, isMa
           style={{ ...styles.item, ...(q === currentQuality ? styles.active : {}) }}
           onClick={() => pick(q)}
         >
-          {displayQuality(q)}
+          {displayQuality(q, t)}
         </button>
       ))}
     </div>

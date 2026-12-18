@@ -14,6 +14,25 @@ export function isChatShown(chatOpen: boolean, mainChannel: string | null | unde
   return chatOpen && !!mainChannel;
 }
 
+/** Slot index → bounds, the shape `electronAPI.updateBounds` / `setSlotCount` expect. */
+export function toBoundsMap(layout: LayoutOutput): Record<number, SlotBounds> {
+  const boundsMap: Record<number, SlotBounds> = {};
+  layout.slots.forEach((b, i) => { boundsMap[i] = b; });
+  return boundsMap;
+}
+
+/** Where a magnified secondary stream is shown: 60 % of the window width, 16:9, centred. */
+export function magnifierRect(windowWidth: number, windowHeight: number): SlotBounds {
+  const width = Math.round(windowWidth * 0.6);
+  const height = Math.round(width * 9 / 16);
+  return {
+    x: Math.round((windowWidth - width) / 2),
+    y: Math.round((windowHeight - height) / 2),
+    width,
+    height,
+  };
+}
+
 export function computeLayout(input: LayoutInput): LayoutOutput {
   const { slotCount, windowWidth, windowHeight, chatOpen } = input;
   const W = windowWidth - (chatOpen ? CHAT_PANEL_WIDTH : 0);

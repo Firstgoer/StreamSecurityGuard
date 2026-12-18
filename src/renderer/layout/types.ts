@@ -1,9 +1,6 @@
-export interface SlotBounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+import type { SlotBounds } from '../../shared/types';
+
+export type { SlotBounds };
 
 export interface LShapeResult {
   main: SlotBounds;

@@ -1,4 +1,4 @@
-import { computeLayout, isChatShown } from '../../src/renderer/layout/compute-layout';
+import { computeLayout, isChatShown, magnifierRect, toBoundsMap } from '../../src/renderer/layout/compute-layout';
 import { CHAT_PANEL_WIDTH } from '../../src/shared/types';
 
 const W = 1920, H = 1080;
@@ -154,5 +154,20 @@ describe('isChatShown', () => {
     expect(isChatShown(true, undefined)).toBe(false);
     expect(isChatShown(true, '')).toBe(false);
     expect(isChatShown(false, 'somechannel')).toBe(false);
+  });
+});
+
+describe('toBoundsMap', () => {
+  it('keys each slot\'s bounds by its index', () => {
+    const a = { x: 0, y: 0, width: 10, height: 10 };
+    const b = { x: 10, y: 0, width: 10, height: 10 };
+    expect(toBoundsMap({ slots: [a, b] })).toEqual({ 0: a, 1: b });
+    expect(toBoundsMap({ slots: [] })).toEqual({});
+  });
+});
+
+describe('magnifierRect', () => {
+  it('is 60% of the window width, 16:9 and centred', () => {
+    expect(magnifierRect(1280, 720)).toEqual({ x: 256, y: 144, width: 768, height: 432 });
   });
 });

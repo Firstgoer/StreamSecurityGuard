@@ -6,8 +6,8 @@ beforeEach(() => {
   jest.resetModules();
 });
 
-test('renderer logger patches console with log functions', () => {
-  require('../../src/renderer/logger');
+test('shared renderer logger patches console with log functions', () => {
+  require('../../src/shared/renderer-logger');
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const log = require('electron-log/renderer');
   expect(console.log).toBe(log.functions.log);
@@ -15,9 +15,9 @@ test('renderer logger patches console with log functions', () => {
   expect(console.warn).toBe(log.functions.warn);
 });
 
-test('renderer logger exports the log module as default', () => {
+test('shared renderer logger exports the log module as default', () => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const logger = require('../../src/renderer/logger');
+  const logger = require('../../src/shared/renderer-logger');
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const log = require('electron-log/renderer');
   expect(logger.default).toBe(log);

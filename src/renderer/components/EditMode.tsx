@@ -3,8 +3,8 @@ import { Minus, Plus, Tv, X } from 'lucide-react';
 import { uiStore } from '../store/ui-store';
 import { layoutStore } from '../store/layout-store';
 import { streamsStore } from '../store/streams-store';
-import { computeLayout, isChatShown } from '../layout/compute-layout';
-import { MAX_SLOTS, SlotBounds } from '../../shared/types';
+import { computeLayout, isChatShown, toBoundsMap } from '../layout/compute-layout';
+import { MAX_SLOTS } from '../../shared/types';
 import AddStreamPanel from './AddStreamPanel';
 import { useTranslation } from '../hooks/useTranslation';
 
@@ -36,10 +36,8 @@ export default function EditMode() {
       slotCount: next, mainSlot: nextMain, windowWidth, windowHeight,
       chatOpen: isChatShown(chatOpen, nextMainChannel),
     });
-    const boundsMap: Record<number, SlotBounds> = {};
-    layout.slots.forEach((b, i) => { boundsMap[i] = b; });
     // Documented order: main-side bounds + view teardown, then layoutStore, then streamsStore.
-    await window.electronAPI.setSlotCount(boundsMap, removedSlots);
+    await window.electronAPI.setSlotCount(toBoundsMap(layout), removedSlots);
     setSlotCount(next);
     if (nextMain !== mainSlot) setMainSlot(null);
     streamsStore.getState().setSlotCount(next);

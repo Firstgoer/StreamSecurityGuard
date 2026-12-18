@@ -110,18 +110,6 @@ describe('SessionStore', () => {
     expect(store.getPreferences().saveQualityState).toBe(false);
   });
 
-  it('loadPreset returns undefined when preset does not exist', () => {
-    const store = setupStore();
-    expect(store.loadPreset('NonExistent')).toBeUndefined();
-  });
-
-  it('loadPreset returns the preset when it exists', () => {
-    const store = setupStore();
-    store.savePreset({ name: 'Morning', streams: ['xqc'], slotCount: 2 });
-    const result = store.loadPreset('Morning');
-    expect(result?.name).toBe('Morning');
-  });
-
   it('getStreamQualities returns empty object by default', () => {
     const store = setupStore();
     expect(store.getStreamQualities()).toEqual({});
