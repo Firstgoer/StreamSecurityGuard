@@ -27,7 +27,7 @@ beforeEach(() => {
   streamsStore.setState({ slots: [emptySlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
   audioStore.setState({ mode: 'multi', mainSlot: 0, audioSlot: 0, unmutedSlots: new Set([0]), singleMuted: false });
   layoutStore.setState({ slotCount: 4, mainSlot: 0, windowWidth: 1280, windowHeight: 720 });
-  uiStore.setState({ chatOpen: false, statsOpen: false, magnifiedSlot: null, editMode: false });
+  uiStore.setState({ chatOpen: false, statsOpen: false, magnifiedSlot: null, editMode: false, locale: 'en' });
 });
 
 describe('StreamSlot', () => {
@@ -285,28 +285,78 @@ describe('StreamSlot', () => {
     expect(mockElectronAPI.getStreamInfo).toHaveBeenCalledTimes(1);
   });
 
-  it('stream info effect skips re-fetch within 30s cache window (covers line 48 TRUE branch)', async () => {
+  it('stream info effect skips re-fetch within the 30s window for the same channel', async () => {
     mockElectronAPI.getStreamInfo.mockResolvedValue({ viewerCount: 100, startedAt: new Date().toISOString() });
     streamsStore.setState({ slots: [playingSlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
     const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
 
-    // Hover to trigger initial fetch (sets infoFetchedAtRef.current = Date.now())
     act(() => fireEvent.mouseEnter(container.firstChild as HTMLElement));
+    await waitFor(() => expect(container.textContent).toContain('100 viewers'));
 
-    // Wait for getStreamInfo to be called once
-    await waitFor(() => expect(mockElectronAPI.getStreamInfo).toHaveBeenCalledTimes(1));
+    act(() => fireEvent.mouseLeave(container.firstChild as HTMLElement));
+    act(() => fireEvent.mouseEnter(container.firstChild as HTMLElement));
+    await new Promise(r => setTimeout(r, 10));
 
-    // Immediately change the channel — effect re-runs with slot.channel dep changed
-    // infoFetchedAtRef.current is now recent, so Date.now() - ref < 30_000 → TRUE branch
+    expect(mockElectronAPI.getStreamInfo).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('100 viewers');
+  });
+
+  it('channel change drops the old info and fetches the new channel right away', async () => {
+    mockElectronAPI.getStreamInfo.mockResolvedValueOnce({ viewerCount: 100, startedAt: new Date().toISOString() });
+    streamsStore.setState({ slots: [playingSlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+
+    act(() => fireEvent.mouseEnter(container.firstChild as HTMLElement));
+    await waitFor(() => expect(container.textContent).toContain('100 viewers'));
+
+    mockElectronAPI.getStreamInfo.mockResolvedValueOnce({ viewerCount: 7, startedAt: new Date().toISOString() });
     act(() => {
       streamsStore.getState().setChannel(0, 'shroud', 'best');
     });
 
-    // Brief tick to let the effect re-run
-    await new Promise(r => setTimeout(r, 10));
+    await waitFor(() => expect(container.textContent).toContain('7 viewers'));
+    expect(mockElectronAPI.getStreamInfo).toHaveBeenCalledTimes(2);
+    expect(mockElectronAPI.getStreamInfo).toHaveBeenLastCalledWith('shroud');
+    expect(container.textContent).not.toContain('100 viewers');
+  });
 
-    // getStreamInfo should still be called only once (second run returned early at line 48)
-    expect(mockElectronAPI.getStreamInfo).toHaveBeenCalledTimes(1);
+  it('channel change while not hovered clears the cached info', async () => {
+    mockElectronAPI.getStreamInfo.mockResolvedValueOnce({ viewerCount: 100, startedAt: new Date().toISOString() });
+    streamsStore.setState({ slots: [playingSlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+
+    act(() => fireEvent.mouseEnter(container.firstChild as HTMLElement));
+    await waitFor(() => expect(container.textContent).toContain('100 viewers'));
+    act(() => fireEvent.mouseLeave(container.firstChild as HTMLElement));
+
+    act(() => {
+      streamsStore.getState().setChannel(0, 'shroud', 'best');
+    });
+    mockElectronAPI.getStreamInfo.mockReturnValueOnce(new Promise(() => {}));
+    act(() => fireEvent.mouseEnter(container.firstChild as HTMLElement));
+
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('100 viewers');
+    expect(mockElectronAPI.getStreamInfo).toHaveBeenLastCalledWith('shroud');
+  });
+
+  it('ignores a late info response for a channel the tile no longer shows', async () => {
+    let resolveOld!: (v: { viewerCount: number; startedAt: string } | null) => void;
+    mockElectronAPI.getStreamInfo.mockReturnValueOnce(new Promise(r => { resolveOld = r; }));
+    streamsStore.setState({ slots: [playingSlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+
+    act(() => fireEvent.mouseEnter(container.firstChild as HTMLElement));
+    expect(mockElectronAPI.getStreamInfo).toHaveBeenLastCalledWith('xqc');
+
+    mockElectronAPI.getStreamInfo.mockReturnValueOnce(new Promise(() => {}));
+    act(() => {
+      streamsStore.getState().setChannel(0, 'shroud', 'best');
+    });
+    await act(async () => { resolveOld({ viewerCount: 999, startedAt: new Date().toISOString() }); });
+
+    expect(container.textContent).not.toContain('999');
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
   });
 
   it('clicking resume button on paused slot calls setPaused(false) (covers handleTogglePause false branch)', async () => {
@@ -798,5 +848,122 @@ describe('StreamSlot', () => {
 
     // Main slot should not have changed (click was stopped)
     expect(layoutStore.getState().mainSlot).toBe(0);
+  });
+
+  // ---- Translated units ----
+
+  it('shows viewers, uptime and delay with Russian units when locale is ru', async () => {
+    uiStore.setState({ locale: 'ru' });
+    const startedAt = new Date(Date.now() - (2 * 3600 + 5 * 60 + 7) * 1000).toISOString();
+    mockElectronAPI.getStreamInfo.mockResolvedValue({ viewerCount: 1_500, startedAt });
+    streamsStore.setState({ slots: [{ ...playingSlot(0), delay: 1.5 }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+
+    await waitFor(() => expect(container.textContent).toContain('1,5 тыс. зрителей'));
+    expect(container.textContent).toMatch(/2 ч 05 мин 0\d с/);
+    expect(container.textContent).toContain('1,50 с');
+    expect(container.textContent).not.toMatch(/\dh|\dK/);
+  });
+
+  it('shows millions and minutes-only uptime with Russian units', async () => {
+    uiStore.setState({ locale: 'ru' });
+    const startedAt = new Date(Date.now() - 65_000).toISOString();
+    mockElectronAPI.getStreamInfo.mockResolvedValue({ viewerCount: 2_300_000, startedAt });
+    streamsStore.setState({ slots: [playingSlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+
+    await waitFor(() => expect(container.textContent).toContain('2,3 млн'));
+    expect(container.textContent).toMatch(/1 мин 0\d с/);
+  });
+
+  it('shows Russian delay unit on a hovered secondary tile', () => {
+    uiStore.setState({ locale: 'ru' });
+    streamsStore.setState({ slots: [{ ...playingSlot(0), delay: 2.35 }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+
+    expect(container.textContent).toContain('2,35 с');
+  });
+
+  // ---- Delay hidden while paused ----
+
+  it('hides the delay on a hovered secondary tile while paused', () => {
+    streamsStore.setState({ slots: [{ ...playingSlot(0), status: 'paused' as const, delay: 4.2 }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+
+    expect(screen.getByText('xqc')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('4.20s');
+  });
+
+  it('hides the delay in the main info card while paused', async () => {
+    mockElectronAPI.getStreamInfo.mockResolvedValue({ viewerCount: 10, startedAt: new Date().toISOString() });
+    streamsStore.setState({ slots: [{ ...playingSlot(0), status: 'paused' as const, delay: 4.2 }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+
+    await waitFor(() => expect(container.textContent).toContain('10 viewers'));
+    expect(container.textContent).not.toContain('4.20s');
+  });
+
+  // ---- Readable labels ----
+
+  it('channel name label has a dark backdrop and bold, shadowed text', () => {
+    streamsStore.setState({ slots: [playingSlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
+    render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+
+    const label = screen.getByText('xqc').parentElement as HTMLElement;
+    expect(label.style.background).toBe('rgba(0, 0, 0, 0.7)');
+    expect(label.style.fontWeight).toBe('600');
+    expect(label.style.textShadow).not.toBe('');
+  });
+
+  it('main channel name label renders with the Twitch icon', () => {
+    streamsStore.setState({ slots: [playingSlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
+    render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+
+    const label = screen.getByText('xqc').parentElement as HTMLElement;
+    expect(label.querySelector('svg')).not.toBeNull();
+    expect(label.style.fontSize).toBe('24px');
+  });
+
+  it('offline name and label sit on a dark pill (main tile)', () => {
+    streamsStore.setState({ slots: [{ ...playingSlot(0), status: 'offline' as const }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+
+    const pill = screen.getByText('xqc').parentElement as HTMLElement;
+    expect(pill.style.background).toBe('rgba(0, 0, 0, 0.65)');
+    expect(screen.getByText('offline').parentElement).toBe(pill);
+  });
+
+  it('network error label is translated and amber on the pill', () => {
+    uiStore.setState({ locale: 'ru' });
+    streamsStore.setState({ slots: [{ ...playingSlot(0), status: 'network_error' as const }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+
+    const label = screen.getByText('ошибка сети');
+    expect(label.style.color).toBe('rgb(251, 191, 36)');
+  });
+
+  it('error status shows the offline pill too', () => {
+    streamsStore.setState({ slots: [{ ...playingSlot(0), status: 'error' as const }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+
+    expect(screen.getByText('offline')).toBeInTheDocument();
+  });
+
+  it('paused status icon has a dark backdrop', () => {
+    streamsStore.setState({ slots: [{ ...playingSlot(0), status: 'paused' as const }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+
+    const icon = container.querySelector('svg.lucide-pause')?.parentElement as HTMLElement;
+    expect(icon.style.background).toBe('rgba(0, 0, 0, 0.7)');
   });
 });

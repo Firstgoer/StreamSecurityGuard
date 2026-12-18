@@ -6,17 +6,12 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { width: 100%; height: 100%; background: #000; overflow: hidden; }
     video { width: 100%; height: 100%; object-fit: contain; transform: translateZ(0); transition: filter 0.3s ease; }
-    #offline {
-      display: none; position: absolute; inset: 0;
-      align-items: center; justify-content: center;
-      color: #6b7280; font-family: system-ui; font-size: 14px;
-    }
+    /* After a fatal error the video is hidden; the UI shell draws the
+       translated offline label on top, so this page shows only black. */
     body.offline video { display: none; }
-    body.offline #offline { display: flex; }
   </style>
 </head>
 <body>
   <video id="video" autoplay muted></video>
-  <div id="offline">Stream offline</div>
 </body>
 </html>
