@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowUp, HelpCircle, Pin, Settings, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowUp, HelpCircle, Pin, RotateCw, Settings, X } from 'lucide-react';
 import { uiStore } from '../store/ui-store';
 import { streamsStore } from '../store/streams-store';
 import { SlotBounds } from '../../shared/types';
@@ -12,10 +12,23 @@ interface Props { mainBounds?: SlotBounds; }
 
 export default function TopBar({ mainBounds }: Props) {
   const t = useTranslation();
-  const { setSettingsOpen, setHelpOpen, streamlinkStatus, updateInfo, updateReady, dismissedUpdates, dismissUpdate, appVersion } = uiStore();
+  const { setSettingsOpen, setHelpOpen, streamlinkStatus, updateInfo, updateReady, updateProgress, updateFailed, dismissedUpdates, dismissUpdate, appVersion } = uiStore();
   const slots = streamsStore(s => s.slots);
   const [visible, setVisible] = useState(true);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
+  // Shown for a few seconds after a background streamlink update finishes.
+  const [slUpdatedTo, setSlUpdatedTo] = useState<string | null>(null);
+  const prevSlStatus = useRef(streamlinkStatus);
+
+  useEffect(() => {
+    const prev = prevSlStatus.current;
+    prevSlStatus.current = streamlinkStatus;
+    if (!prev?.updating || streamlinkStatus?.updating) return;
+    if (!streamlinkStatus?.version || streamlinkStatus.version === prev.version) return;
+    setSlUpdatedTo(streamlinkStatus.version);
+    const timer = setTimeout(() => setSlUpdatedTo(null), 8000);
+    return () => clearTimeout(timer);
+  }, [streamlinkStatus]);
 
   const live = slots.filter(s => s.status === 'playing').length;
   const paused = slots.filter(s => s.status === 'paused').length;
@@ -74,17 +87,25 @@ export default function TopBar({ mainBounds }: Props) {
               {showAppUpdate && (
                 <>
                   {updateReady ? (
+                    // Nothing restarts until this is clicked.
                     <button
-                      style={{ ...styles.updateBtn, color: '#22c55e' }}
-                      title={t('topbar_restartToInstall')}
+                      style={styles.restartBtn}
+                      title={t('topbar_restartToInstall').replace('{version}', updateInfo!.app!.latestVersion)}
                       onClick={() => window.electronAPI.installUpdate()}
-                    ><ArrowUp size={11} /></button>
-                  ) : (
+                    ><RotateCw size={11} />{t('topbar_restartToUpdate')}</button>
+                  ) : updateFailed ? (
+                    // Background download failed: fall back to the release page.
                     <button
                       style={styles.updateBtn}
                       title={t('topbar_appUpdate').replace('{version}', updateInfo!.app!.latestVersion)}
                       onClick={() => window.electronAPI.openExternal(updateInfo!.app!.releaseUrl)}
                     ><ArrowUp size={11} /></button>
+                  ) : (
+                    <span style={styles.slNote}>
+                      {t('topbar_appDownloading')
+                        .replace('{version}', updateInfo!.app!.latestVersion)
+                        .replace('{progress}', String(updateProgress ?? 0))}
+                    </span>
                   )}
                   {!updateReady && (
                     <button style={styles.dismissUpdateBtn} onClick={() => dismissUpdate('app', updateInfo!.app!.latestVersion)}><X size={9} /></button>
@@ -99,6 +120,14 @@ export default function TopBar({ mainBounds }: Props) {
           {streamlinkStatus?.version && (
             <span style={styles.versionGroup}>
               <span style={styles.versionText}>streamlink {streamlinkStatus.version}</span>
+              {streamlinkStatus.updating && (
+                <span style={styles.slNote}>
+                  {t('topbar_streamlinkUpdating').replace('{progress}', String(streamlinkStatus.progress ?? 0))}
+                </span>
+              )}
+              {!streamlinkStatus.updating && slUpdatedTo && (
+                <span style={{ ...styles.slNote, color: '#22c55e' }}>{t('topbar_streamlinkUpdated')}</span>
+              )}
               {showSlUpdate && (
                 <>
                   <button
@@ -177,11 +206,17 @@ const styles: Record<string, React.CSSProperties> = {
   right: { display: 'flex', alignItems: 'center', gap: 4 },
   versionGroup: { display: 'flex', alignItems: 'center', gap: 3 },
   versionText: { color: '#4b5563', fontSize: 15, fontFamily: 'system-ui' },
+  slNote: { color: '#60a5fa', fontSize: 13, fontFamily: 'system-ui', marginLeft: 4 },
   separator: { color: '#374151', fontSize: 15 },
   updateBtn: {
     background: 'none', border: 'none', color: '#f59e0b',
     cursor: 'pointer', padding: '0 1px',
     display: 'flex', alignItems: 'center',
+  },
+  restartBtn: {
+    background: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.5)', borderRadius: 4,
+    color: '#22c55e', cursor: 'pointer', padding: '1px 6px', marginLeft: 4,
+    display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontFamily: 'system-ui',
   },
   dismissUpdateBtn: {
     background: 'none', border: 'none', color: '#4b5563',

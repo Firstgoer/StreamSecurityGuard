@@ -130,6 +130,14 @@ export default function App() {
       uiStore.getState().setUpdateReady(true);
     });
 
+    window.electronAPI.onUpdateProgress((percent) => {
+      uiStore.getState().setUpdateProgress(percent);
+    });
+
+    window.electronAPI.onUpdateFailed(() => {
+      uiStore.getState().setUpdateFailed(true);
+    });
+
     window.electronAPI.onPrefsInit((prefs, presets, streamQualities, appVersion: string, appliedHardwareAcceleration: boolean) => {
       if (appVersion) uiStore.getState().setAppVersion(appVersion);
       audioStore.getState().setMode(prefs.audioMode);

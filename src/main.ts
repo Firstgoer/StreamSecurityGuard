@@ -112,6 +112,9 @@ function createWindow() {
     }
     if (app.isPackaged) {
       autoUpdater.logger = log;
+      // Updates download in the background; the app restarts only when the user clicks
+      // "Restart to update". If they just quit instead, the update installs silently on quit
+      // (the app is not reopened) and the next launch is the new version.
       autoUpdater.autoDownload = true;
       autoUpdater.autoInstallOnAppQuit = true;
       // Set feed URL explicitly — `--prepackaged` skips the step that writes app-update.yml.
@@ -132,20 +135,33 @@ function createWindow() {
           });
         } catch { /* renderer closed */ }
       });
+      autoUpdater.on('download-progress', (p) => {
+        try { uiShell.webContents.send(IPC.UPDATE_PROGRESS, Math.round(p.percent)); } catch { /* renderer closed */ }
+      });
       autoUpdater.on('update-downloaded', () => {
         try { uiShell.webContents.send(IPC.UPDATE_READY); } catch { /* renderer closed */ }
+      });
+      // Also fires for failed checks (offline); the UI only reacts once an update is known.
+      autoUpdater.on('error', () => {
+        try { uiShell.webContents.send(IPC.UPDATE_FAILED); } catch { /* renderer closed */ }
       });
       autoUpdater.checkForUpdates().catch(() => { /* network unavailable */ });
       setInterval(() => {
         autoUpdater.checkForUpdates().catch(() => { /* network unavailable */ });
       }, 4 * 60 * 60 * 1000);
-      ipcMain.handle(IPC.INSTALL_UPDATE, () => { autoUpdater.quitAndInstall(); });
+      // Silent install, then start the new version: no installer wizard to click through.
+      ipcMain.handle(IPC.INSTALL_UPDATE, () => { autoUpdater.quitAndInstall(true, true); });
     }
 
     // Resolve streamlink binary in background; update checker starts after resolution.
     resolver.resolve().then(binaryPath => {
       slm.setBinaryPath(binaryPath);
-      const checker = new UpdateChecker(resolver.streamlinkVersion, uiShell.webContents);
+      // The copy the app downloaded (Windows) is updated in the background; new stream starts
+      // pick up the new binary, streams already playing are not interrupted.
+      const autoUpdate = resolver.isManaged()
+        ? () => { resolver.update().then(p => { if (p) slm.setBinaryPath(p); }); }
+        : undefined;
+      const checker = new UpdateChecker(() => resolver.streamlinkVersion, uiShell.webContents, autoUpdate);
       checker.start();
     }).catch((err: unknown) => {
       console.error('[resolver] streamlink resolution failed:', err);

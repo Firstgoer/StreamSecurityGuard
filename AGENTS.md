@@ -109,6 +109,8 @@ Must update three things in order: `electronAPI.setSlotCount(boundsMap, removedS
 
 ### streamlink quirks
 
+- On Windows, when streamlink is not on PATH, `StreamlinkResolver` downloads the official portable build into `userData/streamlink/build-<timestamp>/` and records it in `active.json`. That copy is "managed": `UpdateChecker` calls `resolver.update()` instead of showing the GitHub link, which installs the newer build into a fresh folder, verifies it runs, then switches `StreamlinkManager` to it (playing streams are not interrupted). A streamlink the user installed on PATH is never modified.
+
 - Exit code 1 means stream offline **or** auth error — disambiguate by checking stderr for `unauthorized`.
 - `streamlink --json twitch.tv/<channel>` lists available qualities; keys often have parenthetical suffixes like `"1080p60 (source)"` that need stripping.
 

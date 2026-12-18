@@ -150,3 +150,27 @@ describe('uiStore remaining setters', () => {
     expect(uiStore.getState().appVersion).toBe('1.0.25');
   });
 });
+
+describe('app update state', () => {
+  beforeEach(() => {
+    uiStore.setState({ updateReady: false, updateProgress: null, updateFailed: false });
+  });
+
+  it('progress clears an earlier failure (download retried)', () => {
+    uiStore.getState().setUpdateFailed(true);
+    uiStore.getState().setUpdateProgress(30);
+    expect(uiStore.getState()).toMatchObject({ updateProgress: 30, updateFailed: false });
+  });
+
+  it('a failure clears progress', () => {
+    uiStore.getState().setUpdateProgress(60);
+    uiStore.getState().setUpdateFailed(true);
+    expect(uiStore.getState()).toMatchObject({ updateProgress: null, updateFailed: true });
+  });
+
+  it('ready clears progress and failure', () => {
+    uiStore.getState().setUpdateProgress(99);
+    uiStore.getState().setUpdateReady(true);
+    expect(uiStore.getState()).toMatchObject({ updateReady: true, updateProgress: null, updateFailed: false });
+  });
+});

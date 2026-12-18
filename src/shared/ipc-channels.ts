@@ -53,6 +53,8 @@ export const IPC = {
   STREAMLINK_STATUS:  'streamlink:status',
   UPDATE_AVAILABLE:   'update:available',
   UPDATE_READY:       'update:ready',
+  UPDATE_PROGRESS:    'update:progress',
+  UPDATE_FAILED:      'update:failed',
   STREAM_STATUS:       'stream:status',
   STREAM_DELAY:        'stream:delay',
   STREAM_STATS:        'stream:stats',

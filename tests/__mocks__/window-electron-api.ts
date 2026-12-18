@@ -50,6 +50,8 @@ export const mockElectronAPI: jest.Mocked<ElectronAPI> = {
   onStreamlinkStatus:      jest.fn(),
   onUpdateAvailable:       jest.fn(),
   onUpdateReady:           jest.fn(),
+  onUpdateProgress:        jest.fn(),
+  onUpdateFailed:          jest.fn(),
   installUpdate:           jest.fn(),
   openExternal:            jest.fn(),
   copyText:                jest.fn(),

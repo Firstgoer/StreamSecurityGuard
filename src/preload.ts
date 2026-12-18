@@ -102,6 +102,12 @@ const electronApi = {
   onUpdateReady: (cb: () => void) => {
       ipcRenderer.on(IPC.UPDATE_READY, () => cb());
     },
+  onUpdateProgress: (cb: (percent: number) => void) => {
+      ipcRenderer.on(IPC.UPDATE_PROGRESS, (_e, percent) => cb(percent));
+    },
+  onUpdateFailed: (cb: () => void) => {
+      ipcRenderer.on(IPC.UPDATE_FAILED, () => cb());
+    },
   installUpdate: () => ipcRenderer.invoke(IPC.INSTALL_UPDATE),
 
   openExternal: (url: string) => ipcRenderer.invoke(IPC.OPEN_EXTERNAL, url),

@@ -24,7 +24,7 @@ StreamSecurityGuard is a desktop app for people who follow lots of live channels
 - **Connect your Twitch account (optional)** to see which channels you follow are live right now, and to show viewer counts and stream uptime.
 - **Keep the window on top** of other windows with the pin button.
 - **Use it in English or Russian.** On first launch the app picks your system language.
-- **Stay up to date.** On Windows the app updates itself, and it downloads the video helper it needs for you.
+- **Stay up to date.** On Windows the app updates itself. It also downloads the video helper it needs (Streamlink) and keeps it up to date in the background, without interrupting your streams.
 
 ---
 
@@ -36,7 +36,7 @@ StreamSecurityGuard is a desktop app for people who follow lots of live channels
 2. Run it and follow the installer.
 3. Open StreamSecurityGuard. The first launch takes a moment while it sets up the free video helper (Streamlink).
 
-Updates download in the background. When a new version is ready, a banner at the top tells you to restart.
+Updates download in the background, with progress next to the version number at the top left. When a new version is ready, click **Restart to update** there and the app restarts into it. The app never restarts on its own: if you just close it, the update installs while it's closed and you get the new version next time.
 
 ### macOS and Linux
 
