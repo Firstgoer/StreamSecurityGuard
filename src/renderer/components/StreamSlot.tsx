@@ -7,6 +7,7 @@ import { audioStore } from '../store/audio-store';
 import { uiStore } from '../store/ui-store';
 import QualityPicker from './QualityPicker';
 import { useTranslation } from '../hooks/useTranslation';
+import type { Translations } from '../../shared/i18n';
 
 import type { ElectronAPI } from '../../preload';
 declare const window: Window & { electronAPI: ElectronAPI };
@@ -39,20 +40,32 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   const [, setTick] = useState(0);
   const infoFetchedAtRef = useRef(0);
   const slot = streamsStore(s => s.slots[slotIndex]);
+  const channel = slot?.channel ?? null;
+  // Channel the cached info (and its 30 s throttle) belongs to.
+  const infoChannelRef = useRef<string | null>(channel);
   const { setMainSlot } = layoutStore();
   const { mode, isSlotMuted, toggleMute, audioSlot } = audioStore();
-  const { setChatOpen, chatOpen, statsOpen, magnifiedSlot } = uiStore();
+  const { setChatOpen, chatOpen, statsOpen, magnifiedSlot, locale } = uiStore();
 
   useEffect(() => {
-    if (!hovered || !isMain || !slot?.channel) return;
+    // A new channel in this tile: drop the old channel's info and throttle.
+    if (infoChannelRef.current !== channel) {
+      infoChannelRef.current = channel;
+      infoFetchedAtRef.current = 0;
+      setStreamInfo(null);
+      setInfoLoading(false);
+    }
+    if (!hovered || !isMain || !channel) return;
     if (Date.now() - infoFetchedAtRef.current < 30_000) return;
     infoFetchedAtRef.current = Date.now();
     setInfoLoading(true);
-    window.electronAPI.getStreamInfo(slot.channel).then((info) => {
+    window.electronAPI.getStreamInfo(channel).then((info) => {
+      // Ignore a late answer for a channel this tile no longer shows.
+      if (infoChannelRef.current !== channel) return;
       setStreamInfo(info ?? null);
       setInfoLoading(false);
     });
-  }, [hovered, isMain, slot?.channel]);
+  }, [hovered, isMain, channel]);
 
   useEffect(() => {
     if (!hovered || !isMain || !streamInfo) return;
@@ -81,6 +94,8 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   const isOffline = !!slot.channel && (slot.status === 'offline' || slot.status === 'error');
   const isNetworkError = !!slot.channel && slot.status === 'network_error';
   const isPaused = slot.status === 'paused';
+  // The delay keeps growing while paused, so it means nothing then.
+  const showDelay = slot.delay !== null && !isPaused;
   const canPause = !!slot.channel && (slot.status === 'playing' || slot.status === 'paused');
   const isInactive = isOffline || isNetworkError;
   const isUnmutedSecondary = !isMain && mode === 'multi' && !isSlotMuted(slotIndex);
@@ -204,26 +219,28 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
         <div style={styles.emptySlot}><Plus size={28} color="#374151" /></div>
       )}
 
-      {isOffline && (
+      {isInactive && (
         <div style={styles.offlineOverlay}>
-          <div style={isMain ? styles.offlineNameMain : styles.offlineName}>{slot.channel}</div>
-          <div style={isMain ? styles.offlineLabelMain : styles.offlineLabel}>{t('slot_offline')}</div>
+          <div style={isMain ? styles.offlineCardMain : styles.offlineCard}>
+            <div style={isMain ? styles.offlineNameMain : styles.offlineName}>{slot.channel}</div>
+            <div
+              style={{
+                ...(isMain ? styles.offlineLabelMain : styles.offlineLabel),
+                ...(isNetworkError ? { color: '#fbbf24' } : null),
+              }}
+            >
+              {isNetworkError ? t('slot_network_error') : t('slot_offline')}
+            </div>
+          </div>
         </div>
       )}
 
-      {isNetworkError && (
-        <div style={styles.offlineOverlay}>
-          <div style={isMain ? styles.offlineNameMain : styles.offlineName}>{slot.channel}</div>
-          <div style={isMain ? { ...styles.offlineLabelMain, color: '#f59e0b' } : { ...styles.offlineLabel, color: '#f59e0b' }}>{t('slot_network_error')}</div>
-        </div>
-      )}
-
-      {hasChannel && !isOffline && !isNetworkError && (
-        <div style={isMain ? { ...nameSt, display: 'flex', alignItems: 'center', gap: 8 } : nameSt}>
+      {hasChannel && !isInactive && (
+        <div style={nameSt}>
           {isMain && <TwitchIcon size={20} />}
-          {slot.channel}
-          {!isMain && hovered && slot.delay !== null && (
-            <span style={styles.delay}><Gauge size={delayIconSize} /> {slot.delay.toFixed(2)}s</span>
+          <span style={styles.nameText}>{slot.channel}</span>
+          {!isMain && hovered && showDelay && (
+            <span style={styles.delay}><Gauge size={delayIconSize} /> {formatDelay(slot.delay!, t, locale)}</span>
           )}
         </div>
       )}
@@ -317,14 +334,14 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
             <span style={styles.infoMuted}>{t('info_loading')}</span>
           ) : streamInfo ? (
             <>
-              <div style={styles.infoViewers}>{t('info_viewers').replace('{count}', formatViewers(streamInfo.viewerCount))}</div>
-              <div style={styles.infoMuted}>{t('info_live').replace('{duration}', formatDuration(streamInfo.startedAt))}</div>
+              <div style={styles.infoViewers}>{t('info_viewers').replace('{count}', formatViewers(streamInfo.viewerCount, t, locale))}</div>
+              <div style={styles.infoMuted}>{t('info_live').replace('{duration}', formatDuration(streamInfo.startedAt, t))}</div>
             </>
           ) : (
             <span style={styles.infoMuted}>{t('info_unavailable')}</span>
           )}
-          {slot.delay !== null && (
-            <div style={styles.infoDelay}><Gauge size={13} />{slot.delay.toFixed(2)}s</div>
+          {showDelay && (
+            <div style={styles.infoDelay}><Gauge size={13} />{formatDelay(slot.delay!, t, locale)}</div>
           )}
         </div>
       )}
@@ -354,6 +371,11 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   );
 }
 
+// Keeps light text legible on bright frames even where the backdrop is thin.
+const TEXT_SHADOW = '0 1px 2px rgba(0,0,0,0.9)';
+const ICON_SHADOW = 'drop-shadow(0 1px 1px rgba(0,0,0,0.8))';
+const ELLIPSIS: React.CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' };
+
 const styles: Record<string, React.CSSProperties> = {
   emptySlot: {
     position: 'absolute', inset: 0, display: 'flex',
@@ -362,36 +384,54 @@ const styles: Record<string, React.CSSProperties> = {
   },
   offlineOverlay: {
     position: 'absolute', inset: 0, display: 'flex',
-    flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-    gap: 4, pointerEvents: 'none',
+    alignItems: 'center', justifyContent: 'center',
+    pointerEvents: 'none',
+  },
+  // Dark pill sized to the text, so it hides no more of the tile than the label itself.
+  offlineCard: {
+    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,
+    maxWidth: 'calc(100% - 16px)',
+    background: 'rgba(0,0,0,0.65)', borderRadius: 6, padding: '4px 10px',
+    fontFamily: 'system-ui', textShadow: TEXT_SHADOW,
+  },
+  offlineCardMain: {
+    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
+    maxWidth: 'calc(100% - 32px)',
+    background: 'rgba(0,0,0,0.65)', borderRadius: 12, padding: '10px 22px',
+    fontFamily: 'system-ui', textShadow: TEXT_SHADOW,
   },
   offlineName: {
-    color: '#9ca3af', fontSize: 14, fontFamily: 'system-ui', fontWeight: 500,
+    color: '#e5e7eb', fontSize: 14, fontWeight: 600, ...ELLIPSIS,
   },
   offlineNameMain: {
-    color: '#9ca3af', fontSize: 28, fontFamily: 'system-ui', fontWeight: 500,
+    color: '#e5e7eb', fontSize: 28, fontWeight: 600, ...ELLIPSIS,
   },
   offlineLabel: {
-    color: '#4b5563', fontSize: 11, fontFamily: 'system-ui',
+    color: '#9ca3af', fontSize: 11, fontWeight: 600,
     textTransform: 'uppercase' as const, letterSpacing: 1,
   },
   offlineLabelMain: {
-    color: '#4b5563', fontSize: 22, fontFamily: 'system-ui',
+    color: '#9ca3af', fontSize: 22, fontWeight: 600,
     textTransform: 'uppercase' as const, letterSpacing: 1,
   },
   nameLabel: {
     position: 'absolute', bottom: 8, left: 8,
-    color: '#fff', fontSize: 12, fontFamily: 'system-ui',
-    background: 'rgba(0,0,0,0.55)', borderRadius: 4, padding: '2px 6px',
-    pointerEvents: 'none',
+    maxWidth: 'calc(100% - 16px)',
+    display: 'flex', alignItems: 'center',
+    color: '#fff', fontSize: 13, fontWeight: 600, lineHeight: 1.2, fontFamily: 'system-ui',
+    background: 'rgba(0,0,0,0.7)', borderRadius: 4, padding: '2px 6px',
+    textShadow: TEXT_SHADOW, pointerEvents: 'none',
   },
   nameLabelMain: {
     position: 'absolute', bottom: 16, left: 16,
-    color: '#fff', fontSize: 24, fontFamily: 'system-ui',
-    background: 'rgba(0,0,0,0.55)', borderRadius: 8, padding: '4px 12px',
-    pointerEvents: 'none',
+    maxWidth: 'calc(100% - 32px)',
+    display: 'flex', alignItems: 'center', gap: 8,
+    color: '#fff', fontSize: 24, fontWeight: 600, lineHeight: 1.2, fontFamily: 'system-ui',
+    background: 'rgba(0,0,0,0.7)', borderRadius: 8, padding: '4px 12px',
+    textShadow: TEXT_SHADOW, pointerEvents: 'none',
   },
-  delay: { color: '#9ca3af', display: 'inline-flex', alignItems: 'center', gap: 3, marginLeft: 6 },
+  nameText: { ...ELLIPSIS, minWidth: 0 },
+  delay: { color: '#d1d5db', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 3, marginLeft: 6, flexShrink: 0 },
   infoCard: {
     position: 'absolute', bottom: 88, right: 16,
     background: 'rgba(0,0,0,0.82)', borderRadius: 10, padding: '10px 14px',
@@ -400,18 +440,18 @@ const styles: Record<string, React.CSSProperties> = {
   infoTitle: { color: '#6b7280', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 },
   infoViewers: { color: '#fff', fontSize: 16, fontWeight: 600, marginBottom: 4 },
   infoMuted: { color: '#9ca3af', fontSize: 14 },
-  infoDelay: { color: '#6b7280', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4, marginTop: 6 },
+  infoDelay: { color: '#9ca3af', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4, marginTop: 6 },
   statusIcon: {
     position: 'absolute', bottom: 8, right: 8,
-    background: 'rgba(0,0,0,0.6)', borderRadius: 4, padding: '4px 5px',
+    background: 'rgba(0,0,0,0.7)', borderRadius: 4, padding: '4px 5px',
     display: 'flex', alignItems: 'center', pointerEvents: 'none',
-    color: '#fff',
+    color: '#fff', filter: ICON_SHADOW,
   },
   statusIconMain: {
     position: 'absolute', bottom: 16, right: 16,
-    background: 'rgba(0,0,0,0.6)', borderRadius: 8, padding: '8px 10px',
+    background: 'rgba(0,0,0,0.7)', borderRadius: 8, padding: '8px 10px',
     display: 'flex', alignItems: 'center', pointerEvents: 'none',
-    color: '#fff',
+    color: '#fff', filter: ICON_SHADOW,
   },
   hoverControls: {
     position: 'absolute', bottom: 8, right: 8,
@@ -455,17 +495,27 @@ const styles: Record<string, React.CSSProperties> = {
   statRow: { color: '#f9fafb', fontSize: 14, fontWeight: 500, marginTop: 2 },
 };
 
-function formatViewers(count: number): string {
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
-  if (count >= 1_000) return `${(count / 1_000).toFixed(1)}K`;
+type T = (key: keyof Translations) => string;
+
+function formatNumber(n: number, digits: number, locale: string): string {
+  return n.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+export function formatDelay(delay: number, t: T, locale: string): string {
+  return t('slot_delay').replace('{n}', formatNumber(delay, 2, locale));
+}
+
+export function formatViewers(count: number, t: T, locale: string): string {
+  if (count >= 1_000_000) return t('slot_viewersMillions').replace('{n}', formatNumber(count / 1_000_000, 1, locale));
+  if (count >= 1_000) return t('slot_viewersThousands').replace('{n}', formatNumber(count / 1_000, 1, locale));
   return count.toString();
 }
 
-function formatDuration(startedAt: string): string {
+export function formatDuration(startedAt: string, t: T): string {
   const secs = Math.max(0, Math.floor((Date.now() - new Date(startedAt).getTime()) / 1000));
   const h = Math.floor(secs / 3600);
-  const m = Math.floor((secs % 3600) / 60);
-  const s = secs % 60;
-  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
-  return `${m}m ${String(s).padStart(2, '0')}s`;
+  const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
+  const s = String(secs % 60).padStart(2, '0');
+  if (h > 0) return t('slot_durationHms').replace('{h}', String(h)).replace('{m}', m).replace('{s}', s);
+  return t('slot_durationMs').replace('{m}', String(Math.floor(secs / 60))).replace('{s}', s);
 }
