@@ -13,9 +13,12 @@ import { SessionStore } from './main/session-store';
 import { TwitchClient } from './main/twitch-client';
 import { detectLocale } from './main/detect-locale';
 import { registerIpcHandlers } from './main/ipc-handlers';
+import { isSmokeTest, runSmokeChecks, UI_READY, PLAYER_READY } from './main/smoke-test';
 import { IPC } from './shared/ipc-channels';
 
 app.setName('StreamSecurityGuard');
+
+const smokeTest = isSmokeTest();
 
 function readHwPrefs(): boolean {
   try {
@@ -98,7 +101,20 @@ function createWindow() {
 
   const twitch = new TwitchClient(store, uiShell.webContents);
   registerIpcHandlers(uiShell.webContents, wcm, slm, store, twitch, chat);
-  chat.init();
+  if (!smokeTest) chat.init(); // installs 7TV from the Chrome Web Store (network)
+
+  if (smokeTest) {
+    // Packaged-build check (CI): no window, no network (updater, streamlink), then exit.
+    const player = wcm.createView(0);
+    runSmokeChecks([
+      { name: 'UI rendered', webContents: uiShell.webContents, expression: UI_READY },
+      { name: 'stream player loaded', webContents: player.webContents, expression: PLAYER_READY },
+    ]).then(failed => {
+      console.log(failed.length ? `[smoke-test] FAILED: ${failed.join(', ')}` : '[smoke-test] passed');
+      app.exit(failed.length ? 1 : 0);
+    });
+    return;
+  }
 
   uiShell.webContents.once('did-finish-load', () => {
     win?.show();

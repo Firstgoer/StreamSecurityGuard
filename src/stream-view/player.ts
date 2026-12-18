@@ -158,3 +158,6 @@ window.streamAPI.onStatsEnabled((enabled) => {
     if (statsInterval) { clearInterval(statsInterval); statsInterval = null; }
   }
 });
+
+// Read by the packaged-build smoke test (src/main/smoke-test.ts): the script ran to the end.
+document.documentElement.dataset.playerReady = '1';

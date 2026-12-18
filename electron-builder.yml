@@ -34,4 +34,6 @@ publish:
   provider: github
   owner: Firstgoer
   repo: StreamSecurityGuard
-  releaseType: release
+  # Draft: the auto-updater ignores drafts, so nothing reaches users until the maintainer
+  # has installed the draft's installer and clicked "Publish release" on GitHub.
+  releaseType: draft

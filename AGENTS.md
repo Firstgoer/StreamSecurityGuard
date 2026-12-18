@@ -11,6 +11,8 @@ npm run ts-lint    # Type-check (tsc --noEmit)
 npm test           # Run all Jest tests
 npm run test:coverage  # Tests + coverage report; fails below 95% (statements/branches/functions/lines)
 npm test -- --testPathPattern=tests/layout   # Run a subset of tests
+npm run package    # Build the app into out/ (no installer)
+npm run smoke-test # Launch the packaged app from out/ in self-check mode; exits 0 or 1
 npm run make       # Package the app for distribution
 ```
 
@@ -131,7 +133,7 @@ Any place that renders a raw `Quality` value must translate `'best'` → `t('qua
 
 ## Build quirks (Electron 45 / Forge 8)
 
-- webpack >= 5.114's built-in JS minifier breaks react-dom (packaged UI renders nothing, no error). `webpack.minimizer.ts` pins terser for every bundle; always test a packaged build (`npm run package`) after webpack updates.
+- webpack >= 5.114's built-in JS minifier breaks react-dom (packaged UI renders nothing, no error). `webpack.minimizer.ts` pins terser for every bundle; CI's packaged smoke test catches this class of bug (`npm run package && npm run smoke-test` locally).
 - Forge 8 emits the main bundle as `.webpack/main/index.cjs`; `package.json` `main` must point there.
 - Sandboxed preloads can only `require('electron')`. Forge still marks `events` as external for preloads, so `webpack.renderer.config.ts` has a small `BundleEventsPolyfill` plugin that bundles the npm `events` package instead. Without it the preload fails (blank window, `window.electronAPI` undefined).
 - Electron lacks `chrome.permissions`; `src/main/extension-shims.ts` stubs it (on both `chrome` and `browser`) in the chat session's service workers so 7TV >= 1.12 can start.
@@ -142,7 +144,17 @@ Any place that renders a raw `Quality` value must translate `'best'` → `t('qua
 
 ## Tests
 
-CI (`.github/workflows/ci.yml`) runs on every PR and push to `main`: `npm ci`, `npm run lint`, `npm run ts-lint`, `npm run test:coverage`. Keep all four green locally before pushing.
+CI (`.github/workflows/ci.yml`) runs on every PR and push to `main`:
+- **Lint, type-check, test**: `npm ci`, `npm run lint`, `npm run ts-lint`, `npm run test:coverage`.
+- **Package and launch (Windows)**: `npm run package:win`, then `npm run smoke-test`. The app's `--smoke-test` mode (`src/main/smoke-test.ts`) checks that the UI rendered and the stream player loaded, then exits; it skips the updater, Streamlink and 7TV (no network). This catches packaging-only breakage that lint and tests can't see.
+
+## Releasing
+
+`main` only accepts changes through pull requests with passing CI, so:
+1. On a branch: `npm version X.Y.Z --no-git-tag-version`, commit, open a PR, merge once CI is green.
+2. Tag the merged commit: `git switch main && git pull && git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. `.github/workflows/release.yml` checks the tag equals the `package.json` version and is on `main`, runs `npm ci`, lint, types and tests, packages, runs the smoke test, then uploads the installer to a **draft** release.
+4. Install the draft's installer and check it. Then click **Publish release** on GitHub: only then does the auto-updater offer it to users (it ignores drafts).
 
 Tests live in `tests/` and use `ts-jest` with `isolatedModules: true` (no type-checking during test runs — use `npm run ts-lint` for that). `tests/__mocks__/` provides manual mocks for `electron` and `electron-store`. Tests cover layout algorithms (`tests/layout/`) and store logic (`tests/main/`, `tests/renderer/`).
 
