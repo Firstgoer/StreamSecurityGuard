@@ -1,5 +1,6 @@
 import {
-  StreamRecovery, networkRetryDelay, BUSY_RECHECK_MS, MAX_RETRY_DELAY_MS, NETWORK_RETRY_BASE_MS, OFFLINE_CHECK_MS,
+  StreamRecovery, StreamRecoveryDeps, networkRetryDelay, BUSY_RECHECK_MS, MAX_RETRY_DELAY_MS, NETWORK_RETRY_BASE_MS,
+  OFFLINE_CHECK_MS, PAUSED_CHECK_MS, STABLE_PLAYING_MS,
 } from '../../src/main/stream-recovery';
 
 /** Manual clock: timers fire only on advance(). */
@@ -28,16 +29,18 @@ function fakeTimers() {
   };
 }
 
-function setup(opts: { paused?: Set<number>; busy?: () => boolean } = {}) {
+function setup(opts: { paused?: Set<number>; busy?: () => boolean; extra?: Partial<StreamRecoveryDeps> } = {}) {
   const clock = fakeTimers();
   const retry = jest.fn();
   const notify = jest.fn();
   const paused = opts.paused ?? new Set<number>();
   const rec = new StreamRecovery({
-    retry, notify, isPaused: (i) => paused.has(i), canRetryNow: opts.busy, timers: clock.timers,
+    retry, notify, isPaused: (i) => paused.has(i), canRetryNow: opts.busy, timers: clock.timers, ...opts.extra,
   });
   return { clock, retry, notify, rec, paused };
 }
+
+const flush = () => new Promise(r => setImmediate(r));
 
 describe('networkRetryDelay', () => {
   test('doubles from 10 s and caps at 5 min', () => {
@@ -78,18 +81,56 @@ describe('StreamRecovery', () => {
     expect(notify).toHaveBeenLastCalledWith(1, 2 * OFFLINE_CHECK_MS);
   });
 
-  test('playing cancels the timer and resets the backoff', () => {
+  test('playing cancels the timer; the backoff resets after a minute of playing', () => {
     const { clock, retry, notify, rec } = setup();
     rec.onStatus(0, 'network_error');
     clock.advance(NETWORK_RETRY_BASE_MS);
     rec.onStatus(0, 'network_error'); // second attempt: 20 s
     rec.onStatus(0, 'playing');
     expect(notify).toHaveBeenLastCalledWith(0, null);
+    rec.onStatus(0, 'playing'); // a repeat does not restart the minute
+    expect(clock.pendingCount()).toBe(1); // only the pending reset
+    clock.advance(STABLE_PLAYING_MS);
     expect(clock.pendingCount()).toBe(0);
-    clock.advance(60_000);
     expect(retry).toHaveBeenCalledTimes(1);
     rec.onStatus(0, 'network_error');
     expect(notify).toHaveBeenLastCalledWith(0, clock.timers.now() + NETWORK_RETRY_BASE_MS);
+  });
+
+  test('a stream that keeps dying within a minute of playing keeps backing off', () => {
+    const { clock, notify, rec } = setup();
+    const gaps: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      rec.onStatus(0, 'network_error');
+      gaps.push((notify.mock.calls.at(-1)![1] as number) - clock.timers.now());
+      clock.advance(gaps[i]);
+      rec.onStatus(0, 'loading');
+      rec.onStatus(0, 'playing');
+      clock.advance(STABLE_PLAYING_MS - 1);
+    }
+    expect(gaps).toEqual([10_000, 20_000, 40_000, 80_000]);
+  });
+
+  test('loading (a restart) cancels the pending backoff reset', () => {
+    const { clock, notify, rec } = setup();
+    rec.onStatus(0, 'network_error');
+    rec.onStatus(0, 'playing');
+    clock.advance(STABLE_PLAYING_MS / 2);
+    rec.onStatus(0, 'loading');
+    rec.onStatus(0, 'playing');
+    clock.advance(STABLE_PLAYING_MS / 2);
+    rec.onStatus(0, 'network_error');
+    expect(notify).toHaveBeenLastCalledWith(0, clock.timers.now() + 20_000);
+  });
+
+  test('playing on a slot that never failed schedules nothing; cancel() drops a pending reset', () => {
+    const { clock, rec } = setup();
+    rec.onStatus(0, 'playing');
+    expect(clock.pendingCount()).toBe(0);
+    rec.onStatus(0, 'network_error');
+    rec.onStatus(0, 'playing');
+    rec.cancel(0);
+    expect(clock.pendingCount()).toBe(0);
   });
 
   test('cancel() drops the timer and the backoff; slots are independent', () => {
@@ -135,7 +176,7 @@ describe('StreamRecovery', () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
-  test('never retries a user-paused slot', () => {
+  test('without releasePause, never retries a user-paused slot', () => {
     const { clock, retry, notify, rec, paused } = setup({ paused: new Set([0]) });
     rec.onStatus(0, 'network_error');
     expect(notify).not.toHaveBeenCalled();
@@ -189,5 +230,152 @@ describe('StreamRecovery', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('StreamRecovery: user-paused slots', () => {
+  function pausedSetup(opts: { busy?: () => boolean } = {}) {
+    const paused = new Set<number>([0]);
+    const checkLive = jest.fn<Promise<boolean | null>, [number]>().mockResolvedValue(true);
+    const releasePause = jest.fn((i: number) => { paused.delete(i); });
+    const markOffline = jest.fn();
+    const s = setup({ paused, busy: opts.busy, extra: { checkLive, releasePause, markOffline } });
+    return { ...s, checkLive, releasePause, markOffline };
+  }
+
+  test('a still-live paused channel is checked every minute and left alone', async () => {
+    const { clock, rec, checkLive, releasePause, markOffline, retry, notify } = pausedSetup();
+    rec.startPausedCheck(0);
+    rec.startPausedCheck(0); // already checking: no second timer
+    expect(clock.pendingCount()).toBe(1);
+    clock.advance(PAUSED_CHECK_MS - 1);
+    expect(checkLive).not.toHaveBeenCalled();
+    clock.advance(1);
+    await flush();
+    clock.advance(PAUSED_CHECK_MS);
+    await flush();
+    expect(checkLive.mock.calls).toEqual([[0], [0]]);
+    expect(releasePause).not.toHaveBeenCalled();
+    expect(markOffline).not.toHaveBeenCalled();
+    expect(retry).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled(); // invisible: no countdown
+  });
+
+  test('only one check runs at a time: the next is armed when it finishes', async () => {
+    const { clock, rec, checkLive } = pausedSetup();
+    let finish!: (v: boolean) => void;
+    checkLive.mockReturnValueOnce(new Promise(r => { finish = r; }));
+    rec.startPausedCheck(0);
+    clock.advance(PAUSED_CHECK_MS);
+    expect(clock.pendingCount()).toBe(0);
+    clock.advance(10 * PAUSED_CHECK_MS);
+    expect(checkLive).toHaveBeenCalledTimes(1);
+    finish(true);
+    await flush();
+    expect(clock.pendingCount()).toBe(1);
+  });
+
+  test('a paused channel that went offline is released and marked offline', async () => {
+    const { clock, rec, checkLive, releasePause, markOffline, paused } = pausedSetup();
+    checkLive.mockResolvedValueOnce(false);
+    rec.startPausedCheck(0);
+    clock.advance(PAUSED_CHECK_MS);
+    await flush();
+    expect(releasePause).toHaveBeenCalledWith(0);
+    expect(markOffline).toHaveBeenCalledWith(0);
+    expect(paused.has(0)).toBe(false);
+    expect(clock.pendingCount()).toBe(0);
+    // The caller's offline status then enters the normal schedule.
+    rec.onStatus(0, 'offline');
+    expect(rec.nextRetryAt(0)).toBe(clock.timers.now() + OFFLINE_CHECK_MS);
+  });
+
+  test('an unknown or failed check keeps the slot paused and checks again', async () => {
+    const { clock, rec, checkLive, markOffline } = pausedSetup();
+    checkLive.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('boom'));
+    rec.startPausedCheck(0);
+    clock.advance(PAUSED_CHECK_MS);
+    await flush();
+    clock.advance(PAUSED_CHECK_MS);
+    await flush();
+    expect(checkLive).toHaveBeenCalledTimes(2);
+    expect(markOffline).not.toHaveBeenCalled();
+    expect(clock.pendingCount()).toBe(1);
+  });
+
+  test('a result that arrives after the slot was resumed (or restarted) is ignored', async () => {
+    const { clock, rec, checkLive, markOffline } = pausedSetup();
+    let finish!: (v: boolean) => void;
+    checkLive.mockReturnValueOnce(new Promise(r => { finish = r; }));
+    rec.startPausedCheck(0);
+    clock.advance(PAUSED_CHECK_MS);
+    rec.stopPausedCheck(0);
+    rec.startPausedCheck(0); // paused again: a new check; the old result still must not count
+    finish(false);
+    await flush();
+    expect(markOffline).not.toHaveBeenCalled();
+    expect(clock.pendingCount()).toBe(1);
+    rec.stopPausedCheck(0);
+    rec.stopPausedCheck(0); // not checking: no-op
+    expect(clock.pendingCount()).toBe(0);
+  });
+
+  test('offline while no longer paused is ignored', async () => {
+    const { clock, rec, checkLive, markOffline, paused } = pausedSetup();
+    checkLive.mockResolvedValueOnce(false);
+    rec.startPausedCheck(0);
+    paused.delete(0);
+    clock.advance(PAUSED_CHECK_MS);
+    await flush();
+    expect(markOffline).not.toHaveBeenCalled();
+  });
+
+  test('edit mode skips the check, and a result landing in edit mode is ignored', async () => {
+    let editing = true;
+    const { clock, rec, checkLive, markOffline } = pausedSetup({ busy: () => !editing });
+    rec.startPausedCheck(0);
+    clock.advance(PAUSED_CHECK_MS);
+    await flush();
+    expect(checkLive).not.toHaveBeenCalled();
+    expect(clock.pendingCount()).toBe(1);
+
+    editing = false;
+    let finish!: (v: boolean) => void;
+    checkLive.mockReturnValueOnce(new Promise(r => { finish = r; }));
+    clock.advance(PAUSED_CHECK_MS);
+    editing = true;
+    finish(false);
+    await flush();
+    expect(markOffline).not.toHaveBeenCalled();
+    expect(clock.pendingCount()).toBe(1);
+  });
+
+  test('cancel() and dispose() stop paused checks', async () => {
+    const { clock, rec, checkLive } = pausedSetup();
+    rec.startPausedCheck(0);
+    rec.cancel(0);
+    rec.startPausedCheck(1);
+    rec.dispose();
+    expect(clock.pendingCount()).toBe(0);
+    clock.advance(PAUSED_CHECK_MS);
+    await flush();
+    expect(checkLive).not.toHaveBeenCalled();
+  });
+
+  test('without checkLive, startPausedCheck does nothing', () => {
+    const { clock, rec } = setup();
+    rec.startPausedCheck(0);
+    expect(clock.pendingCount()).toBe(0);
+  });
+
+  test('a paused slot whose player dies is released into the normal schedule', () => {
+    const { clock, rec, releasePause, retry } = pausedSetup();
+    rec.startPausedCheck(0);
+    rec.onStatus(0, 'network_error');
+    expect(releasePause).toHaveBeenCalledWith(0);
+    expect(rec.nextRetryAt(0)).toBe(NETWORK_RETRY_BASE_MS);
+    expect(clock.pendingCount()).toBe(1); // the retry; the paused check is gone
+    clock.advance(NETWORK_RETRY_BASE_MS);
+    expect(retry).toHaveBeenCalledWith(0);
   });
 });

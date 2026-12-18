@@ -56,6 +56,28 @@ export function registerIpcHandlers(
     notify: (slotIndex, at) => ui.send(IPC.STREAM_RETRY, slotIndex, at),
     isPaused: (slotIndex) => userPaused.has(slotIndex),
     canRetryNow: () => !editing,
+    // A paused slot is checked once a minute: resolve its URL (no playback) to see if it is still live.
+    checkLive: async (slotIndex) => {
+      const stream = slotStreams.get(slotIndex);
+      /* istanbul ignore next -- only slots with a stream are checked, and removal stops the check */
+      if (!stream) return null;
+      // A result after the slot was resumed, restarted or removed is dropped by StreamRecovery.
+      try {
+        await slm.getHlsUrl(stream.channel, stream.quality, store.getPreferences().lowLatency);
+        return true;
+      } catch (err) {
+        return (err as Error).message === 'STREAM_OFFLINE' ? false : null;
+      }
+    },
+    releasePause: (slotIndex) => {
+      userPaused.delete(slotIndex);
+      pausedAt.delete(slotIndex);
+    },
+    markOffline: (slotIndex) => {
+      // Drop the frozen, paused player; the offline schedule restarts the slot when it is live.
+      wcm.destroyView(slotIndex);
+      sendStatus(slotIndex, 'offline');
+    },
   });
 
   function sendStatus(slotIndex: number, status: string) {
@@ -70,6 +92,7 @@ export function registerIpcHandlers(
   }
 
   function forgetSlot(slotIndex: number) {
+    recovery.stopPausedCheck(slotIndex);
     userPaused.delete(slotIndex);
     lastDelay.delete(slotIndex);
     pausedAt.delete(slotIndex);
@@ -183,9 +206,11 @@ export function registerIpcHandlers(
     if (paused) {
       userPaused.add(slotIndex);
       markPaused(slotIndex);
+      if (slotStreams.has(slotIndex)) recovery.startPausedCheck(slotIndex);
       wcm.sendToView(slotIndex, IPC.PLAYER_PAUSE);
     } else {
       userPaused.delete(slotIndex);
+      recovery.stopPausedCheck(slotIndex);
       resumeSlot(slotIndex, true);
     }
   });
