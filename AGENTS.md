@@ -36,11 +36,15 @@ The UI shell and each stream slot are separate `WebContentsView` instances insid
 
 | File | Responsibility |
 |------|---------------|
-| `streamlink-manager.ts` | Shells out to the `streamlink` CLI to resolve HLS URLs. Adds `/opt/homebrew/bin` and `/usr/local/bin` to PATH. |
+| `streamlink-manager.ts` | Shells out to the `streamlink` CLI to resolve HLS URLs. Adds `/opt/homebrew/bin` and `/usr/local/bin` to PATH (macOS/Linux). |
+| `streamlink-resolver.ts` | Finds streamlink on PATH; on Windows, downloads and updates a managed portable build when it is missing (see streamlink quirks). |
 | `webcontents-manager.ts` | Lifecycle and bounds management for per-slot `WebContentsView` instances. |
-| `session-store.ts` | Persists auth, sessions, presets, and preferences via `electron-store` (encrypted with key `ssg-v1`). |
+| `session-store.ts` | Persists auth, last session, presets, preferences, per-channel qualities and window bounds via `electron-store`. The store is encrypted with a random key kept in `userData/ssg-key.enc`, itself protected by Electron `safeStorage` (OS keychain/DPAPI); only when `safeStorage` is unavailable does it fall back to the fixed legacy key `ssg-v1`. |
 | `twitch-client.ts` | Twitch OAuth login flow, token validation/refresh, following-list polling. |
 | `ipc-handlers.ts` | All `ipcMain.handle` registrations. Single `startStream` function drives add/refresh/quality-change. |
+| `chat-manager.ts` | The Twitch chat `WebContentsView` (partition `persist:chat`) with the 7TV extension. |
+| `update-checker.ts` | Periodic app/streamlink update checks. |
+| `smoke-test.ts` | `--smoke-test` self-check mode for the packaged app (see Tests). |
 
 ### Renderer (`src/renderer/`)
 
@@ -55,14 +59,15 @@ State is managed with four Zustand stores:
 
 ### Stream view (`src/stream-view/`)
 
-Each slot loads `player.ts` + its own preload (`stream-view/preload.ts`). A custom `IpcLoader` for hls.js routes every HLS segment fetch through `IPC.PLAYER_FETCH_HLS` → main process `https.get` to avoid CORS. Hardware video decoding is disabled in `src/main.ts` to fix macOS compositor overlay issues with `WebContentsView`.
+Each slot loads `player.ts` + its own preload (`stream-view/preload.ts`). A custom `IpcLoader` for hls.js routes every HLS segment fetch through `IPC.PLAYER_FETCH_HLS` → main process `https.get` to avoid CORS. Hardware acceleration is a user preference (`hardwareAcceleration`, on by default; turning it off helps when streams flicker or go black): `src/main.ts` reads it synchronously from `userData/hw-prefs.json` before the app is ready and either adds the GPU/video-decode switches or calls `app.disableHardwareAcceleration()`, so a change applies only after a restart.
 
 ### IPC
 
-All channel strings are defined in `src/shared/ipc-channels.ts` as the `IPC` const. Three categories:
+All channel strings are defined in `src/shared/ipc-channels.ts` as the `IPC` const (exception: the `prefs:init` push is a literal string in `src/main.ts`). Four categories:
 - **Renderer → Main** (`ipcRenderer.invoke`): stream control, auth, prefs, session
 - **Main → Renderer** (one-way push via `ui.send`): status updates, auth changes
-- **Main → Stream view**: `PLAYER_LOAD`, `PLAYER_MUTE`, `PLAYER_PAUSE`, `PLAYER_RESUME`, `PLAYER_STOP`
+- **Main → Stream view**: `PLAYER_LOAD`, `PLAYER_MUTE`, `PLAYER_VOLUME`, `PLAYER_PAUSE`, `PLAYER_RESUME`, `PLAYER_STOP`, `PLAYER_STATS_TOGGLE`
+- **Stream view → Main**: `PLAYER_FETCH_HLS` (invoke) and the `PLAYER_*_REPORT` channels (delay, status, stats)
 
 The renderer preload (`src/preload.ts`) exposes `window.electronAPI`. The stream-view preload exposes `window.streamAPI`.
 
@@ -71,8 +76,8 @@ The renderer preload (`src/preload.ts`) exposes `window.electronAPI`. The stream
 Pure functions in `compute-layout.ts` dispatch to different strategies based on slot count:
 - 0 streams: empty
 - 1 with main: fullscreen
-- 2: 75/25 split
-- 3–6: main top, secondary row bottom
+- 2–3: main left (75%), secondaries stacked on the right
+- 4–6: main top, secondary row bottom
 - 7–20: L-shape (main large, secondaries along two sides)
 - no main selected: equal grid
 
@@ -156,7 +161,7 @@ CI (`.github/workflows/ci.yml`) runs on every PR and push to `main`:
 3. `.github/workflows/release.yml` checks the tag equals the `package.json` version and is on `main`, runs `npm ci`, lint, types and tests, packages, runs the smoke test, then uploads the installer to a **draft** release.
 4. Install the draft's installer and check it. Then click **Publish release** on GitHub: only then does the auto-updater offer it to users (it ignores drafts).
 
-Tests live in `tests/` and use `ts-jest` with `isolatedModules: true` (no type-checking during test runs — use `npm run ts-lint` for that). `tests/__mocks__/` provides manual mocks for `electron` and `electron-store`. Tests cover layout algorithms (`tests/layout/`) and store logic (`tests/main/`, `tests/renderer/`).
+Tests live in `tests/` and use `ts-jest` with `isolatedModules: true` (no type-checking during test runs — use `npm run ts-lint` for that). `tests/__mocks__/` provides manual mocks for `electron` and `electron-store`. Tests cover layout algorithms (`tests/layout/`), the main-process modules (`tests/main/`), the renderer stores, `App` and components (`tests/renderer/`), and the stream-view logger (`tests/stream-view/`).
 
 ## npm overrides
 
@@ -164,4 +169,4 @@ Tests live in `tests/` and use `ts-jest` with `isolatedModules: true` (no type-c
 
 ## External dependency
 
-`streamlink` must be installed and on PATH (`/opt/homebrew/bin` or `/usr/local/bin` on macOS). The app will show streams as offline/error if `streamlink` is missing.
+On macOS and Linux, `streamlink` must be installed and on PATH (`/opt/homebrew/bin` and `/usr/local/bin` are added automatically). On Windows the app downloads a managed copy when none is on PATH (see streamlink quirks). If `streamlink` can't be found, the UI shows a "Streamlink not found" banner and streams don't play.

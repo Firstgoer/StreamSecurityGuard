@@ -27,7 +27,7 @@ nsis:
   uninstallerSidebar: assets/installer-sidebar.bmp
   deleteAppDataOnUninstall: false
 
-# Must match the updater feed in src/main.ts and scripts/inject-app-update-yml.js.
+# Must match the updater feed in src/main.ts and scripts/inject-app-update-yml.mjs.
 # (1.0.26 was the last release in StreamSecurityGuard-releases: a bridge that moved
 # older installs to this repo.)
 publish:

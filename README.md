@@ -245,6 +245,8 @@ npm run start
 
 Architecture notes, project rules and the remaining commands are in [AGENTS.md](AGENTS.md).
 
+Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and how pull requests work.
+
 ---
 
 ## License
