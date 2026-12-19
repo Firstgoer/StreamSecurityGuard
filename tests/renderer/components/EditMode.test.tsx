@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import EditMode, { styles as editStyles } from '../../../src/renderer/components/EditMode';
 import { mockElectronAPI } from '../../__mocks__/window-electron-api';
 import { uiStore } from '../../../src/renderer/store/ui-store';
@@ -13,9 +13,12 @@ function emptySlot(_i: number) {
   return { channel: null, quality: 'best' as const, volume: 1, delay: null, status: 'empty' as const, availableQualities: null };
 }
 
-function filledSlot(i: number, channel: string) {
+function filledSlot(_i: number, channel: string) {
   return { channel, quality: 'best' as const, volume: 1, delay: null, status: 'playing' as const, availableQualities: null };
 }
+
+const channels = () => streamsStore.getState().slots.map(s => s.channel);
+const btn = (name: string) => screen.getByRole('button', { name });
 
 beforeEach(() => {
   (window as any).electronAPI = mockElectronAPI;
@@ -23,8 +26,10 @@ beforeEach(() => {
   mockElectronAPI.exitEditMode.mockResolvedValue(undefined);
   mockElectronAPI.removeStream.mockResolvedValue(undefined);
   mockElectronAPI.setSlotCount.mockResolvedValue(undefined);
+  mockElectronAPI.swapStreams.mockResolvedValue(undefined);
+  mockElectronAPI.addStream.mockResolvedValue(undefined);
   mockElectronAPI.getFollowing.mockResolvedValue({ live: [], offline: [] });
-  uiStore.setState({ editMode: true, locale: 'en', chatOpen: false });
+  uiStore.setState({ editMode: true, locale: 'en', chatOpen: false, streamQualities: {}, defaultQuality: 'best' });
   layoutStore.setState({ slotCount: 3, mainSlot: null, windowWidth: 1280, windowHeight: 720 });
   streamsStore.setState({
     slots: [
@@ -54,10 +59,9 @@ describe('EditMode', () => {
     expect(screen.getByText('2 active / 3 configured')).toBeInTheDocument();
   });
 
-  it('Done button calls electronAPI.exitEditMode and setEditMode(false)', async () => {
-    const { container } = render(<EditMode />);
-    const headerCloseBtn = container.querySelector('button') as HTMLElement;
-    fireEvent.click(headerCloseBtn);
+  it('Close calls electronAPI.exitEditMode and setEditMode(false)', async () => {
+    render(<EditMode />);
+    fireEvent.click(btn('Close'));
     await waitFor(() => {
       expect(mockElectronAPI.exitEditMode).toHaveBeenCalled();
     });
@@ -66,95 +70,118 @@ describe('EditMode', () => {
 
   it('+ button increases slot count by 1', async () => {
     render(<EditMode />);
-    // header X = allButtons[0], minus = allButtons[1], plus = allButtons[2]
-    const allButtons = screen.getAllByRole('button');
-    const plusButton = allButtons[2];
-    fireEvent.click(plusButton);
+    fireEvent.click(btn('Add tile'));
     await waitFor(() => {
       expect(layoutStore.getState().slotCount).toBe(4);
     });
     expect(mockElectronAPI.setSlotCount).toHaveBeenCalledWith(expect.any(Object), []);
   });
 
-  it('- button decreases slot count by 1', async () => {
+  it('- button removes the last tile when it is empty', async () => {
     render(<EditMode />);
-    const allButtons = screen.getAllByRole('button');
-    const minusButton = allButtons[1];
-    fireEvent.click(minusButton);
+    fireEvent.click(btn('Remove tile'));
     await waitFor(() => {
       expect(layoutStore.getState().slotCount).toBe(2);
     });
     expect(mockElectronAPI.setSlotCount).toHaveBeenCalledWith(expect.any(Object), [2]);
+    expect(mockElectronAPI.swapStreams).not.toHaveBeenCalled();
   });
 
-  it('- button does not go below 1 slot', async () => {
+  it('- button is disabled at 1 tile', async () => {
     layoutStore.setState({ slotCount: 1 });
     streamsStore.setState({ slots: [emptySlot(0)] });
     render(<EditMode />);
-    const allButtons = screen.getAllByRole('button');
-    const minusButton = allButtons[1];
-    fireEvent.click(minusButton);
+    expect(btn('Remove tile')).toBeDisabled();
+    fireEvent.click(btn('Remove tile'));
+    await new Promise(r => setTimeout(r, 0));
+    expect(layoutStore.getState().slotCount).toBe(1);
+  });
+
+  it('- button removes an empty tile in the middle; later streams move up without restarting', async () => {
+    streamsStore.setState({ slots: [filledSlot(0, 'xqc'), emptySlot(1), filledSlot(2, 'shroud')] });
+    render(<EditMode />);
+    fireEvent.click(btn('Remove tile'));
+    await waitFor(() => {
+      expect(layoutStore.getState().slotCount).toBe(2);
+    });
+    expect(channels()).toEqual(['xqc', 'shroud']);
+    expect(mockElectronAPI.swapStreams).toHaveBeenCalledWith(1, 2);
+    expect(mockElectronAPI.addStream).not.toHaveBeenCalled();
+    expect(mockElectronAPI.removeStream).not.toHaveBeenCalled();
+  });
+
+  it('- button on a full grid asks before stopping the last stream; No keeps it', async () => {
+    streamsStore.setState({ slots: [filledSlot(0, 'xqc'), filledSlot(1, 'shroud')] });
+    layoutStore.setState({ slotCount: 2 });
+    render(<EditMode />);
+    fireEvent.click(btn('Remove tile'));
+    expect(screen.getByText('Stop shroud and remove its tile?')).toBeInTheDocument();
+    expect(btn('No')).toHaveFocus();
+    expect(mockElectronAPI.setSlotCount).not.toHaveBeenCalled();
+    fireEvent.click(btn('No'));
+    expect(screen.queryByText('Stop shroud and remove its tile?')).not.toBeInTheDocument();
+    await new Promise(r => setTimeout(r, 0));
+    expect(mockElectronAPI.setSlotCount).not.toHaveBeenCalled();
+    expect(layoutStore.getState().slotCount).toBe(2);
+  });
+
+  it('- button confirmation Yes removes the last tile and its stream', async () => {
+    streamsStore.setState({ slots: [filledSlot(0, 'xqc'), filledSlot(1, 'shroud')] });
+    layoutStore.setState({ slotCount: 2 });
+    render(<EditMode />);
+    fireEvent.click(btn('Remove tile'));
+    fireEvent.click(btn('Yes'));
     await waitFor(() => {
       expect(layoutStore.getState().slotCount).toBe(1);
     });
+    expect(mockElectronAPI.setSlotCount).toHaveBeenCalledWith(expect.any(Object), [1]);
+    expect(channels()).toEqual(['xqc']);
   });
 
-  it('Remove (X) button on filled slot calls electronAPI.removeStream', async () => {
+  it('Esc in the confirmation answers No without leaving edit mode', () => {
+    streamsStore.setState({ slots: [filledSlot(0, 'xqc'), filledSlot(1, 'shroud')] });
+    layoutStore.setState({ slotCount: 2 });
+    const windowKeys = jest.fn();
+    window.addEventListener('keydown', windowKeys);
     render(<EditMode />);
-    // Remove buttons are red buttons next to filled slots
-    // xqc is slot 0, shroud is slot 1
-    // The remove buttons come after the counter +/- buttons
-    const allButtons = screen.getAllByRole('button');
-    // header X (0), minus (1), plus (2), xqc remove (3), shroud remove (4), empty slot add (5)
-    const removeXqc = allButtons[3];
-    fireEvent.click(removeXqc);
+    fireEvent.click(btn('Remove tile'));
+    fireEvent.keyDown(btn('No'), { key: 'Escape' });
+    window.removeEventListener('keydown', windowKeys);
+    expect(screen.queryByText('Stop shroud and remove its tile?')).not.toBeInTheDocument();
+    expect(windowKeys).not.toHaveBeenCalled();
+    fireEvent.click(btn('Remove tile'));
+    fireEvent.keyDown(btn('No'), { key: 'Enter' });
+    expect(screen.getByText('Stop shroud and remove its tile?')).toBeInTheDocument();
+  });
+
+  it('quiet remove (×) on a filled tile calls electronAPI.removeStream', async () => {
+    render(<EditMode />);
+    const remove = btn('Remove xqc');
+    expect(remove).toHaveClass('ssg-quiet-btn', 'ssg-quiet-remove');
+    expect(remove).toHaveAttribute('title', 'Remove xqc');
+    fireEvent.click(remove);
     await waitFor(() => {
       expect(mockElectronAPI.removeStream).toHaveBeenCalledWith(0);
     });
+    expect(streamsStore.getState().slots[0].channel).toBeNull();
   });
 
-  it('Add (Tv) button on empty slot opens AddStreamPanel', () => {
+  it('+ on an empty tile opens AddStreamPanel; its close button closes it', () => {
     render(<EditMode />);
-    const allButtons = screen.getAllByRole('button');
-    // Last slot button is the Tv (add) button for empty slot
-    const addTvBtn = allButtons[5];
-    fireEvent.click(addTvBtn);
-    // AddStreamPanel should appear — it contains a "Channel name..." placeholder
+    const add = btn('Add stream to tile 3');
+    expect(add).toHaveClass('ssg-quiet-btn');
+    expect(add).not.toHaveClass('ssg-quiet-remove');
+    fireEvent.click(add);
     expect(screen.getByPlaceholderText(/channel name/i)).toBeInTheDocument();
-  });
-
-  it('Closing AddStreamPanel clears the adding state', () => {
-    render(<EditMode />);
-    const allButtons = screen.getAllByRole('button');
-    const addTvBtn = allButtons[5];
-    fireEvent.click(addTvBtn);
-    // AddStreamPanel is now open
-    expect(screen.getByPlaceholderText(/channel name/i)).toBeInTheDocument();
-    // Fire close via onClose — look for the X button in AddStreamPanel
-    // AddStreamPanel renders with its own X close button
-    const closeBtns = screen.getAllByRole('button');
-    // Find a button that would close the panel - check for title or aria
-    // Click the backdrop or the X in AddStreamPanel header
-    // AddStreamPanel X is findable by its container
-    // Simplest: find the small X button in AddStreamPanel header
-    // It's the button inside the header section of AddStreamPanel
-    // Let's just use the close button visible in add panel
-    const xBtn = closeBtns.find(b => {
-      const svg = b.querySelector('svg');
-      return svg && b.closest('[style*="position: absolute"]');
-    });
-    if (xBtn) {
-      fireEvent.click(xBtn);
-      expect(screen.queryByPlaceholderText(/channel name/i)).not.toBeInTheDocument();
-    }
+    const closes = screen.getAllByRole('button', { name: 'Close' });
+    fireEvent.click(closes[closes.length - 1]);
+    expect(screen.queryByPlaceholderText(/channel name/i)).not.toBeInTheDocument();
   });
 
   it('- button clears mainSlot when mainSlot would be out of bounds', async () => {
     layoutStore.setState({ slotCount: 3, mainSlot: 2 });
     render(<EditMode />);
-    const allButtons = screen.getAllByRole('button');
-    const minusButton = allButtons[1];
-    fireEvent.click(minusButton);
+    fireEvent.click(btn('Remove tile'));
     await waitFor(() => {
       expect(layoutStore.getState().mainSlot).toBeNull();
     });
@@ -169,7 +196,7 @@ describe('EditMode', () => {
       };
     });
     render(<EditMode />);
-    fireEvent.click(screen.getAllByRole('button')[1]);
+    fireEvent.click(btn('Remove tile'));
     await waitFor(() => {
       expect(streamsStore.getState().slots).toHaveLength(2);
     });
@@ -183,19 +210,142 @@ describe('EditMode', () => {
     layoutStore.setState({ slotCount: 3, mainSlot: 0 });
     uiStore.setState({ chatOpen: true });
     render(<EditMode />);
-    fireEvent.click(screen.getAllByRole('button')[1]);
+    fireEvent.click(btn('Remove tile'));
     await waitFor(() => {
       expect(layoutStore.getState().slotCount).toBe(2);
     });
     expect(layoutStore.getState().mainSlot).toBe(0);
   });
 
-  it('+ at the maximum slot count does nothing', async () => {
+  it('+ at the maximum slot count is disabled and does nothing', async () => {
     layoutStore.setState({ slotCount: 20 });
     render(<EditMode />);
-    fireEvent.click(screen.getAllByRole('button')[2]);
+    expect(btn('Add tile')).toBeDisabled();
+    fireEvent.click(btn('Add tile'));
     await new Promise(r => setTimeout(r, 0));
     expect(mockElectronAPI.setSlotCount).not.toHaveBeenCalled();
+  });
+});
+
+describe('EditMode channel editing', () => {
+  const input = () => screen.getByRole('textbox', { name: 'Channel for stream 2' });
+
+  it('click the channel name, type a link, Enter: replaces only that tile at its saved quality', async () => {
+    uiStore.setState({ saveQualityState: true, streamQualities: { zed: '720p60' } });
+    render(<EditMode />);
+    fireEvent.click(btn('Change channel: shroud'));
+    expect(input()).toHaveFocus();
+    expect(input()).toHaveValue('shroud');
+    fireEvent.change(input(), { target: { value: ' https://www.twitch.tv/Zed ' } });
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    await waitFor(() => {
+      expect(mockElectronAPI.addStream).toHaveBeenCalledWith(1, 'zed', '720p60');
+    });
+    expect(mockElectronAPI.addStream).toHaveBeenCalledTimes(1);
+    expect(channels()).toEqual(['xqc', 'zed', null]);
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    // Focus goes back to the (renamed) channel button.
+    await waitFor(() => expect(btn('Change channel: zed')).toHaveFocus());
+  });
+
+  it('blur commits too', async () => {
+    render(<EditMode />);
+    fireEvent.click(btn('Change channel: shroud'));
+    fireEvent.change(input(), { target: { value: 'zed' } });
+    fireEvent.blur(input());
+    await waitFor(() => {
+      expect(mockElectronAPI.addStream).toHaveBeenCalledWith(1, 'zed', 'best');
+    });
+  });
+
+  it('Esc cancels without leaving edit mode', () => {
+    render(<EditMode />);
+    fireEvent.click(btn('Change channel: shroud'));
+    fireEvent.change(input(), { target: { value: 'zed' } });
+    fireEvent.keyDown(input(), { key: 'Escape' });
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(mockElectronAPI.addStream).not.toHaveBeenCalled();
+    expect(channels()).toEqual(['xqc', 'shroud', null]);
+    expect(btn('Change channel: shroud')).toHaveFocus();
+  });
+
+  it('an unchanged or empty name does nothing; other keys keep editing', () => {
+    render(<EditMode />);
+    fireEvent.click(btn('Change channel: shroud'));
+    fireEvent.keyDown(input(), { key: 'a' });
+    expect(input()).toBeInTheDocument();
+    fireEvent.change(input(), { target: { value: ' Shroud ' } });
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    fireEvent.click(btn('Change channel: shroud'));
+    fireEvent.change(input(), { target: { value: '  ' } });
+    fireEvent.blur(input());
+    expect(mockElectronAPI.addStream).not.toHaveBeenCalled();
+    expect(channels()).toEqual(['xqc', 'shroud', null]);
+  });
+});
+
+describe('EditMode reorder', () => {
+  it('up / down move a stream without restarting any tile', async () => {
+    render(<EditMode />);
+    fireEvent.click(btn('Move tile 2 up'));
+    await waitFor(() => expect(channels()).toEqual(['shroud', 'xqc', null]));
+    expect(mockElectronAPI.swapStreams).toHaveBeenCalledWith(1, 0);
+    // At the top now: focus moves to the row's down button.
+    await waitFor(() => expect(btn('Move tile 1 down')).toHaveFocus());
+    fireEvent.click(btn('Move tile 1 down'));
+    await waitFor(() => expect(channels()).toEqual(['xqc', 'shroud', null]));
+    await waitFor(() => expect(btn('Move tile 2 down')).toHaveFocus());
+    expect(mockElectronAPI.addStream).not.toHaveBeenCalled();
+    expect(mockElectronAPI.refreshStream).not.toHaveBeenCalled();
+    expect(mockElectronAPI.removeStream).not.toHaveBeenCalled();
+  });
+
+  it('the first row cannot move up and the last cannot move down', () => {
+    render(<EditMode />);
+    expect(btn('Move tile 1 up')).toBeDisabled();
+    expect(btn('Move tile 3 down')).toBeDisabled();
+    expect(btn('Move tile 2 up')).toBeEnabled();
+  });
+
+  it('runs one move at a time', async () => {
+    let finish: () => void = () => undefined;
+    mockElectronAPI.swapStreams.mockImplementationOnce(() => new Promise<void>(r => { finish = r; }));
+    render(<EditMode />);
+    fireEvent.click(btn('Move tile 2 up'));
+    await waitFor(() => expect(btn('Move tile 3 up')).toBeDisabled());
+    fireEvent.click(btn('Move tile 3 up'));
+    await act(async () => { finish(); });
+    await waitFor(() => expect(btn('Move tile 3 up')).toBeEnabled());
+    expect(mockElectronAPI.swapStreams).toHaveBeenCalledTimes(1);
+  });
+
+  it('drag and drop moves a stream to the drop row', async () => {
+    const { container } = render(<EditMode />);
+    const handle = container.querySelector('[data-drag-handle="0"]') as HTMLElement;
+    expect(handle).toHaveAttribute('title', 'Drag to reorder');
+    const dataTransfer = { setData: jest.fn(), effectAllowed: '' };
+    fireEvent.dragStart(handle, { dataTransfer });
+    expect(dataTransfer.setData).toHaveBeenCalledWith('text/plain', '1');
+    const target = container.querySelector('[data-row="2"]') as HTMLElement;
+    expect(fireEvent.dragOver(target)).toBe(false); // default prevented: a valid drop target
+    fireEvent.drop(target);
+    await waitFor(() => expect(channels()).toEqual(['shroud', null, 'xqc']));
+    expect(mockElectronAPI.swapStreams.mock.calls).toEqual([[0, 1], [1, 2]]);
+  });
+
+  it('a drop with nothing dragged, or on the same row, does nothing', async () => {
+    const { container } = render(<EditMode />);
+    const row = (i: number) => container.querySelector(`[data-row="${i}"]`) as HTMLElement;
+    expect(fireEvent.dragOver(row(1))).toBe(true);
+    fireEvent.drop(row(1));
+    const handle = container.querySelector('[data-drag-handle="1"]') as HTMLElement;
+    fireEvent.dragStart(handle, { dataTransfer: { setData: jest.fn() } });
+    fireEvent.drop(row(1));
+    fireEvent.dragStart(handle, { dataTransfer: { setData: jest.fn() } });
+    fireEvent.dragEnd(handle);
+    fireEvent.drop(row(0));
+    await new Promise(r => setTimeout(r, 0));
+    expect(mockElectronAPI.swapStreams).not.toHaveBeenCalled();
   });
 });
 
@@ -207,6 +357,7 @@ describe('EditMode text and size', () => {
     render(<EditMode />);
     expect(screen.getByText('2 слота')).toBeInTheDocument();
     expect(screen.getByText('Активных: 1 из 2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Переместить место 1 ниже' })).toBeInTheDocument();
   });
 
   it('says "1 tile" in English', () => {

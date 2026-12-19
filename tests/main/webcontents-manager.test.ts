@@ -206,6 +206,32 @@ describe('WebContentsManager', () => {
     expect(() => wcm.setBounds(99, { x: 0, y: 0, width: 100, height: 50 })).not.toThrow();
   });
 
+  test('swapViews moves the views (not restarted) and gives each its new position', () => {
+    const v0 = wcm.createView(0);
+    const v2 = wcm.createView(2);
+    wcm.updateAllBounds({ 0: { x: 0, y: 0, width: 800, height: 450 }, 2: { x: 800, y: 0, width: 400, height: 225 } });
+    wcm.swapViews(0, 2);
+    expect((wcm as any).views.get(0)).toBe(v2);
+    expect((wcm as any).views.get(2)).toBe(v0);
+    expect(v0.setBounds).toHaveBeenLastCalledWith({ x: 800, y: 0, width: 400, height: 225 });
+    expect(v2.setBounds).toHaveBeenLastCalledWith({ x: 0, y: 0, width: 800, height: 450 });
+    expect(v0.webContents.close).not.toHaveBeenCalled();
+    expect(v0.webContents.loadURL).toHaveBeenCalledTimes(1);
+    // Messages and reports follow the view to its new slot.
+    expect(wcm.getSlotByWebContentsId(v0.webContents.id)).toBe(2);
+    wcm.sendToView(0, 'x');
+    expect(v2.webContents.send).toHaveBeenCalledWith('x');
+  });
+
+  test('swapViews with an empty slot moves the one view', () => {
+    const v1 = wcm.createView(1);
+    wcm.swapViews(1, 3);
+    expect((wcm as any).views.has(1)).toBe(false);
+    expect((wcm as any).views.get(3)).toBe(v1);
+    // No known bounds for slot 3 yet: nothing to apply.
+    expect(v1.setBounds).not.toHaveBeenCalled();
+  });
+
   test('demagnify is a no-op for slot with no view', () => {
     expect(() => wcm.demagnify(99)).not.toThrow();
   });

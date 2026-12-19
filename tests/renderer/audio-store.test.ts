@@ -110,3 +110,17 @@ describe('audioStore — multi mode', () => {
     expect(Array.from(store.getState().unmutedSlots)).toEqual([1]);
   });
 });
+
+describe('audioStore.swapSlots', () => {
+  it('moves mute state, audio source and main with the streams; other slots keep theirs', () => {
+    const store = createAudioStore('single', 2);
+    store.getState().initUnmuted([2, 3]);
+    store.getState().setAudioSlot(3);
+    store.getState().swapSlots(2, 3);
+    expect(store.getState()).toMatchObject({ mainSlot: 3, audioSlot: 2 });
+    expect([...store.getState().unmutedSlots].sort()).toEqual([2, 3]);
+    store.getState().swapSlots(0, 3);
+    expect(store.getState()).toMatchObject({ mainSlot: 0, audioSlot: 2 });
+    expect([...store.getState().unmutedSlots].sort()).toEqual([0, 2]);
+  });
+});

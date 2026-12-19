@@ -50,6 +50,7 @@ const electronApi = {
   // Slot count / edit mode
   setSlotCount:   (boundsMap: Record<number, SlotBounds>, removedSlots: number[]) =>
       ipcRenderer.invoke(IPC.SET_SLOT_COUNT, boundsMap, removedSlots),
+  swapStreams:    (a: number, b: number) => ipcRenderer.invoke(IPC.SWAP_STREAMS, a, b),
   enterEditMode:  () => ipcRenderer.invoke(IPC.ENTER_EDIT_MODE),
   exitEditMode:   () => ipcRenderer.invoke(IPC.EXIT_EDIT_MODE),
 

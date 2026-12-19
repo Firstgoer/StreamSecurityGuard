@@ -16,6 +16,7 @@ export const mockElectronAPI: jest.Mocked<ElectronAPI> = {
   demagnifySlot:           jest.fn(),
   updateBounds:            jest.fn(),
   setSlotCount:            jest.fn(),
+  swapStreams:             jest.fn(),
   enterEditMode:           jest.fn(),
   exitEditMode:            jest.fn(),
   setDefaultQuality:       jest.fn(),
