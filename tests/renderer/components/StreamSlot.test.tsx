@@ -28,7 +28,7 @@ beforeEach(() => {
   streamsStore.setState({ slots: [emptySlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
   audioStore.setState({ mode: 'multi', mainSlot: 0, audioSlot: 0, unmutedSlots: new Set([0]), singleMuted: false });
   layoutStore.setState({ slotCount: 4, mainSlot: 0, windowWidth: 1280, windowHeight: 720 });
-  uiStore.setState({ chatOpen: false, statsOpen: false, magnifiedSlot: null, editMode: false, locale: 'en' });
+  uiStore.setState({ chatOpen: false, statsOpen: false, magnifiedSlot: null, editMode: false, locale: 'en', auth: { username: 'me', avatar: '' }, addStreamSlot: null, qualityPickerSlot: null });
   statsStore.setState({ stats: {} });
 });
 
@@ -285,7 +285,7 @@ describe('StreamSlot', () => {
   it('shows delay info when hovered on secondary slot with delay set', () => {
     streamsStore.setState({
       slots: [
-        { ...playingSlot(0), delay: 2.35 },
+        { ...playingSlot(0), delay: 2.36 },
         playingSlot(1, 'ninja'), emptySlot(2), emptySlot(3),
       ],
     });
@@ -293,7 +293,7 @@ describe('StreamSlot', () => {
 
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
 
-    expect(screen.getByText(/2\.35s/)).toBeInTheDocument();
+    expect(screen.getByText(/2\.4s/)).toBeInTheDocument();
   });
 
   // ---- Double-click on main slot ----
@@ -779,7 +779,7 @@ describe('StreamSlot', () => {
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
 
     await waitFor(() => {
-      expect(container.textContent).toContain('1.50s');
+      expect(container.textContent).toContain('1.5s');
     });
   });
 
@@ -927,7 +927,7 @@ describe('StreamSlot', () => {
 
     await waitFor(() => expect(container.textContent).toContain('1,5 тыс. зрителей'));
     expect(container.textContent).toMatch(/2 ч 05 мин 0\d с/);
-    expect(container.textContent).toContain('1,50 с');
+    expect(container.textContent).toContain('1,5 с');
     expect(container.textContent).not.toMatch(/\dh|\dK/);
   });
 
@@ -946,12 +946,12 @@ describe('StreamSlot', () => {
 
   it('shows Russian delay unit on a hovered secondary tile', () => {
     uiStore.setState({ locale: 'ru' });
-    streamsStore.setState({ slots: [{ ...playingSlot(0), delay: 2.35 }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    streamsStore.setState({ slots: [{ ...playingSlot(0), delay: 2.36 }, emptySlot(1), emptySlot(2), emptySlot(3)] });
     const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
 
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
 
-    expect(container.textContent).toContain('2,35 с');
+    expect(container.textContent).toContain('2,4 с');
   });
 
   // ---- Delay hidden while paused ----
@@ -963,7 +963,7 @@ describe('StreamSlot', () => {
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
 
     expect(screen.getByText('xqc')).toBeInTheDocument();
-    expect(container.textContent).not.toContain('4.20s');
+    expect(container.textContent).not.toContain('4.2s');
   });
 
   it('hides the delay in the main info card while paused', async () => {
@@ -974,7 +974,7 @@ describe('StreamSlot', () => {
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
 
     await waitFor(() => expect(container.textContent).toContain('10 viewers'));
-    expect(container.textContent).not.toContain('4.20s');
+    expect(container.textContent).not.toContain('4.2s');
   });
 
   // ---- Readable labels ----
@@ -1016,11 +1016,36 @@ describe('StreamSlot', () => {
     expect(label.style.color).toBe('rgb(251, 191, 36)');
   });
 
-  it('error status shows the offline pill too', () => {
-    streamsStore.setState({ slots: [{ ...playingSlot(0), status: 'error' as const }, emptySlot(1), emptySlot(2), emptySlot(3)] });
-    render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+  it('error status is labelled "Can\'t play" in red, with the reason only on hover', () => {
+    streamsStore.setState({ slots: [{ ...playingSlot(0), status: 'error' as const, errorReason: 'unauthorized' as const }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
 
-    expect(screen.getByText('offline')).toBeInTheDocument();
+    const label = screen.getByText("Can't play");
+    expect(label.style.color).toBe('rgb(248, 113, 113)');
+    expect(screen.queryByText('offline')).toBeNull();
+    expect(screen.queryByText('Twitch refused this stream (restricted)')).toBeNull();
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    expect(screen.getByText('Twitch refused this stream (restricted)')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['not_found', 'No such channel'],
+    ['streamlink_missing', 'Streamlink not found'],
+    [undefined, 'Streamlink could not start it'],
+  ] as const)('error reason %s reads "%s" on hover', (reason, text) => {
+    streamsStore.setState({ slots: [{ ...playingSlot(0), status: 'error' as const, errorReason: reason }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it('error label and reason are translated', () => {
+    uiStore.setState({ locale: 'ru' });
+    streamsStore.setState({ slots: [{ ...playingSlot(0), status: 'error' as const, errorReason: 'not_found' as const }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    expect(screen.getByText('Не воспроизводится')).toBeInTheDocument();
+    expect(screen.getByText('Такого канала нет')).toBeInTheDocument();
   });
 
   it('paused status icon has a dark backdrop', () => {
@@ -1029,5 +1054,117 @@ describe('StreamSlot', () => {
 
     const icon = container.querySelector('svg.lucide-pause')?.parentElement as HTMLElement;
     expect(icon.style.background).toBe('rgba(0, 0, 0, 0.7)');
+  });
+});
+
+describe('StreamSlot loading spinner', () => {
+  it('shows a spinner inside the name pill while loading and marks the tile busy', () => {
+    streamsStore.setState({ slots: [{ ...playingSlot(0), status: 'loading' as const }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+    const spinner = screen.getByTestId('tile-spinner');
+    expect(spinner.parentElement).toBe(screen.getByText('xqc').parentElement);
+    expect(container.firstChild).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('main tile gets a larger spinner', () => {
+    streamsStore.setState({ slots: [{ ...playingSlot(0), status: 'loading' as const }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    expect(screen.getByTestId('tile-spinner')).toHaveAttribute('width', '18');
+  });
+
+  it('no spinner once playing, nor on an offline tile a quiet retry is checking', () => {
+    streamsStore.setState({ slots: [playingSlot(0), { ...playingSlot(1), status: 'offline' as const }, emptySlot(2), emptySlot(3)] });
+    const { container } = render(<>
+      <StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />
+      <StreamSlot slotIndex={1} bounds={defaultBounds} isMain={false} />
+    </>);
+    expect(screen.queryByTestId('tile-spinner')).toBeNull();
+    expect(container.querySelector('[aria-busy]')).toBeNull();
+  });
+});
+
+describe('StreamSlot empty tile', () => {
+  it('click opens Add stream for that tile without changing the main tile', () => {
+    const { container } = render(<StreamSlot slotIndex={2} bounds={defaultBounds} isMain={false} />);
+    fireEvent.click(container.firstChild as HTMLElement);
+    expect(uiStore.getState().addStreamSlot).toBe(2);
+    expect(layoutStore.getState().mainSlot).toBe(0);
+  });
+
+  it('Enter on the focused empty tile opens Add stream too', () => {
+    render(<StreamSlot slotIndex={3} bounds={defaultBounds} isMain={false} />);
+    const tile = screen.getByRole('button', { name: 'Add stream to tile 4' });
+    fireEvent.keyDown(tile, { key: 'Enter' });
+    expect(uiStore.getState().addStreamSlot).toBe(3);
+    expect(layoutStore.getState().mainSlot).toBe(0);
+  });
+
+  it('the plus brightens on hover', () => {
+    const { container } = render(<StreamSlot slotIndex={2} bounds={defaultBounds} isMain={false} />);
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    expect(container.querySelector('svg.lucide-plus')).toHaveAttribute('stroke', '#9ca3af');
+  });
+});
+
+describe('StreamSlot gesture tooltip', () => {
+  it('secondary tiles name their mouse gestures; single mode says audio source', () => {
+    streamsStore.setState({ slots: [playingSlot(0), playingSlot(1, 'shroud'), emptySlot(2), emptySlot(3)] });
+    audioStore.setState({ mode: 'single' });
+    render(<StreamSlot slotIndex={1} bounds={defaultBounds} isMain={false} />);
+    expect(screen.getByRole('group')).toHaveAttribute('title', 'Click: make main · Hold right-click: quick look · Middle-click: audio source');
+  });
+
+  it('the main tile has no tile tooltip', () => {
+    streamsStore.setState({ slots: [playingSlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
+    render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    expect(screen.getByRole('group')).not.toHaveAttribute('title');
+  });
+});
+
+describe('StreamSlot info card without a Twitch login', () => {
+  beforeEach(() => { uiStore.setState({ auth: null }); });
+
+  it('shows only the delay, and fetches nothing', () => {
+    streamsStore.setState({ slots: [{ ...playingSlot(0), delay: 3.14 }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    expect(container.textContent).toContain('3.1s');
+    expect(container.textContent).not.toContain('Info unavailable');
+    expect(container.textContent).not.toContain('Stream stats');
+    expect(mockElectronAPI.getStreamInfo).not.toHaveBeenCalled();
+  });
+
+  it('shows no card at all while the delay is unknown', () => {
+    streamsStore.setState({ slots: [playingSlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    expect(container.textContent).not.toContain('Info unavailable');
+    expect(container.textContent).not.toContain('Loading');
+  });
+});
+
+describe('StreamSlot quality picker from the Q key', () => {
+  it('opens the picker, focuses the current quality and clears the request', () => {
+    streamsStore.setState({ slots: [{ ...playingSlot(0), quality: '720p60' as const }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+    act(() => { uiStore.getState().setQualityPickerSlot(0); });
+    expect(uiStore.getState().qualityPickerSlot).toBeNull();
+    expect(screen.getByRole('group', { name: 'Quality' })).toBeInTheDocument();
+    expect(document.activeElement).toHaveTextContent('720p60');
+  });
+
+  it('falls back to the first quality when none is marked current', () => {
+    streamsStore.setState({ slots: [{ ...playingSlot(0), quality: '480p' as const, availableQualities: ['best' as const, '720p60' as const] }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+    act(() => { uiStore.getState().setQualityPickerSlot(0); });
+    expect(document.activeElement).toHaveTextContent('Best');
+  });
+
+  it('a request for another tile does nothing here', () => {
+    streamsStore.setState({ slots: [playingSlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
+    render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+    act(() => { uiStore.getState().setQualityPickerSlot(1); });
+    expect(screen.queryByRole('group', { name: 'Quality' })).toBeNull();
+    expect(uiStore.getState().qualityPickerSlot).toBe(1);
   });
 });

@@ -9,6 +9,10 @@ interface UiState {
   importOpen:     boolean;
   statsOpen:      boolean;
   magnifiedSlot:  number | null;
+  /** Tile whose Add stream panel is open on its own (empty-tile click, A key), or null. */
+  addStreamSlot:  number | null;
+  /** Tile asked to open its quality picker (Q key); the tile opens it and clears this. */
+  qualityPickerSlot: number | null;
   /** The login as the UI sees it: name and avatar only, the tokens stay in the main process. */
   auth:           PublicAuth | null;
   deviceLogin:    DeviceCodeInfo | null;
@@ -39,6 +43,8 @@ interface UiState {
   setImportOpen:          (v: boolean) => void;
   setStatsOpen:           (v: boolean) => void;
   setMagnifiedSlot:       (idx: number | null) => void;
+  setAddStreamSlot:       (idx: number | null) => void;
+  setQualityPickerSlot:   (idx: number | null) => void;
   setAuth:                (auth: PublicAuth | null) => void;
   setDeviceLogin:         (info: DeviceCodeInfo | null) => void;
   setLoginFailed:         (v: boolean) => void;
@@ -72,6 +78,8 @@ export const uiStore = create<UiState>((set, get) => ({
   importOpen:     false,
   statsOpen:      false,
   magnifiedSlot:  null,
+  addStreamSlot:  null,
+  qualityPickerSlot: null,
   auth:             null,
   deviceLogin:      null,
   loginFailed:      false,
@@ -99,6 +107,8 @@ export const uiStore = create<UiState>((set, get) => ({
   setImportOpen:          (importOpen) => set({ importOpen }),
   setStatsOpen:           (statsOpen) => set({ statsOpen }),
   setMagnifiedSlot:       (magnifiedSlot) => set({ magnifiedSlot }),
+  setAddStreamSlot:       (addStreamSlot) => set({ addStreamSlot }),
+  setQualityPickerSlot:   (qualityPickerSlot) => set({ qualityPickerSlot }),
   setAuth:                (auth) => set(auth ? { auth, deviceLogin: null, loginFailed: false } : { auth }),
   setDeviceLogin:         (deviceLogin) => set({ deviceLogin }),
   setLoginFailed:         (loginFailed) => set({ loginFailed }),

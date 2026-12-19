@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Gauge, LayoutGrid, MessageSquare, Pause, Play, Plus, RotateCcw, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
 import { SlotBounds } from '../../shared/types';
 import { layoutStore } from '../store/layout-store';
@@ -6,9 +6,8 @@ import { streamsStore } from '../store/streams-store';
 import { audioStore } from '../store/audio-store';
 import { uiStore } from '../store/ui-store';
 import { statsStore } from '../store/stats-store';
-import { magnifierRect } from '../layout/compute-layout';
 import { toggleMute } from '../actions/audio';
-import { makeMain } from '../actions/tiles';
+import { makeMain, quickLook, refreshTile, setTileVolume, togglePause } from '../actions/tiles';
 import QualityPicker from './QualityPicker';
 import { useTranslation } from '../hooks/useTranslation';
 import { formatDelay } from './stream-slot/format';
@@ -16,10 +15,9 @@ import { useStreamInfo } from './stream-slot/useStreamInfo';
 import InfoCard from './stream-slot/InfoCard';
 import StatsCard from './stream-slot/StatsCard';
 import VolumeControl from './stream-slot/VolumeControl';
-import OfflineCard from './stream-slot/OfflineCard';
+import OfflineCard, { DeadKind } from './stream-slot/OfflineCard';
+import Spinner from './stream-slot/Spinner';
 
-import type { ElectronAPI } from '../../preload';
-declare const window: Window & { electronAPI: ElectronAPI };
 
 interface Props {
   slotIndex: number;
@@ -43,33 +41,50 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   const [keyboardFocus, setKeyboardFocus] = useState(false);
   const hovered = mouseOver || keyboardFocus;
   const [qualityOpen, setQualityOpen] = useState(false);
+  const tileRef = useRef<HTMLDivElement>(null);
+  // Set when the Q key opened the picker, so focus moves into it.
+  const focusPickerRef = useRef(false);
   const streamStats = statsStore(s => s.stats[slotIndex] ?? null);
   const slot = streamsStore(s => s.slots[slotIndex]);
   const channel = slot?.channel ?? null;
-  const { loading: infoLoading, info: streamInfo } = useStreamInfo(channel, hovered && isMain);
   const { setMainSlot } = layoutStore();
   const { mode, isSlotMuted, audioSlot } = audioStore();
   const { setChatOpen, chatOpen, statsOpen, magnifiedSlot, locale } = uiStore();
+  const loggedIn = uiStore(s => s.auth !== null);
+  // Viewers and uptime need the Twitch login; without it the info card shows only the delay.
+  const { loading: infoLoading, info: streamInfo } = useStreamInfo(channel, hovered && isMain && loggedIn);
+  const qualityRequested = uiStore(s => s.qualityPickerSlot === slotIndex);
+
+  // The Q key asks this tile to open its quality picker (App has already focused the tile).
+  useEffect(() => {
+    if (!qualityRequested) return;
+    uiStore.getState().setQualityPickerSlot(null);
+    focusPickerRef.current = true;
+    setQualityOpen(true);
+  }, [qualityRequested]);
+
+  useEffect(() => {
+    if (!qualityOpen || !focusPickerRef.current) return;
+    focusPickerRef.current = false;
+    const picker = tileRef.current?.querySelector<HTMLElement>('[data-quality-picker]');
+    (picker?.querySelector<HTMLElement>('button[aria-pressed="true"]') ?? picker?.querySelector<HTMLElement>('button'))?.focus();
+  }, [qualityOpen]);
 
   const slotVolume = slot?.volume ?? 1;
-
-  function handleVolumeChange(v: number) {
-    streamsStore.getState().setVolume(slotIndex, v);
-    window.electronAPI.setVolume(slotIndex, v);
-  }
 
   if (!bounds || !slot) return null;
   // The UI shell sits above every native stream view, so tile overlays would
   // draw over the magnified video. Hide them all until the magnifier is released.
   if (magnifiedSlot !== null) return null;
 
-  const isOffline = !!slot.channel && (slot.status === 'offline' || slot.status === 'error');
-  const isNetworkError = !!slot.channel && slot.status === 'network_error';
+  const deadKind: DeadKind | null = slot.channel && (slot.status === 'offline' || slot.status === 'network_error' || slot.status === 'error')
+    ? slot.status : null;
+  const isLoading = !!slot.channel && slot.status === 'loading';
   const isPaused = slot.status === 'paused';
   // The delay keeps growing while paused, so it means nothing then.
   const showDelay = slot.delay !== null && !isPaused;
   const canPause = !!slot.channel && (slot.status === 'playing' || slot.status === 'paused');
-  const isInactive = isOffline || isNetworkError;
+  const isInactive = deadKind !== null;
   const isUnmutedSecondary = !isMain && mode === 'multi' && !isSlotMuted(slotIndex);
   const isMainMuted = isMain && isSlotMuted(slotIndex);
   const isAudioSource = mode === 'single' && slotIndex === audioSlot;
@@ -84,16 +99,22 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   const icnSt = isMain ? styles.statusIconMain : styles.statusIcon;
   const delayIconSize = isMain ? 20 : 11;
 
+  // An empty tile opens Add stream for itself; a stream tile becomes main.
+  function activate() {
+    if (!hasChannel) uiStore.getState().setAddStreamSlot(slotIndex);
+    else makeMain(slotIndex);
+  }
+
   function handleClick() {
     if (isMain) return;
-    makeMain(slotIndex);
+    activate();
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
     // Only on the tile itself: Enter on a button inside activates that button.
     if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
     e.preventDefault();
-    makeMain(slotIndex);
+    activate();
   }
 
   function handleFocus(e: React.FocusEvent) {
@@ -117,19 +138,6 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
     if (isMain) toggleMute(slotIndex); // secondary right-click handled by onMouseDown (magnify)
   }
 
-  function handleRefresh() {
-    /* istanbul ignore next */
-    if (!slot.channel) return;
-    streamsStore.getState().clearAvailableQualities(slotIndex);
-    window.electronAPI.refreshStream(slotIndex, slot.channel, slot.quality);
-  }
-
-  function handleTogglePause() {
-    const next = !isPaused;
-    streamsStore.getState().setStatus(slotIndex, next ? 'paused' : 'playing');
-    window.electronAPI.setPaused(slotIndex, next);
-  }
-
   function handleMouseDown(e: React.MouseEvent) {
     if (isMain || !hasChannel) return;
     if (e.button === 1) {
@@ -139,9 +147,7 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
     } else if (e.button === 2) {
       // Right hold on secondary → magnify
       e.preventDefault();
-      const { windowWidth, windowHeight } = layoutStore.getState();
-      uiStore.getState().setMagnifiedSlot(slotIndex);
-      window.electronAPI.magnifySlot(slotIndex, magnifierRect(windowWidth, windowHeight));
+      quickLook(slotIndex);
     }
   }
 
@@ -156,18 +162,26 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   };
 
   const tileLabel = !hasChannel
-    ? t('a11y_tileEmpty').replace('{n}', String(slotIndex + 1))
+    ? t('a11y_addStream').replace('{n}', String(slotIndex + 1))
     : t(isMain ? 'a11y_tileMain' : 'a11y_tile').replace('{n}', String(slotIndex + 1)).replace('{channel}', slot.channel!);
+  // Native tooltip (shows only after the pointer rests): the empty tile's action, or a
+  // secondary's mouse gestures, which are otherwise hidden.
+  const tileTitle = !hasChannel
+    ? tileLabel
+    : !isMain ? t(mode === 'multi' ? 'tile_hintMulti' : 'tile_hintSingle') : undefined;
   const muted = isSlotMuted(slotIndex);
   const label = (key: Parameters<typeof t>[0]) => ({ 'aria-label': t(key), title: t(key) });
 
   return (
     <div
+      ref={tileRef}
       data-slot-index={slotIndex}
       className="ssg-tile"
-      role="group"
+      role={hasChannel ? 'group' : 'button'}
       tabIndex={0}
       aria-label={tileLabel}
+      aria-busy={isLoading || undefined}
+      title={tileTitle}
       style={overlayStyle}
       onKeyDown={handleKeyDown}
       onFocus={handleFocus}
@@ -180,17 +194,18 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
       onMouseLeave={() => { setMouseOver(false); if (!keyboardFocus) setQualityOpen(false); }}
     >
       {!hasChannel && (
-        <div style={styles.emptySlot}><Plus size={28} color="#374151" /></div>
+        <div style={styles.emptySlot}><Plus size={28} color={hovered ? '#9ca3af' : '#374151'} /></div>
       )}
 
       {isInactive && (
-        <OfflineCard channel={slot.channel} networkError={isNetworkError} retryAt={slot.retryAt} isMain={isMain} hovered={hovered} t={t} />
+        <OfflineCard channel={slot.channel} kind={deadKind} errorReason={slot.errorReason} retryAt={slot.retryAt} isMain={isMain} hovered={hovered} t={t} />
       )}
 
       {hasChannel && !isInactive && (
         <div style={nameSt}>
           {isMain && <TwitchIcon size={20} />}
           <span style={styles.nameText}>{slot.channel}</span>
+          {isLoading && <Spinner size={isMain ? 18 : 10} />}
           {!isMain && hovered && showDelay && (
             <span style={styles.delay}><Gauge size={delayIconSize} /> {formatDelay(slot.delay!, t, locale)}</span>
           )}
@@ -222,21 +237,21 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
             buttonStyle={btnSt}
             iconSize={S}
             onToggleMute={() => toggleMute(slotIndex)}
-            onVolumeChange={handleVolumeChange}
+            onVolumeChange={v => setTileVolume(slotIndex, v)}
           />
           {isMain && (
             <button style={btnSt} {...label('a11y_chat')} aria-pressed={chatOpen} onClick={e => { e.stopPropagation(); setChatOpen(!chatOpen); }}><MessageSquare size={S} /></button>
           )}
           {canPause && (
-            <button style={btnSt} {...label(isPaused ? 'a11y_resume' : 'a11y_pause')} onClick={e => { e.stopPropagation(); handleTogglePause(); }}>{isPaused ? <Play size={S} /> : <Pause size={S} />}</button>
+            <button style={btnSt} {...label(isPaused ? 'a11y_resume' : 'a11y_pause')} onClick={e => { e.stopPropagation(); togglePause(slotIndex); }}>{isPaused ? <Play size={S} /> : <Pause size={S} />}</button>
           )}
-          <button style={btnSt} {...label('a11y_refresh')} onClick={e => { e.stopPropagation(); handleRefresh(); }}><RotateCcw size={S} /></button>
+          <button style={btnSt} {...label('a11y_refresh')} onClick={e => { e.stopPropagation(); refreshTile(slotIndex); }}><RotateCcw size={S} /></button>
           <button style={btnSt} {...label('a11y_quality')} aria-haspopup="true" aria-expanded={qualityOpen} onClick={e => { e.stopPropagation(); setQualityOpen(v => !v); }}><SlidersHorizontal size={S} /></button>
         </div>
       )}
 
       {hovered && isMain && hasChannel && (
-        <InfoCard loading={infoLoading} info={streamInfo} delay={showDelay ? slot.delay! : null} t={t} locale={locale} />
+        <InfoCard loggedIn={loggedIn} loading={infoLoading} info={streamInfo} delay={showDelay ? slot.delay! : null} t={t} locale={locale} />
       )}
 
       {statsOpen && streamStats && isMain && <StatsCard stats={streamStats} t={t} />}

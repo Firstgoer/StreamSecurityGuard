@@ -18,7 +18,7 @@ function formatNumber(n: number, digits: number, locale: string): string {
 }
 
 export function formatDelay(delay: number, t: T, locale: string): string {
-  return t('slot_delay').replace('{n}', formatNumber(delay, 2, locale));
+  return t('slot_delay').replace('{n}', formatNumber(delay, 1, locale));
 }
 
 export function formatViewers(count: number, t: T, locale: string): string {

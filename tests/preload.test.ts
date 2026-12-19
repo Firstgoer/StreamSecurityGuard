@@ -22,7 +22,9 @@ describe('preload push events', () => {
     const [channel, wrapper] = (ipcRenderer.on as jest.Mock).mock.calls[0];
     expect(channel).toBe(IPC.STREAM_STATUS);
     wrapper({}, 2, 'playing');
-    expect(cb).toHaveBeenCalledWith(2, 'playing');
+    expect(cb).toHaveBeenCalledWith(2, 'playing', undefined);
+    wrapper({}, 2, 'error', 'unauthorized');
+    expect(cb).toHaveBeenLastCalledWith(2, 'error', 'unauthorized');
   });
 
   it('every on* returns an unsubscribe that removes exactly the listener it added', () => {

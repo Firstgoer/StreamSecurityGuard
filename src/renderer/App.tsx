@@ -7,7 +7,10 @@ import { QUALITIES, Quality, Session, StreamStatus, CHAT_PANEL_WIDTH } from '../
 import { computeLayout, isChatShown, magnifierRect, toBoundsMap } from './layout/compute-layout';
 import { statsStore } from './store/stats-store';
 import { toggleMute } from './actions/audio';
-import { focusedTile, makeMain, tileElement } from './actions/tiles';
+import {
+  addTarget, changeVolume, chatTarget, endQuickLook, focusedTile, makeMain, quickLook, refreshTile,
+  tileElement, togglePause, VOLUME_STEP,
+} from './actions/tiles';
 import { ARROW_DIRECTIONS, neighbourTile } from './layout/tile-navigation';
 import StreamSlot from './components/StreamSlot';
 import TopBar from './components/TopBar';
@@ -15,6 +18,7 @@ import EditMode from './components/EditMode';
 import SettingsPanel from './components/SettingsPanel';
 import HelpOverlay from './components/HelpOverlay';
 import ImportPresetModal from './components/ImportPresetModal';
+import AddStreamDialog from './components/AddStreamDialog';
 import type {ElectronAPI} from "../preload";
 
 declare const window: Window & { electronAPI: ElectronAPI };
@@ -40,7 +44,7 @@ function currentSession(): Session {
 export default function App() {
   const { slotCount, mainSlot, windowWidth, windowHeight, setWindowSize } = layoutStore();
   const { slots } = streamsStore();
-  const { chatOpen, editMode, settingsOpen, helpOpen, importOpen, statsOpen, magnifiedSlot, savePauseState } = uiStore();
+  const { chatOpen, editMode, settingsOpen, helpOpen, importOpen, statsOpen, magnifiedSlot, savePauseState, addStreamSlot } = uiStore();
   const audioMode = audioStore(s => s.mode);
   const audioSlot = audioStore(s => s.audioSlot);
   const unmutedSlots = audioStore(s => s.unmutedSlots);
@@ -111,8 +115,8 @@ export default function App() {
 
     const { electronAPI: api } = window;
     const unsubscribers = [
-      api.onStreamStatus((idx: number, status: string) => {
-        streamsStore.getState().setStatus(idx, status as StreamStatus);
+      api.onStreamStatus((idx, status, reason) => {
+        streamsStore.getState().setStatus(idx, status as StreamStatus, reason);
         if (status === 'playing') {
           // Restore correct mute/volume state (player always starts muted for autoplay).
           window.electronAPI.setMute(idx, audioStore.getState().isSlotMuted(idx));
@@ -202,22 +206,42 @@ export default function App() {
     // Release magnifier on right-button up anywhere in the window
     const handleMouseUp = (e: MouseEvent) => {
       if (e.button !== 2) return;
-      const idx = uiStore.getState().magnifiedSlot;
-      if (idx !== null) {
-        uiStore.getState().setMagnifiedSlot(null);
-        window.electronAPI.demagnifySlot(idx);
-      }
+      endQuickLook();
     };
     window.addEventListener('mouseup', handleMouseUp);
+
+    // Hold Z: quick look like a right-hold. The tile overlays unmount meanwhile, so the
+    // keyboard focus is put back on the tile when Z is released.
+    let zHeld: { slot: number; refocus: boolean } | null = null;
+    const releaseZ = () => {
+      if (!zHeld) return;
+      const { slot, refocus } = zHeld;
+      zHeld = null;
+      endQuickLook();
+      if (refocus) requestAnimationFrame(() => tileElement(slot)?.focus());
+    };
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.key.toUpperCase() === 'Z') releaseZ();
+    };
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', releaseZ);
 
     // Keyboard shortcuts
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return;
       const {
-        editMode, settingsOpen, helpOpen, importOpen,
-        setHelpOpen, setEditMode, setChatOpen, setSettingsOpen, setImportOpen,
+        editMode, settingsOpen, helpOpen, importOpen, addStreamSlot,
+        setHelpOpen, setEditMode, setChatOpen, setSettingsOpen, setImportOpen, setAddStreamSlot,
       } = uiStore.getState();
+      // The Add stream panel's input has focus, so Esc is handled before the typing guard.
+      if (addStreamSlot !== null) {
+        if (e.key === 'Escape') {
+          setAddStreamSlot(null);
+          tileElement(addStreamSlot)?.focus();
+        }
+        return;
+      }
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return;
       const { mainSlot, setMainSlot } = layoutStore.getState();
       const slots = streamsStore.getState().slots;
       const mainChannel = mainSlot !== null ? slots[mainSlot]?.channel : null;
@@ -262,21 +286,49 @@ export default function App() {
         return;
       }
 
+      // Tile keys act on the focused tile, else the main one.
+      const tile = focused ?? mainSlot;
       switch (e.key.toUpperCase()) {
         case 'E':
           window.electronAPI.enterEditMode();
           setEditMode(true);
           break;
-        case 'C': setChatOpen(!uiStore.getState().chatOpen); break;
+        case 'C': {
+          // In the equal grid there is no main tile for the chat to follow: pick one first.
+          const pick = mainChannel ? null : chatTarget(focused);
+          if (pick !== null) {
+            makeMain(pick);
+            setChatOpen(true);
+          } else {
+            setChatOpen(!uiStore.getState().chatOpen);
+          }
+          break;
+        }
         case 'D': setMainSlot(null); break;
-        case 'R':
-          if (mainSlot !== null && mainChannel)
-            window.electronAPI.refreshStream(mainSlot, mainChannel, slots[mainSlot].quality);
+        case 'R': if (tile !== null) refreshTile(tile); break;
+        case 'P': if (tile !== null) togglePause(tile); break;
+        case 'Q':
+          if (tile !== null && slots[tile]?.channel) {
+            tileElement(tile)?.focus();
+            uiStore.getState().setQualityPickerSlot(tile);
+          }
+          break;
+        case '+': case '=': if (tile !== null) changeVolume(tile, VOLUME_STEP); break;
+        case '-': case '_': if (tile !== null) changeVolume(tile, -VOLUME_STEP); break;
+        case 'A': {
+          const add = addTarget(focused);
+          if (add !== null) setAddStreamSlot(add);
+          break;
+        }
+        case 'Z':
+          if (!e.repeat && zHeld === null && tile !== null && slots[tile]?.channel && uiStore.getState().magnifiedSlot === null) {
+            zHeld = { slot: tile, refocus: focused !== null };
+            quickLook(tile);
+          }
           break;
         case 'M': {
           // The focused tile, else main: a keyboard / trackpad path to the middle-click mute.
-          const target = focused ?? mainSlot;
-          if (target !== null) toggleMute(target);
+          if (tile !== null) toggleMute(tile);
           break;
         }
         case ' ':
@@ -295,6 +347,8 @@ export default function App() {
     return () => {
       unsubscribers.forEach(unsubscribe => unsubscribe());
       window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', releaseZ);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
@@ -337,8 +391,8 @@ export default function App() {
   // chatOpen is included so that if a modal is already open when chat is toggled,
   // the correct z-order is applied immediately after the chat view is created.
   useEffect(() => {
-    window.electronAPI.setModalOpen(settingsOpen || helpOpen || editMode || importOpen);
-  }, [settingsOpen, helpOpen, editMode, importOpen, chatOpen]);
+    window.electronAPI.setModalOpen(settingsOpen || helpOpen || editMode || importOpen || addStreamSlot !== null);
+  }, [settingsOpen, helpOpen, editMode, importOpen, addStreamSlot, chatOpen]);
 
   // Enable stats on the current main slot; disable it on the slot that was main before.
   useEffect(() => {
@@ -386,6 +440,7 @@ export default function App() {
       {editMode && <EditMode />}
       {settingsOpen && <SettingsPanel />}
       {helpOpen && <HelpOverlay />}
+      {addStreamSlot !== null && <AddStreamDialog slotIndex={addStreamSlot} />}
       {importOpen && <ImportPresetModal onClose={() => uiStore.getState().setImportOpen(false)} />}
     </div>
   );

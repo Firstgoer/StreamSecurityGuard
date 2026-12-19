@@ -1,9 +1,18 @@
 import React, { useEffect, useState } from 'react';
+import type { StreamErrorReason } from '../../../shared/types';
 import { formatRetryIn, T } from './format';
+
+/** Why the tile shows no video: offline, a disconnect (retried), or a stream that can't play. */
+export type DeadKind = 'offline' | 'network_error' | 'error';
+
+const LABEL_KEY = { offline: 'slot_offline', network_error: 'slot_network_error', error: 'slot_error' } as const;
+const LABEL_COLOR: Record<DeadKind, string | null> = { offline: null, network_error: '#fbbf24', error: '#f87171' };
 
 interface Props {
   channel: string | null;
-  networkError: boolean;
+  kind: DeadKind;
+  /** Why it can't play (kind `error`); shown only while hovered. */
+  errorReason?: StreamErrorReason | null;
   /** When main retries this tile next (epoch ms), or null/undefined when no retry is planned. */
   retryAt: number | null | undefined;
   isMain: boolean;
@@ -13,11 +22,12 @@ interface Props {
 }
 
 /**
- * Centred "OFFLINE" / "NETWORK ERROR" label over a dead tile. The retry countdown is shown
- * only for disconnects (network error) and only while the tile is hovered, so a wall of
- * offline tiles doesn't fill up with ticking timers.
+ * Centred "OFFLINE" / "NETWORK ERROR" / "CAN'T PLAY" label over a dead tile. The extra line is
+ * shown only while the tile is hovered, so a wall of dead tiles stays quiet: the retry countdown
+ * for disconnects (network error), the reason for a stream that can't play.
  */
-export default function OfflineCard({ channel, networkError, retryAt, isMain, hovered, t }: Props) {
+export default function OfflineCard({ channel, kind, errorReason, retryAt, isMain, hovered, t }: Props) {
+  const color = LABEL_COLOR[kind];
   return (
     <div style={styles.offlineOverlay}>
       <div style={isMain ? styles.offlineCardMain : styles.offlineCard}>
@@ -25,12 +35,15 @@ export default function OfflineCard({ channel, networkError, retryAt, isMain, ho
         <div
           style={{
             ...(isMain ? styles.offlineLabelMain : styles.offlineLabel),
-            ...(networkError ? { color: '#fbbf24' } : null),
+            ...(color ? { color } : null),
           }}
         >
-          {networkError ? t('slot_network_error') : t('slot_offline')}
+          {t(LABEL_KEY[kind])}
         </div>
-        {networkError && hovered && retryAt != null && <RetryCountdown at={retryAt} isMain={isMain} t={t} />}
+        {kind === 'network_error' && hovered && retryAt != null && <RetryCountdown at={retryAt} isMain={isMain} t={t} />}
+        {kind === 'error' && hovered && (
+          <div style={isMain ? styles.retryLabelMain : styles.retryLabel}>{t(`slot_errorReason_${errorReason ?? 'unknown'}`)}</div>
+        )}
       </div>
     </div>
   );

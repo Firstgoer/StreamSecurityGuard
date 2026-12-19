@@ -53,6 +53,7 @@ export default function QualityPicker({ slotIndex, currentQuality, channel, isMa
   return (
     <div
       role="group"
+      data-quality-picker
       aria-label={t('a11y_quality')}
       aria-busy={loading}
       style={{ ...popoverStyle, opacity: loading ? 0.65 : 1, transition: 'opacity 0.15s' }}

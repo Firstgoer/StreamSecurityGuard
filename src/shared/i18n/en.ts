@@ -36,7 +36,6 @@ export const en = {
   help_keyC: 'Toggle chat panel',
   help_keyMMulti: 'Toggle mute (focused tile, else main)',
   help_keyMSingle: 'Set audio source (focused tile, else main)',
-  help_keyR: 'Refresh main stream',
   help_keyD: 'Deselect main — return to equal grid',
 
   // HelpOverlay - mouse actions (first column)
@@ -136,7 +135,6 @@ export const en = {
   info_live: 'Live {duration}',
   info_loading: 'Loading…',
   info_unavailable: 'Info unavailable',
-  info_statsTitle: 'Stream stats',
 
   // Playback stats overlay
   stats_title: 'Playback stats',
@@ -172,7 +170,6 @@ export const en = {
   a11y_settings: 'Settings',
   a11y_tile: 'Tile {n}: {channel}',
   a11y_tileMain: 'Tile {n}: {channel} (main)',
-  a11y_tileEmpty: 'Tile {n}: empty',
   a11y_grid: 'Back to grid (D)',
   a11y_mute: 'Mute',
   a11y_unmute: 'Unmute',
@@ -215,6 +212,21 @@ export const en = {
   topbar_updateFailed: 'Update failed: download v{version}',
   topbar_updatingStreamlink: 'Updating Streamlink… {progress}%',
   topbar_streamlinkUpdatedNote: 'Streamlink updated',
+
+  // Tiles and keyboard: can't-play state, Add stream from a tile, tile tooltips, more shortcuts.
+  slot_error: "Can't play",
+  slot_errorReason_unauthorized: 'Twitch refused this stream (restricted)',
+  slot_errorReason_not_found: 'No such channel',
+  slot_errorReason_streamlink_missing: 'Streamlink not found',
+  slot_errorReason_unknown: 'Streamlink could not start it',
+  tile_hintMulti: 'Click: make main · Hold right-click: quick look · Middle-click: mute',
+  tile_hintSingle: 'Click: make main · Hold right-click: quick look · Middle-click: audio source',
+  help_keyRTile: 'Refresh (focused tile, else main)',
+  help_keyP: 'Pause / resume (focused tile, else main)',
+  help_keyQ: 'Open quality picker (focused tile, else main)',
+  help_keyVolume: 'Volume up / down (focused tile, else main)',
+  help_keyA: 'Add stream (focused or first empty tile)',
+  help_keyZ: 'Hold: quick look (focused tile, else main)',
 
 } as const;
 
