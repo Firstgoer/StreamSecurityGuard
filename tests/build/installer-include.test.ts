@@ -7,8 +7,10 @@ const root = path.join(__dirname, '..', '..');
 // that needs no clicks only because of this include. Without it an update would stop on the
 // install-mode and finish pages.
 describe('NSIS include for click-free updates', () => {
-  const yml = fs.readFileSync(path.join(root, 'electron-builder.yml'), 'utf8');
-  const nsh = fs.readFileSync(path.join(root, 'assets', 'installer.nsh'), 'utf8');
+  // A Windows checkout (the release workflow) may turn line endings into CRLF.
+  const read = (...parts: string[]) => fs.readFileSync(path.join(root, ...parts), 'utf8').replace(/\r\n/g, '\n');
+  const yml = read('electron-builder.yml');
+  const nsh = read('assets', 'installer.nsh');
 
   it('electron-builder.yml includes assets/installer.nsh', () => {
     expect(yml).toMatch(/^ {2}include: assets\/installer\.nsh$/m);
