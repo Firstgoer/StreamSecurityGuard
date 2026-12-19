@@ -182,19 +182,19 @@ describe('TopBar', () => {
   it('shows checking banner when checking=true', () => {
     uiStore.setState({ streamlinkStatus: { available: true, checking: true } });
     render(<TopBar />);
-    expect(screen.getByText('Checking streamlink installation…')).toBeInTheDocument();
+    expect(screen.getByText('Checking Streamlink installation…')).toBeInTheDocument();
   });
 
   it('shows downloading banner when downloading=true', () => {
     uiStore.setState({ streamlinkStatus: { available: false, downloading: true, progress: 42 } });
     render(<TopBar />);
-    expect(screen.getByText('Downloading streamlink… 42%')).toBeInTheDocument();
+    expect(screen.getByText('Downloading Streamlink… 42%')).toBeInTheDocument();
   });
 
   it('shows extracting banner when extracting=true', () => {
     uiStore.setState({ streamlinkStatus: { available: false, extracting: true, progress: 75 } });
     render(<TopBar />);
-    expect(screen.getByText('Extracting streamlink… 75%')).toBeInTheDocument();
+    expect(screen.getByText('Extracting Streamlink… 75%')).toBeInTheDocument();
   });
 
   it('shows background download progress for an app update, with no link to GitHub', () => {

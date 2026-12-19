@@ -334,7 +334,7 @@ describe('AddStreamsDialog — Paste list tab', () => {
   it('without a name the button is "Load": it loads the streams and saves nothing', async () => {
     uiStore.setState({ settingsOpen: true });
     open(null, 'paste');
-    expect(screen.getByText('No streams entered')).toBeInTheDocument();
+    expect(screen.getByText('Add at least one stream')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Load' })).toBeDisabled();
     paste('One\nhttps://www.twitch.tv/Two\n\n');
     expect(screen.getByText('2 streams')).toBeInTheDocument();

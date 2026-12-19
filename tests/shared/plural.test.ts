@@ -25,8 +25,8 @@ describe('pluralKey', () => {
   const fill = (s: string, n: number) => s.replace('{n}', String(n)).replace('{count}', String(n));
 
   it.each([
-    [1, '1 слот'], [2, '2 слота'], [5, '5 слотов'], [11, '11 слотов'],
-    [21, '21 слот'], [22, '22 слота'], [25, '25 слотов'],
+    [1, '1 место'], [2, '2 места'], [5, '5 мест'], [11, '11 мест'],
+    [21, '21 место'], [22, '22 места'], [25, '25 мест'],
   ])('ru edit_slots %i → %s', (n, text) => {
     expect(fill(ru[pluralKey('edit_slots', n, 'ru')], n)).toBe(text);
   });

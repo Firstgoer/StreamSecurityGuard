@@ -66,7 +66,7 @@ beforeEach(() => {
 describe('SettingsPanel', () => {
   it('renders the preset name input', () => {
     render(<SettingsPanel />);
-    expect(screen.getByPlaceholderText(/save current as/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/save current streams as/i)).toBeInTheDocument();
   });
 
   it('save preset with empty name is a no-op — savePreset not called', async () => {
@@ -76,7 +76,7 @@ describe('SettingsPanel', () => {
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     expect(mockElectronAPI.savePreset).not.toHaveBeenCalled();
-    await user.type(screen.getByPlaceholderText(/save current as/i), '{Enter}');
+    await user.type(screen.getByPlaceholderText(/save current streams as/i), '{Enter}');
     expect(mockElectronAPI.savePreset).not.toHaveBeenCalled();
   });
 
@@ -84,7 +84,7 @@ describe('SettingsPanel', () => {
     const user = userEvent.setup();
     render(<SettingsPanel />);
 
-    await user.type(screen.getByPlaceholderText(/save current as/i), 'Morning');
+    await user.type(screen.getByPlaceholderText(/save current streams as/i), 'Morning');
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => {
@@ -142,7 +142,7 @@ describe('SettingsPanel', () => {
     const user = userEvent.setup();
     render(<SettingsPanel />);
 
-    const input = screen.getByPlaceholderText(/save current as/i);
+    const input = screen.getByPlaceholderText(/save current streams as/i);
     await user.type(input, 'Evening{Enter}');
 
     await waitFor(() => {
@@ -429,7 +429,7 @@ describe('SettingsPanel', () => {
       ],
     });
     render(<SettingsPanel />);
-    expect(screen.getByText('Applies to streams you open next')).toBeInTheDocument();
+    expect(screen.getByText('Applies to newly opened streams')).toBeInTheDocument();
 
     await user.click(await screen.findByRole('button', { name: /clear all/i }));
 
@@ -728,9 +728,9 @@ describe('SettingsPanel', () => {
       render(<SettingsPanel />);
       const save = screen.getByRole('button', { name: /^save$/i });
       expect(save).toBeDisabled();
-      await user.type(screen.getByPlaceholderText(/save current as/i), '   ');
+      await user.type(screen.getByPlaceholderText(/save current streams as/i), '   ');
       expect(save).toBeDisabled();
-      await user.type(screen.getByPlaceholderText(/save current as/i), 'x');
+      await user.type(screen.getByPlaceholderText(/save current streams as/i), 'x');
       expect(save).toBeEnabled();
     });
 
@@ -739,7 +739,7 @@ describe('SettingsPanel', () => {
       uiStore.setState({ presets: [{ name: 'Night', streams: ['old'], slotCount: 2 }] });
       render(<SettingsPanel />);
 
-      await user.type(screen.getByPlaceholderText(/save current as/i), 'Night{Enter}');
+      await user.type(screen.getByPlaceholderText(/save current streams as/i), 'Night{Enter}');
       expect(mockElectronAPI.savePreset).not.toHaveBeenCalled();
       expect(screen.getByText('Replace "Night"?')).toBeInTheDocument();
 
@@ -754,7 +754,7 @@ describe('SettingsPanel', () => {
       const user = userEvent.setup();
       uiStore.setState({ presets: [{ name: 'Night', streams: [], slotCount: 2 }] });
       render(<SettingsPanel />);
-      const input = screen.getByPlaceholderText(/save current as/i);
+      const input = screen.getByPlaceholderText(/save current streams as/i);
 
       await user.type(input, 'Night');
       await user.click(screen.getByRole('button', { name: /^save$/i }));
