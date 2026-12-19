@@ -35,7 +35,7 @@ export async function moveTile(from: number, to: number): Promise<void> {
 
 /**
  * Put the channel typed into tile `slot`'s name field there (edit mode). Only that tile's stream
- * is replaced, at the channel's saved quality; an empty or unchanged name does nothing.
+ * is replaced, at the channel's saved quality and volume; an empty or unchanged name does nothing.
  * Returns whether a stream was started.
  */
 export async function replaceTileChannel(slot: number, text: string): Promise<boolean> {
@@ -43,7 +43,7 @@ export async function replaceTileChannel(slot: number, text: string): Promise<bo
   const current = streamsStore.getState().slots[slot];
   if (!current || !channel || channel === current.channel) return false;
   const quality = uiStore.getState().getSavedQuality(channel);
-  streamsStore.getState().setChannel(slot, channel, quality);
+  streamsStore.getState().setChannel(slot, channel, quality, uiStore.getState().getSavedVolume(channel));
   await window.electronAPI.addStream(slot, channel, quality);
   return true;
 }

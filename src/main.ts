@@ -147,7 +147,7 @@ function createWindow() {
   uiShell.webContents.once('did-finish-load', () => {
     if (restored.maximized) win?.maximize();
     win?.show();
-    uiShell.webContents.send(IPC.PREFS_INIT, store.getPreferences(), store.getPresets(), store.getStreamQualities(), app.getVersion(), appliedHardwareAcceleration);
+    uiShell.webContents.send(IPC.PREFS_INIT, store.getPreferences(), store.getPresets(), store.getStreamQualities(), app.getVersion(), appliedHardwareAcceleration, store.getChannelVolumes());
     const auth = store.getAuth();
     if (auth) {
       uiShell.webContents.send(IPC.AUTH_CHANGED, toPublicAuth(auth));

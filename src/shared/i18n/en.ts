@@ -74,6 +74,8 @@ export const en = {
   settings_saved_one: '{n} saved',
   settings_saved_other: '{n} saved',
   settings_clearAll: 'Clear all',
+  settings_volumeMemory: 'Saved volume',
+  settings_clearVolumes: 'Clear all saved volumes',
   settings_audioMulti: 'Multi',
   settings_audioSingle: 'Single',
   settings_lowLatency: 'Low latency',

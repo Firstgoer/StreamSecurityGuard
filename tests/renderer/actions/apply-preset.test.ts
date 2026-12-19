@@ -58,4 +58,14 @@ describe('applySlotsAndStreams', () => {
     expect(mockElectronAPI.removeStream.mock.calls).toEqual([[1], [3]]);
     expect(mockElectronAPI.setSlotCount).toHaveBeenCalledWith(expect.any(Object), []);
   });
+
+  it('starts each preset stream at its channel\'s remembered volume, muted', async () => {
+    uiStore.setState({ channelVolumes: { x: 0.25 } });
+    await applySlotsAndStreams(2, ['x', 'y']);
+    const s = streamsStore.getState().slots;
+    expect(s[0]).toMatchObject({ channel: 'x', volume: 0.25 });
+    expect(s[1]).toMatchObject({ channel: 'y', volume: 1 });
+    expect(audioStore.getState().isSlotMuted(0)).toBe(true);
+    expect(audioStore.getState().isSlotMuted(1)).toBe(true);
+  });
 });

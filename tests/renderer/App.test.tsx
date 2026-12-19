@@ -10,7 +10,7 @@ import { streamsStore } from '../../src/renderer/store/streams-store';
 import { audioStore } from '../../src/renderer/store/audio-store';
 import { CHAT_PANEL_WIDTH, StreamErrorReason, StreamStats } from '../../src/shared/types';
 import { statsStore } from '../../src/renderer/store/stats-store';
-import { tileElement } from '../../src/renderer/actions/tiles';
+import { setTileVolume, tileElement } from '../../src/renderer/actions/tiles';
 
 // Mock heavy child components so App renders without needing their full dependencies.
 // Tests that need the real tile overlays (magnify) set mockUseRealStreamSlot = true.
@@ -109,6 +109,7 @@ beforeEach(() => {
     savePauseState: true,
     saveQualityState: true,
     streamQualities: {},
+    channelVolumes: {},
     defaultQuality: 'best',
     locale: 'en',
     streamlinkStatus: null,
@@ -682,6 +683,7 @@ describe('App', () => {
         { xqc: '720p60' },
         '1.0.25',
         true,
+        { xqc: 0.4 },
       );
     });
 
@@ -691,6 +693,7 @@ describe('App', () => {
       expect(uiStore.getState().catchUp).toBe(false);
       expect(uiStore.getState().locale).toBe('ru');
       expect(uiStore.getState().alwaysOnTop).toBe(true);
+      expect(uiStore.getState().channelVolumes).toEqual({ xqc: 0.4 });
     });
   });
 
@@ -837,6 +840,42 @@ describe('App', () => {
     expect(mockElectronAPI.demagnifySlot).not.toHaveBeenCalled();
   });
 
+  it('session restore: the channel\'s remembered volume wins, the session volume is the fallback', async () => {
+    uiStore.setState({ channelVolumes: { alpha: 0.3 } });
+    mockElectronAPI.loadSession.mockResolvedValue({
+      slotCount: 4,
+      streams: ['Alpha', 'beta', 'gamma', null],
+      mainSlot: 0, audioSlot: 0, mutedSlots: [],
+      volumes: [0.9, 0.6, 'loud', 0.2],
+      pausedSlots: [],
+    });
+    mockElectronAPI.addStream.mockResolvedValue(undefined);
+
+    await act(async () => { render(<App />); });
+    await waitFor(() => expect(mockElectronAPI.addStream).toHaveBeenCalledTimes(3));
+    const v = streamsStore.getState().slots.map(sl => sl.volume);
+    expect(v).toEqual([0.3, 0.6, 1, 1]); // saved / session / bad session value → 1 / empty tile
+  });
+
+  it('session restore without per-tile volumes (older data) starts unsaved channels at 1', async () => {
+    mockElectronAPI.loadSession.mockResolvedValue({
+      slotCount: 1, streams: ['solo'], mainSlot: 0, audioSlot: 0, mutedSlots: [], pausedSlots: [],
+    });
+    mockElectronAPI.addStream.mockResolvedValue(undefined);
+    await act(async () => { render(<App />); });
+    await waitFor(() => expect(mockElectronAPI.addStream).toHaveBeenCalledWith(0, 'solo', 'best'));
+    expect(streamsStore.getState().slots[0].volume).toBe(1);
+  });
+
+  it('beforeunload writes pending channel volumes at once', async () => {
+    await act(async () => { render(<App />); });
+    act(() => { streamsStore.getState().setChannel(0, 'xqc', 'best'); });
+    act(() => { setTileVolume(0, 0.45); });
+    expect(mockElectronAPI.setChannelVolume).not.toHaveBeenCalled();
+    act(() => { fireEvent(window, new Event('beforeunload')); });
+    expect(mockElectronAPI.setChannelVolume).toHaveBeenCalledWith('xqc', 0.45);
+  });
+
   it('beforeunload triggers saveSession', async () => {
     await act(async () => { render(<App />); });
 
@@ -890,6 +929,7 @@ describe('App', () => {
       expect(uiStore.getState().saveQualityState).toBe(true);      // ?? true
       expect(uiStore.getState().presets).toEqual([]);              // ?? []
       expect(uiStore.getState().streamQualities).toEqual({});      // ?? {}
+      expect(uiStore.getState().channelVolumes).toEqual({});       // ?? {}
       expect(uiStore.getState().locale).toBe('en');                // ?? 'en'
       expect(uiStore.getState().hardwareAcceleration).toBe(true);  // ?? true
       expect(uiStore.getState().alwaysOnTop).toBe(false);          // ?? false

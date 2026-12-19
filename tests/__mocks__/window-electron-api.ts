@@ -25,6 +25,8 @@ export const mockElectronAPI: jest.Mocked<ElectronAPI> = {
   setCatchUp:              jest.fn(),
   setStreamQuality:        jest.fn(),
   clearStreamQualities:    jest.fn(),
+  setChannelVolume:        jest.fn(),
+  clearChannelVolumes:     jest.fn(),
   setSavePauseState:       jest.fn(),
   setSaveQualityState:     jest.fn(),
   setChatPanelOpen:        jest.fn(),

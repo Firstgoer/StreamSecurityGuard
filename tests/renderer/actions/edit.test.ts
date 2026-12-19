@@ -93,6 +93,17 @@ describe('replaceTileChannel', () => {
     expect(channels()).toEqual(['a', 'zed', null, 'd']);
   });
 
+  it('starts the new channel at its remembered volume; mute is untouched', async () => {
+    uiStore.setState({ channelVolumes: { zed: 0.35 } });
+    const mutedBefore = audioStore.getState().isSlotMuted(1);
+    await replaceTileChannel(1, 'zed');
+    expect(streamsStore.getState().slots[1].volume).toBe(0.35);
+    expect(audioStore.getState().isSlotMuted(1)).toBe(mutedBefore);
+    uiStore.setState({ channelVolumes: {} });
+    await replaceTileChannel(0, 'other');
+    expect(streamsStore.getState().slots[0].volume).toBe(1);
+  });
+
   it('does nothing for an unchanged or empty name', async () => {
     expect(await replaceTileChannel(0, ' A ')).toBe(false);
     expect(await replaceTileChannel(0, '   ')).toBe(false);

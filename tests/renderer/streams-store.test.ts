@@ -7,6 +7,16 @@ describe('streamsStore', () => {
     expect(store.getState().slots[0].status).toBe('empty');
   });
 
+  it('setChannel starts a new channel at the given volume (default 1); the same channel keeps its own', () => {
+    const store = createStreamsStore(2);
+    store.getState().setChannel(0, 'xqc', 'best', 0.4);
+    expect(store.getState().slots[0].volume).toBe(0.4);
+    store.getState().setChannel(0, 'xqc', '720p60', 0.9); // quality switch: same streamer
+    expect(store.getState().slots[0].volume).toBe(0.4);
+    store.getState().setChannel(1, 'shroud', 'best');
+    expect(store.getState().slots[1].volume).toBe(1);
+  });
+
   it('setChannel updates channel and status', () => {
     const store = createStreamsStore(4);
     store.getState().setChannel(0, 'xqc', 'best');

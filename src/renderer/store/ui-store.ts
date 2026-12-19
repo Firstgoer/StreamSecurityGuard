@@ -34,6 +34,8 @@ interface UiState {
   savePauseState:   boolean;
   saveQualityState: boolean;
   streamQualities:  Record<string, Quality>;
+  /** Remembered volume (0–1) per channel, keyed by lowercased login. */
+  channelVolumes:   Record<string, number>;
   /** Quality for channels without a remembered one (Settings > Default quality). */
   defaultQuality:   Quality;
   locale:           'en' | 'ru';
@@ -75,6 +77,11 @@ interface UiState {
   saveStreamQuality:      (channel: string, quality: Quality) => void;
   clearStreamQualities:   () => void;
   getSavedQuality:        (channel: string) => Quality;
+  setChannelVolumes:      (v: Record<string, number>) => void;
+  saveChannelVolume:      (channel: string, volume: number) => void;
+  clearChannelVolumes:    () => void;
+  /** The channel's remembered volume, else `fallback` (default 1). */
+  getSavedVolume:         (channel: string, fallback?: number) => number;
   setDefaultQuality:      (q: Quality) => void;
   setLocale:              (locale: 'en' | 'ru') => void;
   setStreamlinkStatus:    (status: StreamlinkStatus | null) => void;
@@ -110,6 +117,7 @@ export const uiStore = create<UiState>((set, get) => ({
   savePauseState:   true,
   saveQualityState: true,
   streamQualities:  {},
+  channelVolumes:   {},
   defaultQuality:   'best',
   locale:           'en',
   streamlinkStatus: null,
@@ -145,6 +153,9 @@ export const uiStore = create<UiState>((set, get) => ({
   setStreamQualities:     (streamQualities) => set({ streamQualities }),
   saveStreamQuality:      (channel, quality) => set(s => ({ streamQualities: { ...s.streamQualities, [channel]: quality } })),
   clearStreamQualities:   () => set({ streamQualities: {} }),
+  setChannelVolumes:      (channelVolumes) => set({ channelVolumes }),
+  saveChannelVolume:      (channel, volume) => set(s => ({ channelVolumes: { ...s.channelVolumes, [channel.toLowerCase()]: volume } })),
+  clearChannelVolumes:    () => set({ channelVolumes: {} }),
   setDefaultQuality:      (defaultQuality) => set({ defaultQuality }),
   setLocale:              (locale) => set({ locale }),
   setStreamlinkStatus:    (streamlinkStatus) => set({ streamlinkStatus }),
@@ -166,4 +177,5 @@ export const uiStore = create<UiState>((set, get) => ({
     const { saveQualityState, streamQualities, defaultQuality } = get();
     return saveQualityState ? (streamQualities[channel] ?? defaultQuality) : defaultQuality;
   },
+  getSavedVolume:         (channel, fallback = 1) => get().channelVolumes[channel.toLowerCase()] ?? fallback,
 }));

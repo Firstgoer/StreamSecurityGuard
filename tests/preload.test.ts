@@ -48,8 +48,8 @@ describe('preload push events', () => {
     api.onPrefsInit(cb);
     const [channel, wrapper] = (ipcRenderer.on as jest.Mock).mock.calls[0];
     expect(channel).toBe(IPC.PREFS_INIT);
-    wrapper({}, { audioMode: 'multi' }, [], {}, '1.0.0', true);
-    expect(cb).toHaveBeenCalledWith({ audioMode: 'multi' }, [], {}, '1.0.0', true);
+    wrapper({}, { audioMode: 'multi' }, [], {}, '1.0.0', true, { xqc: 0.5 });
+    expect(cb).toHaveBeenCalledWith({ audioMode: 'multi' }, [], {}, '1.0.0', true, { xqc: 0.5 });
   });
 });
 
@@ -66,6 +66,13 @@ describe('preload invokes', () => {
     (ipcRenderer.invoke as jest.Mock).mockResolvedValueOnce(result);
     await expect(api.checkForUpdates()).resolves.toBe(result);
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.CHECK_FOR_UPDATES);
+  });
+
+  it('setChannelVolume and clearChannelVolumes go through their IPC channels', async () => {
+    await api.setChannelVolume('xqc', 0.4);
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.SET_CHANNEL_VOLUME, 'xqc', 0.4);
+    await api.clearChannelVolumes();
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.CLEAR_CHANNEL_VOLUMES);
   });
 
   it('installUpdate asks main to quit and install', async () => {

@@ -22,7 +22,8 @@ export function freeTiles(preferred: number | null): number[] {
 }
 
 /**
- * Start `channels` in the free tiles (see freeTiles), each muted, with its remembered quality.
+ * Start `channels` in the free tiles (see freeTiles), each muted, with its remembered quality
+ * and volume.
  * Channels beyond the free tiles are skipped. Returns how many were added. Never changes the
  * main tile and pauses nothing.
  */
@@ -33,7 +34,7 @@ export function addChannels(channels: readonly string[], preferred: number | nul
     const idx = tiles[j];
     const name = channels[j];
     const quality = uiStore.getState().getSavedQuality(name);
-    streamsStore.getState().setChannel(idx, name, quality);
+    streamsStore.getState().setChannel(idx, name, quality, uiStore.getState().getSavedVolume(name));
     audioStore.getState().muteSlot(idx);
     window.electronAPI.addStream(idx, name, quality);
   }

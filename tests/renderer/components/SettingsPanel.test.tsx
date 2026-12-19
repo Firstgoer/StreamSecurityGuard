@@ -30,6 +30,7 @@ beforeEach(() => {
     savePauseState:              true,
     saveQualityState:            true,
     streamQualities:             {},
+    channelVolumes:              {},
     defaultQuality:              'best',
     hardwareAcceleration:        true,
     appliedHardwareAcceleration: true,
@@ -60,6 +61,7 @@ beforeEach(() => {
   mockElectronAPI.setHardwareAcceleration.mockResolvedValue(undefined);
   mockElectronAPI.setDefaultQuality.mockResolvedValue(undefined);
   mockElectronAPI.clearStreamQualities.mockResolvedValue(undefined);
+  mockElectronAPI.clearChannelVolumes.mockResolvedValue(undefined);
   mockElectronAPI.setSavePauseState.mockResolvedValue(undefined);
   mockElectronAPI.setSaveQualityState.mockResolvedValue(undefined);
   mockElectronAPI.setLocale.mockResolvedValue(undefined);
@@ -454,7 +456,7 @@ describe('SettingsPanel', () => {
     uiStore.setState({ streamQualities: { xqc: '720p60' as const } });
     render(<SettingsPanel />);
 
-    const clearBtn = await screen.findByRole('button', { name: /clear all/i });
+    const clearBtn = await screen.findByRole('button', { name: 'Clear all' });
     await user.click(clearBtn);
 
     await waitFor(() => {
@@ -491,14 +493,62 @@ describe('SettingsPanel', () => {
       ],
     });
     render(<SettingsPanel />);
-    expect(screen.getByText('Applies to newly opened streams')).toBeInTheDocument();
+    expect(screen.getAllByText('Applies to newly opened streams')).toHaveLength(2);
 
-    await user.click(await screen.findByRole('button', { name: /clear all/i }));
+    await user.click(await screen.findByRole('button', { name: 'Clear all' }));
 
     await waitFor(() => expect(mockElectronAPI.clearStreamQualities).toHaveBeenCalledTimes(1));
     expect(uiStore.getState().streamQualities).toEqual({});
     expect(mockElectronAPI.refreshStream).not.toHaveBeenCalled();
     expect(streamsStore.getState().slots[0].quality).toBe('720p60');
+    expect(streamsStore.getState().slots[0].status).toBe('playing');
+  });
+
+  it('saved-volume row under Audio: counts the remembered channels per locale', () => {
+    uiStore.setState({ channelVolumes: { xqc: 0.5 } });
+    const { unmount } = render(<SettingsPanel />);
+    expect(screen.getByText('Saved volume')).toBeInTheDocument();
+    const clear = screen.getByRole('button', { name: 'Clear all saved volumes' });
+    expect(clear).toHaveTextContent('Clear all');
+    expect(clear).toHaveAttribute('title', 'Clear all saved volumes');
+    expect(clear).not.toBeDisabled();
+    expect(clear.style.whiteSpace).toBe('nowrap');
+    // The quality row (nothing saved) shows its own count.
+    expect(screen.getByText('0 saved')).toBeInTheDocument();
+    expect(screen.getByText('1 saved')).toBeInTheDocument();
+    unmount();
+
+    uiStore.setState({ locale: 'ru', channelVolumes: { a: 1, b: 0.2 } });
+    render(<SettingsPanel />);
+    expect(screen.getByText('Сохранённая громкость')).toBeInTheDocument();
+    expect(screen.getByText('2 стрима')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Очистить всю сохранённую громкость' })).toHaveTextContent('Очистить всё');
+  });
+
+  it('saved-volume Clear all is disabled with nothing saved', () => {
+    render(<SettingsPanel />);
+    expect(screen.getByRole('button', { name: 'Clear all saved volumes' })).toBeDisabled();
+  });
+
+  it('saved-volume Clear all forgets volumes only; playing streams keep theirs', async () => {
+    const user = userEvent.setup();
+    uiStore.setState({ channelVolumes: { xqc: 0.3 }, streamQualities: { xqc: '720p60' as const } });
+    streamsStore.setState({
+      slots: [
+        { channel: 'xqc', quality: '720p60', volume: 0.3, delay: null, status: 'playing', availableQualities: null },
+        emptySlot(1), emptySlot(2), emptySlot(3),
+      ],
+    });
+    render(<SettingsPanel />);
+    await user.click(screen.getByRole('button', { name: 'Clear all saved volumes' }));
+
+    await waitFor(() => expect(uiStore.getState().channelVolumes).toEqual({}));
+    expect(mockElectronAPI.clearChannelVolumes).toHaveBeenCalledTimes(1);
+    expect(mockElectronAPI.clearStreamQualities).not.toHaveBeenCalled();
+    expect(uiStore.getState().streamQualities).toEqual({ xqc: '720p60' });
+    expect(mockElectronAPI.setVolume).not.toHaveBeenCalled();
+    expect(mockElectronAPI.refreshStream).not.toHaveBeenCalled();
+    expect(streamsStore.getState().slots[0].volume).toBe(0.3);
     expect(streamsStore.getState().slots[0].status).toBe('playing');
   });
 

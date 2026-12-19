@@ -4,6 +4,7 @@ import { streamsStore } from '../store/streams-store';
 import { uiStore } from '../store/ui-store';
 import { magnifierRect } from '../layout/compute-layout';
 import { syncAllMutes } from './audio';
+import { rememberChannelVolume } from './channel-volume';
 
 import type { ElectronAPI } from '../../preload';
 declare const window: Window & { electronAPI: ElectronAPI };
@@ -48,11 +49,13 @@ export function refreshTile(slot: number): void {
   window.electronAPI.refreshStream(slot, s.channel, s.quality);
 }
 
-/** Set a tile's volume (slider), clamped to 0–1. */
+/** Set a tile's volume (slider), clamped to 0–1, and remember it for the tile's channel. */
 export function setTileVolume(slot: number, volume: number): void {
   const v = Math.round(Math.min(1, Math.max(0, volume)) * 100) / 100;
   streamsStore.getState().setVolume(slot, v);
   window.electronAPI.setVolume(slot, v);
+  const channel = streamsStore.getState().slots[slot]?.channel;
+  if (channel) rememberChannelVolume(channel, v);
 }
 
 /** Nudge a tile's volume by `delta` (+ / − keys). */
