@@ -9,7 +9,7 @@ const DEFAULTS: StoredData = {
   auth: null,
   lastSession: null,
   presets: [],
-  preferences: { chatPanelOpen: false, defaultQuality: 'best', audioMode: 'multi', lowLatency: false, savePauseState: true, saveQualityState: true, hardwareAcceleration: true, alwaysOnTop: false },
+  preferences: { chatPanelOpen: false, defaultQuality: 'best', audioMode: 'multi', lowLatency: false, catchUp: true, savePauseState: true, saveQualityState: true, hardwareAcceleration: true, alwaysOnTop: false },
   streamQualities: {},
   windowBounds: null,
 };
@@ -109,6 +109,9 @@ export class SessionStore {
   }
   setLowLatency(enabled: boolean): void {
     this.store.set('preferences', { ...this.getPreferences(), lowLatency: enabled });
+  }
+  setCatchUp(enabled: boolean): void {
+    this.store.set('preferences', { ...this.getPreferences(), catchUp: enabled });
   }
   setChatPanelOpen(open: boolean): void {
     this.store.set('preferences', { ...this.getPreferences(), chatPanelOpen: open });

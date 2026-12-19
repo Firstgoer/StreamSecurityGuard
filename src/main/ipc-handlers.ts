@@ -169,15 +169,15 @@ export function registerIpcHandlers(
     const view = wcm.createView(slotIndex);
     if (!quietStart.delete(slotIndex)) ui.send(IPC.STREAM_STATUS, slotIndex, 'loading');
     try {
-      const { lowLatency } = store.getPreferences();
+      const { lowLatency, catchUp = true } = store.getPreferences();
       const url = await slm.getHlsUrl(channel, quality, lowLatency, slotIndex);
       if (streamGeneration.get(slotIndex) !== gen) return;
       const send = () => {
         // A swap, removal or newer start since: this view is no longer the slot's.
         if (streamGeneration.get(slotIndex) !== gen) return;
         starting.delete(slotIndex);
-        // The player reads lowLatency for its hls.js config (stream-view/hls-config.ts).
-        wcm.sendToView(slotIndex, IPC.PLAYER_LOAD, url, { lowLatency });
+        // The player turns these into its hls.js config (stream-view/hls-config.ts).
+        wcm.sendToView(slotIndex, IPC.PLAYER_LOAD, url, { lowLatency, catchUp });
       };
       if (view.webContents.isLoading()) {
         view.webContents.once('did-finish-load', send);
@@ -317,6 +317,11 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.SET_DEFAULT_QUALITY, (_e, q: Quality) => store.setDefaultQuality(q));
   ipcMain.handle(IPC.SET_AUDIO_MODE, (_e, mode: 'multi' | 'single') => store.setAudioMode(mode));
   ipcMain.handle(IPC.SET_LOW_LATENCY, (_e, enabled: boolean) => store.setLowLatency(enabled));
+  // hls.js reads its catch-up rate on every timeupdate, so playing streams switch right away.
+  ipcMain.handle(IPC.SET_CATCH_UP, (_e, enabled: boolean) => {
+    store.setCatchUp(enabled);
+    wcm.sendToAll(IPC.PLAYER_CATCH_UP, enabled);
+  });
   ipcMain.handle(IPC.SET_STREAM_QUALITY, (_e, channel: string, quality: Quality) => store.setStreamQuality(channel, quality));
   ipcMain.handle(IPC.CLEAR_STREAM_QUALITIES, () => store.clearStreamQualities());
   ipcMain.handle(IPC.SET_SAVE_PAUSE_STATE, (_e, enabled: boolean) => store.setSavePauseState(enabled));

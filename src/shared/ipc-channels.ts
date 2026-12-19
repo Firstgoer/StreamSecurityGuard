@@ -26,6 +26,7 @@ export const IPC = {
   SET_DEFAULT_QUALITY:    'prefs:set-default-quality',
   SET_AUDIO_MODE:         'prefs:set-audio-mode',
   SET_LOW_LATENCY:        'prefs:set-low-latency',
+  SET_CATCH_UP:           'prefs:set-catch-up',
   SET_STREAM_QUALITY:     'prefs:set-stream-quality',
   CLEAR_STREAM_QUALITIES: 'prefs:clear-stream-qualities',
   SET_SAVE_PAUSE_STATE:   'prefs:set-save-pause-state',
@@ -71,6 +72,7 @@ export const IPC = {
   PLAYER_PAUSE:        'player:pause',
   PLAYER_RESUME:       'player:resume',
   PLAYER_STATS_TOGGLE: 'player:stats-toggle',
+  PLAYER_CATCH_UP:     'player:catch-up',
 
   // Stream view → Main
   PLAYER_DELAY_REPORT:  'player:delay-report',

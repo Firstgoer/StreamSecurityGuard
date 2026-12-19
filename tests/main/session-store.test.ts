@@ -97,6 +97,14 @@ describe('SessionStore', () => {
     expect(store.getPreferences().audioMode).toBe('single');
   });
 
+  it('catchUp defaults to true and setCatchUp persists it', () => {
+    const store = setupStore();
+    expect(store.getPreferences().catchUp).toBe(true);
+    store.setCatchUp(false);
+    expect(store.getPreferences().catchUp).toBe(false);
+    expect(store.getPreferences().lowLatency).toBe(false);
+  });
+
   it('setLowLatency persists to preferences', () => {
     const store = setupStore();
     store.setLowLatency(true);

@@ -93,6 +93,11 @@ export class WebContentsManager {
     }
   }
 
+  /** Sends to every slot's view. */
+  sendToAll(channel: string, ...args: unknown[]): void {
+    for (const [idx] of this.views) this.sendToView(idx, channel, ...args);
+  }
+
   pauseAll(): void {
     for (const [idx] of this.views) this.sendToView(idx, IPC.PLAYER_PAUSE);
   }

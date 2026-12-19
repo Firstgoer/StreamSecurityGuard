@@ -85,6 +85,8 @@ export const ru: LocaleTranslations = {
   settings_audioSingle: 'Соло',
   settings_lowLatency: 'Низкая задержка',
   settings_lowLatencyHint: 'Применится к стримам после перезагрузки',
+  settings_catchUp: 'Догонять эфир',
+  settings_catchUpHint: 'После подвисания стрим идёт чуть быстрее, пока не вернётся к эфиру',
   settings_hardwareAccel:     'Аппаратное ускорение',
   settings_hardwareAccelHint: 'Требуется перезапуск.',
   settings_restartRequired:   'Для применения требуется перезапуск.',

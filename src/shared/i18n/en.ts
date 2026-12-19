@@ -78,6 +78,8 @@ export const en = {
   settings_audioSingle: 'Single',
   settings_lowLatency: 'Low latency',
   settings_lowLatencyHint: 'Restart streams to apply',
+  settings_catchUp: 'Catch up to live',
+  settings_catchUpHint: 'Plays slightly faster after a stall until the stream is back near live',
   settings_hardwareAccel:     'Hardware acceleration',
   settings_hardwareAccelHint: 'Requires restart to apply.',
   settings_restartRequired:   'Restart required to apply.',

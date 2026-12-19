@@ -25,6 +25,7 @@ beforeEach(() => {
     deviceLogin:                 null,
     loginFailed:                 false,
     lowLatency:                  false,
+    catchUp:                     true,
     savePauseState:              true,
     saveQualityState:            true,
     streamQualities:             {},
@@ -365,6 +366,27 @@ describe('SettingsPanel', () => {
     await waitFor(() => {
       expect(mockElectronAPI.setLowLatency).toHaveBeenCalledWith(true);
     });
+  });
+
+  it('catch-up switch is on by default, with its hint, and turning it off calls setCatchUp(false)', async () => {
+    const user = userEvent.setup();
+    render(<SettingsPanel />);
+    const sw = screen.getByRole('switch', { name: 'Catch up to live' });
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('Plays slightly faster after a stall until the stream is back near live')).toBeInTheDocument();
+    await user.click(sw);
+    expect(uiStore.getState().catchUp).toBe(false);
+    expect(mockElectronAPI.setCatchUp).toHaveBeenCalledWith(false);
+    expect(screen.getByRole('switch', { name: 'Catch up to live' })).toHaveAttribute('aria-checked', 'false');
+    await user.click(screen.getByRole('switch', { name: 'Catch up to live' }));
+    expect(mockElectronAPI.setCatchUp).toHaveBeenLastCalledWith(true);
+  });
+
+  it('catch-up switch in Russian', () => {
+    uiStore.setState({ locale: 'ru', catchUp: false } as any);
+    render(<SettingsPanel />);
+    expect(screen.getByRole('switch', { name: 'Догонять эфир' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText('После подвисания стрим идёт чуть быстрее, пока не вернётся к эфиру')).toBeInTheDocument();
   });
 
   it('toggling hardware acceleration switch calls setHardwareAcceleration', async () => {

@@ -3,7 +3,7 @@ import '../shared/renderer-logger';
 import Hls, { type Loader, type LoaderContext, type LoaderCallbacks, type LoaderConfiguration, type LoaderStats } from 'hls.js';
 import { HlsRecoveryPolicy } from './hls-recovery';
 import { computeDelay } from './delay';
-import { hlsConfig } from './hls-config';
+import { hlsConfig, catchUpRate } from './hls-config';
 import { computeFps, type FrameSample } from './fps';
 import type { PlayerLoadOptions, StreamStats } from '../shared/types';
 // hls.js exports `Events` and `isSupported` as ES named exports in its .mjs
@@ -22,6 +22,7 @@ interface StreamAPI {
   onResume: (cb: () => void) => void;
   onVolume: (cb: (volume: number) => void) => void;
   onStatsEnabled: (cb: (enabled: boolean) => void) => void;
+  onCatchUp: (cb: (enabled: boolean) => void) => void;
   reportDelay:  (delay: number) => void;
   reportStatus: (status: string) => void;
   reportStats:  (stats: StreamStats) => void;
@@ -109,6 +110,8 @@ let delayInterval: ReturnType<typeof setInterval> | null = null;
 let statsInterval: ReturnType<typeof setInterval> | null = null;
 // Paused by main (the user or edit mode): a recovered player must not start playing by itself.
 let pausedByMain = false;
+// How the current stream plays (from PLAYER_LOAD; catchUp also from PLAYER_CATCH_UP).
+const tuning: PlayerLoadOptions = { lowLatency: false, catchUp: true };
 // The previous frame-counter reading, for fps; null right after a (re)start.
 let lastFrames: FrameSample | null = null;
 
@@ -161,7 +164,8 @@ function loadUrl(url: string, options?: PlayerLoadOptions) {
   console.log('[player] loading');
 
   if (isSupported()) {
-    hls = new Hls(hlsConfig(options?.lowLatency ?? false, IpcLoader));
+    if (options) Object.assign(tuning, options);
+    hls = new Hls(hlsConfig(tuning, IpcLoader));
 
     // Register listeners BEFORE loadSource/attachMedia so we don't miss
     // events fired during the bootstrap chain.
@@ -217,6 +221,14 @@ window.streamAPI.onResume(() => {
   pausedByMain = false;
   video.style.filter = '';
   if (video.src) video.play().catch((err: unknown) => { console.error('[player] resume failed:', err); });
+});
+window.streamAPI.onCatchUp((enabled) => {
+  tuning.catchUp = enabled;
+  if (!hls) return;
+  // hls.js's latency controller reads this on every timeupdate, so it takes effect at once.
+  hls.config.maxLiveSyncPlaybackRate = catchUpRate(tuning);
+  // At rate 1 hls.js stops adjusting and would leave a sped-up video as it is.
+  if (!enabled && video.playbackRate > 1) video.playbackRate = 1;
 });
 window.streamAPI.onStatsEnabled((enabled) => {
   if (enabled) {
