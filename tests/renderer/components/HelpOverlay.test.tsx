@@ -54,13 +54,13 @@ describe('HelpOverlay', () => {
   it('shows single-mode M key description when mode=single', () => {
     audioStore.setState({ mode: 'single' });
     render(<HelpOverlay />);
-    expect(screen.getByText('Set audio source (focused tile, else main)')).toBeInTheDocument();
+    expect(screen.getByText('Set audio source (focused stream, else main)')).toBeInTheDocument();
   });
 
   it('shows multi-mode M key description when mode=multi', () => {
     audioStore.setState({ mode: 'multi' });
     render(<HelpOverlay />);
-    expect(screen.getByText('Toggle mute (focused tile, else main)')).toBeInTheDocument();
+    expect(screen.getByText('Toggle mute (focused stream, else main)')).toBeInTheDocument();
   });
 
   it('close button calls setHelpOpen(false)', () => {
@@ -90,24 +90,24 @@ describe('HelpOverlay', () => {
   it('lists the tile-selection keys and the trackpad mute button', () => {
     render(<HelpOverlay />);
     expect(screen.getByText('1–9, 0')).toBeInTheDocument();
-    expect(screen.getByText('Make tile 1–9 (0 = tile 10) main')).toBeInTheDocument();
+    expect(screen.getByText('Make stream 1–9 main (0 = stream 10)')).toBeInTheDocument();
     expect(screen.getByText('← ↑ → ↓')).toBeInTheDocument();
     expect(screen.getByText('Enter')).toBeInTheDocument();
-    expect(screen.getByText('Speaker button on a tile (hover)')).toBeInTheDocument();
+    expect(screen.getByText('Speaker button on a stream (hover)')).toBeInTheDocument();
   });
 
   it('labels the close button and translates the new rows into Russian', () => {
     uiStore.setState({ locale: 'ru' });
     render(<HelpOverlay />);
     expect(screen.getByRole('button', { name: 'Закрыть' })).toHaveAttribute('title', 'Закрыть');
-    expect(screen.getByText('Сделать главным слот 1–9 (0 = слот 10)')).toBeInTheDocument();
+    expect(screen.getByText('Сделать главным стрим 1–9 (0 = стрим 10)')).toBeInTheDocument();
     expect(screen.getByText('Мышь / тачпад')).toBeInTheDocument();
   });
 
   it('renders mouse action rows', () => {
     render(<HelpOverlay />);
-    expect(screen.getByText('Click secondary tile')).toBeInTheDocument();
-    expect(screen.getByText('Double-click main tile')).toBeInTheDocument();
+    expect(screen.getByText('Click a background stream')).toBeInTheDocument();
+    expect(screen.getByText('Double-click the main stream')).toBeInTheDocument();
   });
 });
 
@@ -125,8 +125,8 @@ describe('HelpOverlay layout', () => {
 
   it('puts the mouse action chip before its description, like the keyboard column', () => {
     render(<HelpOverlay />);
-    const chip = screen.getByText('Click secondary tile');
-    expect(chip.nextElementSibling).toHaveTextContent('Make it the main tile');
+    const chip = screen.getByText('Click a background stream');
+    expect(chip.nextElementSibling).toHaveTextContent('Make it the main stream');
     expect(chip.previousElementSibling).toBeNull();
   });
 
@@ -141,6 +141,6 @@ describe('HelpOverlay layout', () => {
   it('names the secondary tile in the Russian middle-click row', () => {
     uiStore.setState({ locale: 'ru' });
     render(<HelpOverlay />);
-    expect(screen.getByText('Средняя кнопка мыши на второстепенном')).toBeInTheDocument();
+    expect(screen.getByText('Средняя кнопка мыши на фоновом стриме')).toBeInTheDocument();
   });
 });

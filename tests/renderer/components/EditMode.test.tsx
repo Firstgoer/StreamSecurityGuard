@@ -353,7 +353,7 @@ describe('EditMode text and size', () => {
     layoutStore.setState({ slotCount: 2 });
     streamsStore.setState({ slots: [filledSlot(0, 'xqc'), emptySlot(1)] });
     render(<EditMode />);
-    expect(screen.getByText('2 слота')).toBeInTheDocument();
+    expect(screen.getByText('2 места')).toBeInTheDocument();
     expect(screen.getByText('Активных: 1 из 2')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Переместить место 1 ниже' })).toBeInTheDocument();
   });

@@ -45,7 +45,7 @@ beforeEach(() => {
 describe('StreamSlot accessibility', () => {
   it('names the tile and every hover control, with matching tooltips', () => {
     render(<StreamSlot slotIndex={0} bounds={bounds} isMain />);
-    const tile = screen.getByRole('group', { name: 'Tile 1: xqc (main)' });
+    const tile = screen.getByRole('group', { name: 'Stream 1: xqc (main)' });
     expect(tile).toHaveAttribute('tabindex', '0');
     fireEvent.mouseEnter(tile);
     for (const name of ['Back to grid (D)', 'Mute', 'Toggle chat (C)', 'Pause', 'Refresh stream', 'Quality']) {
@@ -58,7 +58,7 @@ describe('StreamSlot accessibility', () => {
       <StreamSlot slotIndex={1} bounds={bounds} isMain={false} />
       <StreamSlot slotIndex={2} bounds={bounds} isMain={false} />
     </>);
-    expect(screen.getByRole('group', { name: 'Tile 2: shroud' })).toHaveAttribute(
+    expect(screen.getByRole('group', { name: 'Stream 2: shroud' })).toHaveAttribute(
       'title', 'Click: make main · Hold right-click: quick look · Middle-click: mute');
     // An empty tile is a button that opens Add stream for itself.
     expect(screen.getByRole('button', { name: 'Add stream to tile 3' })).toHaveAttribute('title', 'Add stream to tile 3');
@@ -76,7 +76,7 @@ describe('StreamSlot accessibility', () => {
   it('translates labels into Russian', () => {
     uiStore.setState({ locale: 'ru' });
     render(<StreamSlot slotIndex={0} bounds={bounds} isMain />);
-    const tile = screen.getByRole('group', { name: 'Слот 1: xqc (главный)' });
+    const tile = screen.getByRole('group', { name: 'Стрим 1: xqc (главный)' });
     fireEvent.mouseEnter(tile);
     expect(screen.getByRole('button', { name: 'Выключить звук' })).toHaveAttribute('title', 'Выключить звук');
     expect(screen.getByRole('button', { name: 'Качество' })).toBeInTheDocument();
@@ -190,7 +190,7 @@ describe('EditMode accessibility', () => {
     uiStore.setState({ locale: 'ru' });
     render(<EditMode />);
     expect(screen.getByRole('button', { name: 'Удалить xqc' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Добавить стрим в слот 3' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Добавить стрим на место 3' })).toBeInTheDocument();
   });
 });
 
