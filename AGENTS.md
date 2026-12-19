@@ -120,6 +120,10 @@ Touches up to 9 files in order:
 8. `src/renderer/App.tsx` — wire in `onPrefsInit` callback
 9. `src/renderer/components/SettingsPanel.tsx` — UI control
 
+Window-level preferences are applied by main at startup in `createWindow` (e.g. `alwaysOnTop`, toggled by the top bar pin; its setter is the existing `SET_ALWAYS_ON_TOP` channel, which applies and persists).
+
+The top bar shows only stream counts and update states that need or report something (download progress, "Restart to update", streamlink updating, failure link). App/streamlink versions and release links live in Settings → About.
+
 Note: `PREFS_INIT` arrives before `loadSession` resolves in practice, so reading uiStore inside `loadSession.then()` for prefs set by `onPrefsInit` is safe.
 
 ### Changing slot count

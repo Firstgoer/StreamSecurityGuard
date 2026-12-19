@@ -10,6 +10,7 @@ import { uiStore } from '../../../src/renderer/store/ui-store';
 import { layoutStore } from '../../../src/renderer/store/layout-store';
 import { streamsStore } from '../../../src/renderer/store/streams-store';
 import { audioStore } from '../../../src/renderer/store/audio-store';
+import { en } from '../../../src/shared/i18n/en';
 
 function emptySlot(_i: number) {
   return { channel: null, quality: 'best' as const, volume: 1, delay: null, status: 'empty' as const, availableQualities: null };
@@ -65,7 +66,7 @@ beforeEach(() => {
 describe('SettingsPanel', () => {
   it('renders the preset name input', () => {
     render(<SettingsPanel />);
-    expect(screen.getByPlaceholderText(/list name/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/save current as/i)).toBeInTheDocument();
   });
 
   it('save preset with empty name is a no-op — savePreset not called', async () => {
@@ -75,13 +76,15 @@ describe('SettingsPanel', () => {
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     expect(mockElectronAPI.savePreset).not.toHaveBeenCalled();
+    await user.type(screen.getByPlaceholderText(/save current as/i), '{Enter}');
+    expect(mockElectronAPI.savePreset).not.toHaveBeenCalled();
   });
 
   it('save preset with a name calls electronAPI.savePreset', async () => {
     const user = userEvent.setup();
     render(<SettingsPanel />);
 
-    await user.type(screen.getByPlaceholderText(/list name/i), 'Morning');
+    await user.type(screen.getByPlaceholderText(/save current as/i), 'Morning');
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => {
@@ -97,16 +100,13 @@ describe('SettingsPanel', () => {
     expect(await screen.findByText('Evening')).toBeInTheDocument();
   });
 
-  it('clicking preset name shows confirm bar, then clicking Load applies the stored preset', async () => {
+  it('clicking a preset name loads it right away and closes settings', async () => {
     const user = userEvent.setup();
     uiStore.setState({ presets: [{ name: 'TestPreset', streams: [], slotCount: 4 }], settingsOpen: true });
     render(<SettingsPanel />);
 
-    // Click the preset name button to show confirm bar
+    // One click loads: no confirmation step.
     await user.click(await screen.findByText('TestPreset'));
-    // Confirm bar appears with a Load button
-    const loadBtn = await screen.findByRole('button', { name: /^load$/i });
-    await user.click(loadBtn);
 
     await waitFor(() => {
       expect(mockElectronAPI.setSlotCount).toHaveBeenCalledWith(expect.any(Object), []);
@@ -128,6 +128,7 @@ describe('SettingsPanel', () => {
     // Last button in the row is the Trash2 (danger) icon
     const deleteBtn = buttons[buttons.length - 1] as HTMLElement;
     await user.click(deleteBtn);
+    await user.click(screen.getByRole('button', { name: 'Yes' }));
 
     await waitFor(() => {
       expect(mockElectronAPI.deletePreset).toHaveBeenCalledWith('OldPreset');
@@ -141,7 +142,7 @@ describe('SettingsPanel', () => {
     const user = userEvent.setup();
     render(<SettingsPanel />);
 
-    const input = screen.getByPlaceholderText(/list name/i);
+    const input = screen.getByPlaceholderText(/save current as/i);
     await user.type(input, 'Evening{Enter}');
 
     await waitFor(() => {
@@ -155,45 +156,36 @@ describe('SettingsPanel', () => {
     render(<SettingsPanel />);
 
     await user.click(await screen.findByText('P'));
-    const loadBtn = await screen.findByRole('button', { name: /^load$/i });
-    await user.click(loadBtn);
 
     await waitFor(() => {
       expect(mockElectronAPI.addStream).toHaveBeenCalledWith(0, 'xqc', expect.any(String));
     });
   });
 
-  it('loading a preset that was deleted meanwhile is a no-op', async () => {
-    const user = userEvent.setup();
-    uiStore.setState({ presets: [{ name: 'Q', streams: [], slotCount: 4 }] });
-    render(<SettingsPanel />);
-
-    await user.click(await screen.findByText('Q'));
-    const loadBtn = await screen.findByRole('button', { name: /^load$/i });
-    act(() => { uiStore.setState({ presets: [] }); });
-    await user.click(loadBtn);
-
-    await waitFor(() => {
-      expect(mockElectronAPI.setSlotCount).not.toHaveBeenCalled();
-    });
-  });
-
-  it('clicking X in confirm bar cancels load', async () => {
+  it('delete asks inline on the row; No keeps the list', async () => {
     const user = userEvent.setup();
     uiStore.setState({ presets: [{ name: 'C', streams: [], slotCount: 4 }] });
     render(<SettingsPanel />);
 
+    await user.click(screen.getByRole('button', { name: 'Delete list' }));
+    expect(mockElectronAPI.deletePreset).not.toHaveBeenCalled();
+    expect(screen.getByText('Delete?')).toBeInTheDocument();
+    // The list name stays visible on the confirming row.
+    expect(screen.getByText('C')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'No' }));
+    expect(screen.queryByText('Delete?')).not.toBeInTheDocument();
+    expect(mockElectronAPI.deletePreset).not.toHaveBeenCalled();
+    expect(uiStore.getState().presets).toHaveLength(1);
+  });
+
+  it('there is no load confirmation bar', async () => {
+    const user = userEvent.setup();
+    uiStore.setState({ presets: [{ name: 'C', streams: [], slotCount: 4 }] });
+    render(<SettingsPanel />);
     await user.click(await screen.findByText('C'));
-    // confirm bar visible
-    expect(await screen.findByRole('button', { name: /^load$/i })).toBeInTheDocument();
-
-    // click X to cancel
-    // Find the X button in the confirm bar area
-    const confirmBar = screen.getByRole('button', { name: /^load$/i }).closest('div')!;
-    const xBtn = Array.from(confirmBar.querySelectorAll('button')).pop()!;
-    await user.click(xBtn);
-
     expect(screen.queryByRole('button', { name: /^load$/i })).not.toBeInTheDocument();
+    expect(mockElectronAPI.setSlotCount).toHaveBeenCalled();
   });
 
   it('update preset (Save icon) calls electronAPI.savePreset with current streams', async () => {
@@ -430,23 +422,25 @@ describe('SettingsPanel', () => {
     });
   });
 
-  it('clear qualities button refreshes active streams', async () => {
+  it('clear all forgets saved qualities but never restarts playing streams', async () => {
     const user = userEvent.setup();
-    uiStore.setState({ streamQualities: { xqc: '720p60' as const } });
+    uiStore.setState({ streamQualities: { xqc: '720p60' as const }, defaultQuality: '360p' });
     streamsStore.setState({
       slots: [
-        { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
+        { channel: 'xqc', quality: '720p60', volume: 1, delay: null, status: 'playing', availableQualities: null },
         emptySlot(1), emptySlot(2), emptySlot(3),
       ],
     });
     render(<SettingsPanel />);
+    expect(screen.getByText('Applies to streams you open next')).toBeInTheDocument();
 
-    const clearBtn = await screen.findByRole('button', { name: /clear all/i });
-    await user.click(clearBtn);
+    await user.click(await screen.findByRole('button', { name: /clear all/i }));
 
-    await waitFor(() => {
-      expect(mockElectronAPI.refreshStream).toHaveBeenCalledWith(0, 'xqc', expect.any(String));
-    });
+    await waitFor(() => expect(mockElectronAPI.clearStreamQualities).toHaveBeenCalledTimes(1));
+    expect(uiStore.getState().streamQualities).toEqual({});
+    expect(mockElectronAPI.refreshStream).not.toHaveBeenCalled();
+    expect(streamsStore.getState().slots[0].quality).toBe('720p60');
+    expect(streamsStore.getState().slots[0].status).toBe('playing');
   });
 
   it('toggling savePauseState switch calls setSavePauseState', async () => {
@@ -467,7 +461,7 @@ describe('SettingsPanel', () => {
     const user = userEvent.setup();
     render(<SettingsPanel />);
 
-    const qualLabel = screen.getByText(/save quality/i);
+    const qualLabel = screen.getByText(/remember quality/i);
     const row = qualLabel.closest('div')!;
     const switchEl = row.querySelector('div[style]') as HTMLElement;
     await user.click(switchEl);
@@ -608,6 +602,7 @@ describe('SettingsPanel', () => {
     const deleteRow = deleteTarget.closest('div')!;
     const buttons = Array.from(deleteRow.querySelectorAll('button'));
     await user.click(buttons[buttons.length - 1] as HTMLElement);
+    await user.click(screen.getByRole('button', { name: 'Yes' }));
 
     await waitFor(() => {
       expect(mockElectronAPI.deletePreset).toHaveBeenCalledWith('DeleteMe');
@@ -698,25 +693,6 @@ describe('SettingsPanel', () => {
     expect(mockElectronAPI.setDefaultQuality).toHaveBeenCalledWith('720p60');
   });
 
-  it('clear all reloads streams at the default quality', async () => {
-    const user = userEvent.setup();
-    uiStore.setState({ streamQualities: { xqc: '720p60' as const }, defaultQuality: '360p' });
-    streamsStore.setState({
-      slots: [
-        { channel: 'xqc', quality: '720p60', volume: 1, delay: null, status: 'playing', availableQualities: null },
-        emptySlot(1), emptySlot(2), emptySlot(3),
-      ],
-    });
-    render(<SettingsPanel />);
-
-    await user.click(await screen.findByRole('button', { name: /clear all/i }));
-
-    await waitFor(() => {
-      expect(mockElectronAPI.refreshStream).toHaveBeenCalledWith(0, 'xqc', '360p');
-    });
-    expect(streamsStore.getState().slots[0].quality).toBe('360p');
-  });
-
   it('loading a preset uses the default quality for channels without a saved one', async () => {
     const user = userEvent.setup();
     uiStore.setState({
@@ -727,7 +703,6 @@ describe('SettingsPanel', () => {
     render(<SettingsPanel />);
 
     await user.click(await screen.findByText('P'));
-    await user.click(await screen.findByRole('button', { name: /^load$/i }));
 
     await waitFor(() => {
       expect(mockElectronAPI.addStream).toHaveBeenCalledWith(1, 'shroud', '480p');
@@ -752,7 +727,6 @@ describe('SettingsPanel', () => {
     render(<SettingsPanel />);
 
     await user.click(await screen.findByText('P'));
-    await user.click(await screen.findByRole('button', { name: /^load$/i }));
 
     await waitFor(() => {
       expect(streamsStore.getState().slots.map(s => s.channel)).toEqual(['xqc', null, null, null]);
@@ -761,5 +735,148 @@ describe('SettingsPanel', () => {
     expect(mockElectronAPI.removeStream).toHaveBeenCalledWith(3);
     // Slot 2 was already empty; slot 0 is replaced by addStream.
     expect(mockElectronAPI.removeStream).toHaveBeenCalledTimes(2);
+  });
+
+  describe('lists (U5)', () => {
+    afterEach(() => jest.useRealTimers());
+
+    it('Save is disabled while the name is empty or blank', async () => {
+      const user = userEvent.setup();
+      render(<SettingsPanel />);
+      const save = screen.getByRole('button', { name: /^save$/i });
+      expect(save).toBeDisabled();
+      await user.type(screen.getByPlaceholderText(/save current as/i), '   ');
+      expect(save).toBeDisabled();
+      await user.type(screen.getByPlaceholderText(/save current as/i), 'x');
+      expect(save).toBeEnabled();
+    });
+
+    it('saving under an existing name asks inline first; Yes replaces it', async () => {
+      const user = userEvent.setup();
+      uiStore.setState({ presets: [{ name: 'Night', streams: ['old'], slotCount: 2 }] });
+      render(<SettingsPanel />);
+
+      await user.type(screen.getByPlaceholderText(/save current as/i), 'Night{Enter}');
+      expect(mockElectronAPI.savePreset).not.toHaveBeenCalled();
+      expect(screen.getByText('Replace "Night"?')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Yes' }));
+      await waitFor(() => expect(mockElectronAPI.savePreset).toHaveBeenCalledWith(expect.objectContaining({ name: 'Night', slotCount: 4 })));
+      expect(uiStore.getState().presets).toHaveLength(1);
+      expect(uiStore.getState().presets[0].slotCount).toBe(4);
+      expect(screen.queryByText('Replace "Night"?')).not.toBeInTheDocument();
+    });
+
+    it('No keeps the existing list; editing the name drops the question', async () => {
+      const user = userEvent.setup();
+      uiStore.setState({ presets: [{ name: 'Night', streams: [], slotCount: 2 }] });
+      render(<SettingsPanel />);
+      const input = screen.getByPlaceholderText(/save current as/i);
+
+      await user.type(input, 'Night');
+      await user.click(screen.getByRole('button', { name: /^save$/i }));
+      await user.click(screen.getByRole('button', { name: 'No' }));
+      expect(screen.queryByText('Replace "Night"?')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: /^save$/i }));
+      expect(screen.getByText('Replace "Night"?')).toBeInTheDocument();
+      await user.type(input, '2');
+      expect(screen.queryByText('Replace "Night"?')).not.toBeInTheDocument();
+      expect(mockElectronAPI.savePreset).not.toHaveBeenCalled();
+    });
+
+    it('Replace with current streams shows a brief checkmark', async () => {
+      jest.useFakeTimers();
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      uiStore.setState({ presets: [{ name: 'R', streams: [], slotCount: 2 }] });
+      render(<SettingsPanel />);
+
+      await user.click(screen.getByRole('button', { name: 'Replace list with current streams' }));
+      expect(await screen.findByRole('status', { name: 'Replaced' })).toBeInTheDocument();
+      act(() => { jest.advanceTimersByTime(1500); });
+      expect(screen.queryByRole('status', { name: 'Replaced' })).not.toBeInTheDocument();
+    });
+
+    it('the checkmark timer of a list does not clear another list\'s checkmark', async () => {
+      jest.useFakeTimers();
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      uiStore.setState({ presets: [{ name: 'A', streams: [], slotCount: 2 }, { name: 'B', streams: [], slotCount: 2 }] });
+      render(<SettingsPanel />);
+
+      const [replaceA] = screen.getAllByRole('button', { name: 'Replace list with current streams' });
+      await user.click(replaceA);
+      act(() => { jest.advanceTimersByTime(1000); });
+      // A now matches the current streams, so only B still has the button.
+      await user.click(screen.getByRole('button', { name: 'Replace list with current streams' }));
+      act(() => { jest.advanceTimersByTime(600); });
+      expect(screen.getByRole('status', { name: 'Replaced' })).toBeInTheDocument();
+    });
+  });
+
+  describe('layout (U13) and About (U18)', () => {
+    it('shows the sections in the agreed order', () => {
+      const { container } = render(<SettingsPanel />);
+      const titles = Array.from(container.querySelectorAll('section')).map(sec => sec.firstElementChild!.textContent);
+      expect(titles).toEqual([
+        en.settings_streams, en.settings_presets, en.settings_quality, en.settings_audio, en.settings_playback,
+        en.settings_onRestart, en.settings_account, en.settings_language, en.settings_about,
+      ]);
+    });
+
+    it('Streams has Edit streams and Import list', () => {
+      render(<SettingsPanel />);
+      expect(screen.getByRole('button', { name: /edit streams/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Import list' })).toBeInTheDocument();
+    });
+
+    it('explains the audio mode in one line', async () => {
+      const user = userEvent.setup();
+      render(<SettingsPanel />);
+      expect(screen.getByText(/any number of streams/)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Single' }));
+      expect(screen.getByText(/one stream plays sound/)).toBeInTheDocument();
+    });
+
+    it('About shows the app and streamlink versions', () => {
+      uiStore.setState({ appVersion: '1.2.3', streamlinkStatus: { available: true, version: '7.1.0' }, updateInfo: null });
+      render(<SettingsPanel />);
+      expect(screen.getByText('v1.2.3')).toBeInTheDocument();
+      expect(screen.getByText('7.1.0')).toBeInTheDocument();
+      expect(screen.queryByText(/available/)).not.toBeInTheDocument();
+    });
+
+    it('About shows placeholders before the versions are known, and Not found without streamlink', () => {
+      uiStore.setState({ appVersion: null, streamlinkStatus: null, updateInfo: null });
+      const { unmount } = render(<SettingsPanel />);
+      expect(screen.getAllByText('…')).toHaveLength(2);
+      unmount();
+      uiStore.setState({ streamlinkStatus: { available: false } });
+      render(<SettingsPanel />);
+      expect(screen.getByText('Not found')).toBeInTheDocument();
+    });
+
+    it('About links to the release pages of available updates and shows streamlink update progress', async () => {
+      const user = userEvent.setup();
+      uiStore.setState({
+        appVersion: '1.0.0',
+        streamlinkStatus: { available: true, version: '7.0.0', updating: true, progress: 30 },
+        updateInfo: {
+          app: { latestVersion: '1.1.0', releaseUrl: 'https://example.com/app' },
+          streamlink: { latestVersion: '7.1.0', releaseUrl: 'https://example.com/sl' },
+        },
+      });
+      render(<SettingsPanel />);
+      expect(screen.getByText('Updating Streamlink… 30%')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'v1.1.0 available' }));
+      expect(mockElectronAPI.openExternal).toHaveBeenCalledWith('https://example.com/app');
+      await user.click(screen.getByRole('button', { name: 'v7.1.0 available' }));
+      expect(mockElectronAPI.openExternal).toHaveBeenCalledWith('https://example.com/sl');
+    });
+
+    it('About shows 0% before the first streamlink progress event', () => {
+      uiStore.setState({ streamlinkStatus: { available: true, version: '7.0.0', updating: true }, updateInfo: null });
+      render(<SettingsPanel />);
+      expect(screen.getByText('Updating Streamlink… 0%')).toBeInTheDocument();
+    });
   });
 });
