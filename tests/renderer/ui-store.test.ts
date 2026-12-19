@@ -31,6 +31,15 @@ describe('uiStore hardwareAcceleration', () => {
   });
 });
 
+describe('uiStore alwaysOnTop', () => {
+  it('defaults to false and setAlwaysOnTop updates it', () => {
+    expect(uiStore.getState().alwaysOnTop).toBe(false);
+    uiStore.getState().setAlwaysOnTop(true);
+    expect(uiStore.getState().alwaysOnTop).toBe(true);
+    uiStore.getState().setAlwaysOnTop(false);
+  });
+});
+
 describe('uiStore locale', () => {
   it('defaults to en', () => {
     expect(uiStore.getState().locale).toBe('en');

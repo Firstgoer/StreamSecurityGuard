@@ -25,6 +25,7 @@ beforeEach(() => {
     updateFailed: false,
     dismissedUpdates: {},
     appVersion: null,
+    alwaysOnTop: false,
     locale: 'en',
   });
   streamsStore.setState({ slots: Array.from({ length: 4 }, (_, i) => emptySlot(i)) });
@@ -142,7 +143,7 @@ describe('TopBar', () => {
       updateProgress: 45,
     });
     render(<TopBar />);
-    expect(screen.getByText('downloading v1.1.0… 45%')).toBeInTheDocument();
+    expect(screen.getByText('Downloading update… 45%')).toBeInTheDocument();
     expect(screen.queryByTitle('App update available: v1.1.0')).not.toBeInTheDocument();
     expect(screen.queryByText('Restart to update')).not.toBeInTheDocument();
   });
@@ -153,17 +154,19 @@ describe('TopBar', () => {
       updateInfo: { app: { latestVersion: '1.1.0', releaseUrl: 'https://example.com' } },
     });
     render(<TopBar />);
-    expect(screen.getByText('downloading v1.1.0… 0%')).toBeInTheDocument();
+    expect(screen.getByText('Downloading update… 0%')).toBeInTheDocument();
   });
 
-  it('shows streamlink update badge when updateInfo.streamlink exists and not dismissed', () => {
+  it('keeps a streamlink release link out of the bar (it lives in Settings > About)', () => {
     uiStore.setState({
       streamlinkStatus: { available: true, version: '6.0.0' },
       updateInfo: { streamlink: { latestVersion: '6.1.0', releaseUrl: 'https://example.com/sl' } },
       dismissedUpdates: {},
     });
     render(<TopBar />);
-    expect(screen.getByTitle('Streamlink update available: v6.1.0')).toBeInTheDocument();
+    expect(screen.queryByTitle('Streamlink update available: v6.1.0')).not.toBeInTheDocument();
+    expect(screen.queryByText(/6\.1\.0/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument();
   });
 
   it('dismissed app update badge disappears when version matches dismissedUpdates.app', () => {
@@ -173,17 +176,7 @@ describe('TopBar', () => {
       dismissedUpdates: { app: '1.1.0' },
     });
     render(<TopBar />);
-    expect(screen.queryByText(/downloading v1\.1\.0/)).not.toBeInTheDocument();
-  });
-
-  it('dismissed streamlink update badge disappears when version matches dismissedUpdates.streamlink', () => {
-    uiStore.setState({
-      streamlinkStatus: { available: true, version: '6.0.0' },
-      updateInfo: { streamlink: { latestVersion: '6.1.0', releaseUrl: 'https://example.com/sl' } },
-      dismissedUpdates: { streamlink: '6.1.0' },
-    });
-    render(<TopBar />);
-    expect(screen.queryByTitle('Streamlink update available: v6.1.0')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Downloading update/)).not.toBeInTheDocument();
   });
 
   it('clicking dismiss on a downloading app update hides it', () => {
@@ -193,10 +186,10 @@ describe('TopBar', () => {
       updateProgress: 10,
     });
     render(<TopBar />);
-    const note = screen.getByText('downloading v1.1.0… 10%');
+    const note = screen.getByText('Downloading update… 10%');
     fireEvent.click(note.nextElementSibling as HTMLElement);
     expect(uiStore.getState().dismissedUpdates.app).toBe('1.1.0');
-    expect(screen.queryByText(/downloading/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Downloading/)).not.toBeInTheDocument();
   });
 
   it('falls back to the release page link when the background download failed', () => {
@@ -206,8 +199,8 @@ describe('TopBar', () => {
       updateFailed: true,
     });
     render(<TopBar />);
-    expect(screen.queryByText(/downloading/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTitle('App update available: v1.1.0'));
+    expect(screen.queryByText(/Downloading/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Update failed: download v1\.1\.0/ }));
     expect(mockElectronAPI.openExternal).toHaveBeenCalledWith('https://example.com');
   });
 
@@ -243,10 +236,21 @@ describe('TopBar', () => {
   it('always-on-top button toggles state and calls setAlwaysOnTop', () => {
     render(<TopBar />);
     const pinBtn = screen.getByTitle('Always on top');
+    expect(pinBtn).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(pinBtn);
     expect(mockElectronAPI.setAlwaysOnTop).toHaveBeenCalledWith(true);
+    expect(uiStore.getState().alwaysOnTop).toBe(true);
+    expect(pinBtn).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(pinBtn);
     expect(mockElectronAPI.setAlwaysOnTop).toHaveBeenCalledWith(false);
+    expect(uiStore.getState().alwaysOnTop).toBe(false);
+  });
+
+  it('always-on-top button starts pressed when the saved preference is on', () => {
+    uiStore.setState({ alwaysOnTop: true });
+    render(<TopBar />);
+    expect(screen.getByTitle('Always on top')).toHaveAttribute('aria-pressed', 'true');
+    expect(mockElectronAPI.setAlwaysOnTop).not.toHaveBeenCalled();
   });
 
   it('shows live stream count', () => {
@@ -288,48 +292,28 @@ describe('TopBar', () => {
     expect(screen.getByText('1 paused')).toBeInTheDocument();
   });
 
-  it('shows app version when appVersion is set', () => {
-    uiStore.setState({ appVersion: '1.2.3' });
+  it('shows no app or streamlink version (they live in Settings > About)', () => {
+    uiStore.setState({ appVersion: '1.2.3', streamlinkStatus: { available: true, version: '6.7.8' } });
     render(<TopBar />);
-    expect(screen.getByText('v1.2.3')).toBeInTheDocument();
+    expect(screen.queryByText(/1\.2\.3/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/6\.7\.8/)).not.toBeInTheDocument();
   });
 
-  it('shows streamlink version when streamlinkStatus.version is set', () => {
-    uiStore.setState({ streamlinkStatus: { available: true, version: '6.7.8' } });
-    render(<TopBar />);
-    expect(screen.getByText('streamlink 6.7.8')).toBeInTheDocument();
-  });
-
-  it('shows separator between app version and streamlink version when both are set (line 96)', () => {
-    uiStore.setState({ appVersion: '1.0.0', streamlinkStatus: { available: true, version: '6.7.8' } });
-    render(<TopBar />);
-    expect(screen.getByText('v1.0.0')).toBeInTheDocument();
-    expect(screen.getByText('streamlink 6.7.8')).toBeInTheDocument();
-  });
-
-  it('shows separator before stream count when hasStreams and only streamlinkStatus.version is set (line 114)', () => {
+  it('puts a dot between the live count and an update state, and none around a lone item', () => {
     streamsStore.setState({
       slots: [
         { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
         ...Array.from({ length: 3 }, (_, i) => emptySlot(i + 1)),
       ],
     });
-    uiStore.setState({ appVersion: null as any, streamlinkStatus: { available: true, version: '6.7.8' } });
-    render(<TopBar />);
-    expect(screen.getByText('streamlink 6.7.8')).toBeInTheDocument();
+    const { container, unmount } = render(<TopBar />);
     expect(screen.getByText('1 live')).toBeInTheDocument();
-  });
+    expect(container.textContent).not.toContain('·');
+    unmount();
 
-  it('no separator before stream count when hasStreams and both appVersion and streamlinkStatus are null', () => {
-    streamsStore.setState({
-      slots: [
-        { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
-        ...Array.from({ length: 3 }, (_, i) => emptySlot(i + 1)),
-      ],
-    });
-    uiStore.setState({ appVersion: null as any, streamlinkStatus: null });
-    render(<TopBar />);
-    expect(screen.getByText('1 live')).toBeInTheDocument();
+    uiStore.setState({ streamlinkStatus: { available: true, version: '8.6.2', updating: true, progress: 5 } });
+    const { container: c2 } = render(<TopBar />);
+    expect(c2.textContent).toContain('1 live·Updating Streamlink… 5%');
   });
 
   it('clicking dismiss X button on app update dismisses it', () => {
@@ -344,55 +328,31 @@ describe('TopBar', () => {
     expect(uiStore.getState().dismissedUpdates.app).toBe('1.1.0');
   });
 
-  it('clicking streamlink update arrow button calls openExternal', () => {
-    uiStore.setState({
-      streamlinkStatus: { available: true, version: '6.0.0' },
-      updateInfo: { streamlink: { latestVersion: '6.1.0', releaseUrl: 'https://example.com/sl' } },
-      dismissedUpdates: {},
-    });
-    render(<TopBar />);
-    fireEvent.click(screen.getByTitle('Streamlink update available: v6.1.0'));
-    expect(mockElectronAPI.openExternal).toHaveBeenCalledWith('https://example.com/sl');
-  });
-
-  it('clicking streamlink dismiss X button dismisses the update', () => {
-    uiStore.setState({
-      streamlinkStatus: { available: true, version: '6.0.0' },
-      updateInfo: { streamlink: { latestVersion: '6.1.0', releaseUrl: 'https://example.com/sl' } },
-      dismissedUpdates: {},
-    });
-    render(<TopBar />);
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-    expect(uiStore.getState().dismissedUpdates.streamlink).toBe('6.1.0');
-  });
-
   describe('background streamlink update', () => {
     afterEach(() => jest.useRealTimers());
 
-    it('shows progress next to the streamlink version while updating', () => {
+    it('shows streamlink update progress in the bar', () => {
       uiStore.setState({ streamlinkStatus: { available: true, version: '8.6.2', updating: true, progress: 45 } });
       render(<TopBar />);
-      expect(screen.getByText('streamlink 8.6.2')).toBeInTheDocument();
-      expect(screen.getByText('updating… 45%')).toBeInTheDocument();
+      expect(screen.getByText('Updating Streamlink… 45%')).toBeInTheDocument();
     });
 
-    it('shows "updated" with the new version for a few seconds after the update finishes', () => {
+    it('shows "Streamlink updated" for a few seconds after the update finishes', () => {
       jest.useFakeTimers();
       uiStore.setState({ streamlinkStatus: { available: true, version: '8.6.2', updating: true, progress: 100 } });
       render(<TopBar />);
       act(() => { uiStore.setState({ streamlinkStatus: { available: true, version: '8.7.0' } }); });
-      expect(screen.getByText('streamlink 8.7.0')).toBeInTheDocument();
-      expect(screen.getByText('updated')).toBeInTheDocument();
+      expect(screen.getByText('Streamlink updated')).toBeInTheDocument();
       act(() => { jest.advanceTimersByTime(8000); });
-      expect(screen.queryByText('updated')).not.toBeInTheDocument();
+      expect(screen.queryByText('Streamlink updated')).not.toBeInTheDocument();
     });
 
     it('does not show "updated" when an update fails (same version comes back)', () => {
       uiStore.setState({ streamlinkStatus: { available: true, version: '8.6.2', updating: true, progress: 30 } });
       render(<TopBar />);
       act(() => { uiStore.setState({ streamlinkStatus: { available: true, version: '8.6.2' } }); });
-      expect(screen.queryByText('updated')).not.toBeInTheDocument();
-      expect(screen.queryByText(/updating/)).not.toBeInTheDocument();
+      expect(screen.queryByText('Streamlink updated')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Updating/)).not.toBeInTheDocument();
     });
   });
 });

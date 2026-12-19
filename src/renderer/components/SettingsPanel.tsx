@@ -48,28 +48,38 @@ export default function SettingsPanel() {
           streamQualities, clearStreamQualities: clearLocalQualities,
           defaultQuality, setDefaultQuality,
           hardwareAcceleration, setHardwareAcceleration, appliedHardwareAcceleration,
-          statsOpen, setStatsOpen, deviceLogin, setDeviceLogin, loginFailed, setLoginFailed } = uiStore();
+          statsOpen, setStatsOpen, deviceLogin, setDeviceLogin, loginFailed, setLoginFailed,
+          appVersion, streamlinkStatus, updateInfo } = uiStore();
   const { mode, setMode } = audioStore();
   const slotCount = layoutStore(s => s.slotCount);
   const slots = streamsStore(s => s.slots);
   const [presetName, setPresetName] = useState('');
   const [editingPreset, setEditingPreset] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
-  const [confirmLoad, setConfirmLoad] = useState<string | null>(null);
+  // Inline confirmations on the row they belong to.
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [confirmOverwrite, setConfirmOverwrite] = useState<string | null>(null);
+  // Brief checkmark after "Replace list with current streams".
+  const [replaced, setReplaced] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
   async function handleSavePreset() {
-    if (!presetName.trim()) return;
     const name = presetName.trim();
+    if (!name) return;
+    // Saving under an existing name replaces that list: ask first, inline.
+    if (confirmOverwrite !== name && presets.some(p => p.name === name)) {
+      setConfirmOverwrite(name);
+      return;
+    }
+    setConfirmOverwrite(null);
     const preset: Preset = { name, streams: slots.map(s => s.channel), slotCount };
     await window.electronAPI.savePreset(preset);
     setPresets([...presets.filter(p => p.name !== name), preset]);
     setPresetName('');
   }
 
-  async function handleLoadPreset(name: string) {
-    const preset = presets.find(p => p.name === name);
-    if (!preset) return;
+  // Loads right away: the list is easy to switch back, so no confirmation.
+  async function handleLoadPreset(preset: Preset) {
     await applySlotsAndStreams(preset.slotCount, preset.streams);
     setSettingsOpen(false);
   }
@@ -78,9 +88,12 @@ export default function SettingsPanel() {
     const preset: Preset = { name, streams: slots.map(s => s.channel), slotCount };
     await window.electronAPI.savePreset(preset);
     setPresets(presets.map(p => p.name === name ? preset : p));
+    setReplaced(name);
+    setTimeout(() => setReplaced(r => (r === name ? null : r)), 1500);
   }
 
   async function handleDeletePreset(name: string) {
+    setConfirmDelete(null);
     await window.electronAPI.deletePreset(name);
     setPresets(presets.filter(p => p.name !== name));
   }
@@ -88,7 +101,7 @@ export default function SettingsPanel() {
   function startEditPreset(name: string) {
     setEditingPreset(name);
     setEditingName(name);
-    setConfirmLoad(null);
+    setConfirmDelete(null);
   }
 
   async function handleRenamePreset() {
@@ -121,15 +134,10 @@ export default function SettingsPanel() {
     await window.electronAPI.setDefaultQuality(q);
   }
 
+  // Forgets the saved qualities only: playing streams keep theirs (watching is never interrupted).
   async function handleClearStreamQualities() {
     await window.electronAPI.clearStreamQualities();
     clearLocalQualities();
-    slots.forEach((slot, i) => {
-      if (slot.channel) {
-        streamsStore.getState().setChannel(i, slot.channel, defaultQuality);
-        window.electronAPI.refreshStream(i, slot.channel, defaultQuality);
-      }
-    });
   }
 
   async function handleLogin() {
@@ -169,55 +177,134 @@ export default function SettingsPanel() {
           <button style={styles.closeBtn} aria-label={t('a11y_close')} title={t('a11y_close')} onClick={() => setSettingsOpen(false)}><X size={16} /></button>
         </div>
 
-        {/* Language */}
-        <section style={styles.section}>
-          <div style={styles.sectionTitle}>{t('settings_language')}</div>
-          <div style={{ ...styles.segmented, width: '100%' }}>
-            <button
-              style={{ ...styles.segBtn, flex: 1, ...(currentLocale === 'en' ? styles.segActive : {}) }}
-              aria-pressed={currentLocale === 'en'}
-              onClick={() => { window.electronAPI.setLocale('en'); uiStore.getState().setLocale('en'); }}
-            >EN</button>
-            <button
-              style={{ ...styles.segBtn, flex: 1, borderRight: 'none', ...(currentLocale === 'ru' ? styles.segActive : {}) }}
-              aria-pressed={currentLocale === 'ru'}
-              onClick={() => { window.electronAPI.setLocale('ru'); uiStore.getState().setLocale('ru'); }}
-            >RU</button>
-          </div>
-        </section>
-
         {/* Streams */}
         <section style={styles.section}>
           <div style={styles.sectionTitle}>{t('settings_streams')}</div>
-          <button style={styles.outlineBtn} onClick={handleEnterEdit}>{t('settings_editStreams')}</button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button style={{ ...styles.outlineBtn, flex: 1 }} onClick={handleEnterEdit}>{t('settings_editStreams')}</button>
+            <button style={{ ...styles.outlineBtn, flex: 1 }} onClick={() => setImportOpen(true)}>{t('settings_importList')}</button>
+          </div>
+        </section>
+
+        {/* Lists */}
+        <section style={styles.section}>
+          <div style={styles.sectionTitle}>{t('settings_presets')}</div>
+          {presets.length === 0 && (
+            <div style={{ color: '#4b5563', fontSize: 13, marginBottom: 8 }}>{t('settings_noPresets')}</div>
+          )}
+          {presets.map(p => {
+            const isCurrent = presetMatchesCurrent(p);
+            if (editingPreset === p.name) {
+              return (
+                <div key={p.name} style={styles.presetRow}>
+                  <input
+                    style={{ ...styles.input, flex: 1 }}
+                    value={editingName}
+                    autoFocus
+                    onChange={e => setEditingName(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') handleRenamePreset(); if (e.key === 'Escape') setEditingPreset(null); }}
+                  />
+                  <button style={styles.iconBtnAccent} aria-label={t('a11y_saveName')} title={t('a11y_saveName')} onClick={handleRenamePreset}><Check size={13} /></button>
+                  <button style={styles.iconBtn} aria-label={t('a11y_cancel')} title={t('a11y_cancel')} onClick={() => setEditingPreset(null)}><X size={13} /></button>
+                </div>
+              );
+            }
+            if (confirmDelete === p.name) {
+              return (
+                <div key={p.name} style={styles.presetRow}>
+                  <span style={{ ...styles.presetDot, background: isCurrent ? '#22c55e' : '#374151' }} />
+                  <span style={styles.confirmText}>{p.name}</span>
+                  <span style={{ color: '#d1d5db', fontSize: 12 }}>{t('settings_deleteConfirm')}</span>
+                  <button style={styles.confirmDanger} onClick={() => handleDeletePreset(p.name)}>{t('settings_yes')}</button>
+                  <button style={styles.smallBtn} onClick={() => setConfirmDelete(null)}>{t('settings_no')}</button>
+                </div>
+              );
+            }
+            return (
+              <div key={p.name} style={styles.presetRow}>
+                <span style={{ ...styles.presetDot, background: isCurrent ? '#22c55e' : '#374151' }} />
+                <button style={styles.presetLoadBtn} onClick={() => handleLoadPreset(p)}>{p.name}</button>
+                <button style={styles.iconBtn} aria-label={t('a11y_renameList')} title={t('a11y_renameList')} onClick={() => startEditPreset(p.name)}><Pencil size={13} /></button>
+                {replaced === p.name ? (
+                  <span style={styles.iconBtnAccent} role="status" aria-label={t('settings_replaced')} title={t('settings_replaced')}><Check size={13} color="#4ade80" /></span>
+                ) : !isCurrent && (
+                  <button style={styles.iconBtn} aria-label={t('a11y_updateList')} title={t('a11y_updateList')} onClick={() => handleUpdatePreset(p.name)}><Save size={13} /></button>
+                )}
+                <button style={styles.iconBtnDanger} aria-label={t('a11y_deleteList')} title={t('a11y_deleteList')} onClick={() => setConfirmDelete(p.name)}><Trash2 size={13} /></button>
+              </div>
+            );
+          })}
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <input
+              style={{ ...styles.input, flex: 1, minWidth: 0 }}
+              placeholder={t('settings_saveCurrentAs')}
+              aria-label={t('settings_saveCurrentAs')}
+              value={presetName}
+              onChange={e => { setPresetName(e.target.value); setConfirmOverwrite(null); }}
+              onKeyDown={e => { if (e.key === 'Enter') handleSavePreset(); }}
+            />
+            <button
+              style={{ ...styles.primaryBtn, ...(presetName.trim() ? {} : styles.disabledBtn) }}
+              disabled={!presetName.trim()}
+              onClick={handleSavePreset}
+            >{t('settings_save')}</button>
+          </div>
+          {confirmOverwrite && (
+            <div style={{ ...styles.presetRow, marginTop: 6 }}>
+              <span style={styles.confirmText}>{t('settings_replaceConfirm').replace('{name}', confirmOverwrite)}</span>
+              <button style={styles.confirmYes} onClick={handleSavePreset}>{t('settings_yes')}</button>
+              <button style={styles.smallBtn} onClick={() => setConfirmOverwrite(null)}>{t('settings_no')}</button>
+            </div>
+          )}
+        </section>
+
+        {/* Quality */}
+        <section style={styles.section}>
+          <div style={styles.sectionTitle}>{t('settings_quality')}</div>
+          <div style={styles.rows}>
+            <Row label={t('settings_defaultQuality')}>
+              <select style={styles.select} aria-label={t('settings_defaultQuality')} value={defaultQuality} onChange={e => handleSetDefaultQuality(e.target.value as Quality)}>
+                {QUALITIES.map(q => (
+                  <option key={q} value={q}>{displayQuality(q, t)}</option>
+                ))}
+              </select>
+            </Row>
+            <Row label={t('settings_rememberQuality')}>
+              <Switch label={t('settings_rememberQuality')} checked={saveQualityState} onChange={async () => { const next = !saveQualityState; setSaveQualityState(next); await window.electronAPI.setSaveQualityState(next); }} />
+            </Row>
+            <div>
+              <Row label={t('settings_qualityMemory')}>
+                <span style={{ color: '#6b7280', fontSize: 12 }}>{t('settings_saved').replace('{n}', String(qualityCount))}</span>
+                <button style={styles.smallBtn} onClick={handleClearStreamQualities} disabled={qualityCount === 0}>{t('settings_clearAll')}</button>
+              </Row>
+              <div style={styles.hint}>{t('settings_clearQualitiesHint')}</div>
+            </div>
+          </div>
+        </section>
+
+        {/* Audio */}
+        <section style={styles.section}>
+          <div style={styles.sectionTitle}>{t('settings_audio')}</div>
+          <div style={{ ...styles.segmented, width: '100%' }}>
+            <button style={{ ...styles.segBtn, flex: 1, ...(mode === 'multi' ? styles.segActive : {}) }} aria-pressed={mode === 'multi'} onClick={() => handleSetAudioMode('multi')}>{t('settings_audioMulti')}</button>
+            <button style={{ ...styles.segBtn, flex: 1, borderRight: 'none', ...(mode === 'single' ? styles.segActive : {}) }} aria-pressed={mode === 'single'} onClick={() => handleSetAudioMode('single')}>{t('settings_audioSingle')}</button>
+          </div>
+          <div style={{ ...styles.hint, marginTop: 6 }}>{t(mode === 'multi' ? 'settings_audioMultiHint' : 'settings_audioSingleHint')}</div>
         </section>
 
         {/* Playback */}
         <section style={styles.section}>
           <div style={styles.sectionTitle}>{t('settings_playback')}</div>
           <div style={styles.rows}>
-            <Row label={t('settings_defaultQuality')}>
-              <select style={styles.select} value={defaultQuality} onChange={e => handleSetDefaultQuality(e.target.value as Quality)}>
-                {QUALITIES.map(q => (
-                  <option key={q} value={q}>{displayQuality(q, t)}</option>
-                ))}
-              </select>
-            </Row>
-            <Row label={t('settings_audioMode')}>
-              <div style={styles.segmented}>
-                <button style={{ ...styles.segBtn, ...(mode === 'multi' ? styles.segActive : {}) }} aria-pressed={mode === 'multi'} onClick={() => handleSetAudioMode('multi')}>{t('settings_audioMulti')}</button>
-                <button style={{ ...styles.segBtn, ...(mode === 'single' ? styles.segActive : {}) }} aria-pressed={mode === 'single'} onClick={() => handleSetAudioMode('single')}>{t('settings_audioSingle')}</button>
-              </div>
-            </Row>
-            <Row label={t('stats_title')}>
-              <Switch label={t('stats_title')} checked={statsOpen} onChange={() => setStatsOpen(!statsOpen)} />
-            </Row>
             <div>
               <Row label={t('settings_lowLatency')}>
                 <Switch label={t('settings_lowLatency')} checked={lowLatency} onChange={async () => { const next = !lowLatency; setLowLatency(next); await window.electronAPI.setLowLatency(next); }} />
               </Row>
               {lowLatency && <div style={styles.hint}>{t('settings_lowLatencyHint')}</div>}
             </div>
+            <Row label={t('stats_title')}>
+              <Switch label={t('stats_title')} checked={statsOpen} onChange={() => setStatsOpen(!statsOpen)} />
+            </Row>
             <div>
               <Row label={t('settings_hardwareAccel')}>
                 <Switch label={t('settings_hardwareAccel')}
@@ -240,26 +327,15 @@ export default function SettingsPanel() {
                 <div style={styles.hint}>{t('settings_hardwareAccelHint')}</div>
               )}
             </div>
-            <div>
-              <Row label={t('settings_qualityMemory')}>
-                <span style={{ color: '#6b7280', fontSize: 12 }}>{t('settings_saved').replace('{n}', String(qualityCount))}</span>
-              </Row>
-              <button style={{ ...styles.smallBtn, marginTop: 6 }} onClick={handleClearStreamQualities} disabled={qualityCount === 0}>{t('settings_clearAll')}</button>
-            </div>
           </div>
         </section>
 
-        {/* On Restart */}
+        {/* On restart */}
         <section style={styles.section}>
           <div style={styles.sectionTitle}>{t('settings_onRestart')}</div>
-          <div style={styles.rows}>
-            <Row label={t('settings_savePause')}>
-              <Switch label={t('settings_savePause')} checked={savePauseState} onChange={async () => { const next = !savePauseState; setSavePauseState(next); await window.electronAPI.setSavePauseState(next); }} />
-            </Row>
-            <Row label={t('settings_saveQuality')}>
-              <Switch label={t('settings_saveQuality')} checked={saveQualityState} onChange={async () => { const next = !saveQualityState; setSaveQualityState(next); await window.electronAPI.setSaveQualityState(next); }} />
-            </Row>
-          </div>
+          <Row label={t('settings_savePause')}>
+            <Switch label={t('settings_savePause')} checked={savePauseState} onChange={async () => { const next = !savePauseState; setSavePauseState(next); await window.electronAPI.setSavePauseState(next); }} />
+          </Row>
         </section>
 
         {/* Account */}
@@ -315,62 +391,49 @@ export default function SettingsPanel() {
           )}
         </section>
 
-        {/* Add presets */}
+        {/* Language */}
         <section style={styles.section}>
-          <div style={styles.sectionTitle}>{t('settings_addPresets')}</div>
-          <input
-            style={{ ...styles.input, width: '100%', boxSizing: 'border-box' }}
-            placeholder={t('settings_presetNamePlaceholder')}
-            value={presetName}
-            onChange={e => setPresetName(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') handleSavePreset(); }}
-          />
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button style={{ ...styles.primaryBtn, flex: 1 }} onClick={handleSavePreset}>{t('settings_save')}</button>
-            <button style={{ ...styles.outlineBtn, flex: 1 }} onClick={() => setImportOpen(true)}>{t('settings_import')}</button>
+          <div style={styles.sectionTitle}>{t('settings_language')}</div>
+          <div style={{ ...styles.segmented, width: '100%' }}>
+            <button
+              style={{ ...styles.segBtn, flex: 1, ...(currentLocale === 'en' ? styles.segActive : {}) }}
+              aria-pressed={currentLocale === 'en'}
+              onClick={() => { window.electronAPI.setLocale('en'); uiStore.getState().setLocale('en'); }}
+            >EN</button>
+            <button
+              style={{ ...styles.segBtn, flex: 1, borderRight: 'none', ...(currentLocale === 'ru' ? styles.segActive : {}) }}
+              aria-pressed={currentLocale === 'ru'}
+              onClick={() => { window.electronAPI.setLocale('ru'); uiStore.getState().setLocale('ru'); }}
+            >RU</button>
           </div>
         </section>
 
-        {/* Presets list */}
+        {/* About: versions and release links (kept out of the top bar) */}
         <section style={styles.section}>
-          <div style={styles.sectionTitle}>{t('settings_presets')}</div>
-          {presets.length === 0 && (
-            <div style={{ color: '#4b5563', fontSize: 13 }}>{t('settings_noPresets')}</div>
-          )}
-          {confirmLoad && (
-            <div style={styles.confirmBar}>
-              <span style={{ color: '#d1d5db', fontSize: 13, flex: 1 }}>{t('settings_loadConfirm').replace('{name}', confirmLoad)}</span>
-              <button style={styles.confirmYes} onClick={() => { handleLoadPreset(confirmLoad); setConfirmLoad(null); }}>{t('settings_load')}</button>
-              <button style={styles.iconBtn} aria-label={t('a11y_cancel')} title={t('a11y_cancel')} onClick={() => setConfirmLoad(null)}><X size={13} /></button>
-            </div>
-          )}
-          {presets.map(p => {
-            const isCurrent = presetMatchesCurrent(p);
-            if (editingPreset === p.name) {
-              return (
-                <div key={p.name} style={styles.presetRow}>
-                  <input
-                    style={{ ...styles.input, flex: 1 }}
-                    value={editingName}
-                    autoFocus
-                    onChange={e => setEditingName(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter') handleRenamePreset(); if (e.key === 'Escape') setEditingPreset(null); }}
-                  />
-                  <button style={styles.iconBtnAccent} aria-label={t('a11y_saveName')} title={t('a11y_saveName')} onClick={handleRenamePreset}><Check size={13} /></button>
-                  <button style={styles.iconBtn} aria-label={t('a11y_cancel')} title={t('a11y_cancel')} onClick={() => setEditingPreset(null)}><X size={13} /></button>
-                </div>
-              );
-            }
-            return (
-              <div key={p.name} style={styles.presetRow}>
-                <span style={{ ...styles.presetDot, background: isCurrent ? '#22c55e' : '#374151' }} />
-                <button style={styles.presetLoadBtn} onClick={() => setConfirmLoad(p.name)}>{p.name}</button>
-                <button style={styles.iconBtn} aria-label={t('a11y_renameList')} title={t('a11y_renameList')} onClick={() => startEditPreset(p.name)}><Pencil size={13} /></button>
-                {!isCurrent && <button style={styles.iconBtn} aria-label={t('a11y_updateList')} title={t('a11y_updateList')} onClick={() => handleUpdatePreset(p.name)}><Save size={13} /></button>}
-                <button style={styles.iconBtnDanger} aria-label={t('a11y_deleteList')} title={t('a11y_deleteList')} onClick={() => handleDeletePreset(p.name)}><Trash2 size={13} /></button>
-              </div>
-            );
-          })}
+          <div style={styles.sectionTitle}>{t('settings_about')}</div>
+          <div style={styles.rows}>
+            <Row label={t('settings_appVersion')}>
+              <span style={styles.versionText}>{appVersion ? `v${appVersion}` : '…'}</span>
+            </Row>
+            {updateInfo?.app && (
+              <button style={styles.linkBtn} onClick={() => window.electronAPI.openExternal(updateInfo.app!.releaseUrl)}>
+                <ExternalLink size={12} />{t('settings_versionAvailable').replace('{version}', updateInfo.app.latestVersion)}
+              </button>
+            )}
+            <Row label={t('settings_streamlinkVersion')}>
+              <span style={styles.versionText}>
+                {streamlinkStatus?.version ?? (streamlinkStatus && !streamlinkStatus.available ? t('settings_notFound') : '…')}
+              </span>
+            </Row>
+            {streamlinkStatus?.updating && (
+              <div style={styles.hint}>{t('topbar_updatingStreamlink').replace('{progress}', String(streamlinkStatus.progress ?? 0))}</div>
+            )}
+            {updateInfo?.streamlink && (
+              <button style={styles.linkBtn} onClick={() => window.electronAPI.openExternal(updateInfo.streamlink!.releaseUrl)}>
+                <ExternalLink size={12} />{t('settings_versionAvailable').replace('{version}', updateInfo.streamlink.latestVersion)}
+              </button>
+            )}
+          </div>
         </section>
 
       </div>
@@ -414,7 +477,11 @@ const styles: Record<string, React.CSSProperties> = {
   iconBtn: { background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', padding: 4, display: 'flex', alignItems: 'center' },
   iconBtnAccent: { background: 'none', border: 'none', color: '#4f46e5', cursor: 'pointer', padding: 4, display: 'flex', alignItems: 'center' },
   iconBtnDanger: { background: 'none', border: 'none', color: '#4b5563', cursor: 'pointer', padding: 4, display: 'flex', alignItems: 'center' },
-  confirmBar: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, background: '#1f2937', borderRadius: 6, padding: '6px 8px' },
+  confirmText: { flex: 1, color: '#d1d5db', fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  confirmDanger: { background: '#b91c1c', border: 'none', color: '#fff', borderRadius: 4, padding: '3px 10px', cursor: 'pointer', fontSize: 12 },
+  disabledBtn: { opacity: 0.4, cursor: 'default' },
+  versionText: { color: '#9ca3af', fontSize: 12, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
+  linkBtn: { background: 'none', border: 'none', color: '#f59e0b', cursor: 'pointer', padding: 0, fontSize: 12, display: 'flex', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
   confirmYes: { background: '#4f46e5', border: 'none', color: '#fff', borderRadius: 4, padding: '3px 10px', cursor: 'pointer', fontSize: 12 },
   presetRow: { display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 },
   presetDot: { width: 7, height: 7, borderRadius: '50%', flexShrink: 0 },

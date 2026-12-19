@@ -51,6 +51,8 @@ export interface Preferences {
   saveQualityState: boolean;
   locale?: 'en' | 'ru';
   hardwareAcceleration: boolean;
+  /** Window stays above other windows (top bar pin). Optional: older saved data has no flag. */
+  alwaysOnTop?: boolean;
 }
 
 /** Normal (non-maximized, non-fullscreen) bounds, from `BrowserWindow.getNormalBounds()`. */

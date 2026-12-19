@@ -200,4 +200,28 @@ export const ru: LocaleTranslations = {
   a11y_deleteList: 'Удалить список',
   a11y_cancel: 'Отмена',
 
+  // Settings layout, list actions, About, top bar update states
+  settings_quality: 'Качество',
+  settings_audio: 'Звук',
+  settings_audioMultiHint: 'Мульти: звук может идти с любого числа стримов сразу.',
+  settings_audioSingleHint: 'Соло: звук идёт с одного стрима, остальные без звука.',
+  settings_rememberQuality: 'Запоминать качество для каждого канала',
+  settings_clearQualitiesHint: 'Применится к стримам, которые вы откроете дальше',
+  settings_importList: 'Импортировать список',
+  settings_saveCurrentAs: 'Сохранить текущие как…',
+  settings_deleteConfirm: 'Удалить?',
+  settings_replaceConfirm: 'Заменить «{name}»?',
+  settings_yes: 'Да',
+  settings_no: 'Нет',
+  settings_replaced: 'Заменено',
+  settings_about: 'О программе',
+  settings_appVersion: 'Версия приложения',
+  settings_streamlinkVersion: 'Streamlink',
+  settings_notFound: 'Не найден',
+  settings_versionAvailable: 'Доступна v{version}',
+  topbar_downloadingUpdate: 'Загрузка обновления… {progress}%',
+  topbar_updateFailed: 'Обновление не удалось: скачать v{version}',
+  topbar_updatingStreamlink: 'Обновление Streamlink… {progress}%',
+  topbar_streamlinkUpdatedNote: 'Streamlink обновлён',
+
 };

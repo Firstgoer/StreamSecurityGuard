@@ -39,7 +39,7 @@ export const IPC = {
   CLIPBOARD_WRITE:            'clipboard:write-text',
   CHAT_UPDATE:                'chat:update',
   SET_MODAL_OPEN:             'chat:set-modal-open',
-  SET_ALWAYS_ON_TOP:          'win:always-on-top',
+  SET_ALWAYS_ON_TOP:          'win:always-on-top', // applies and persists (Preferences.alwaysOnTop)
 
   // Stats
   SET_STATS_ENABLED:   'stream:set-stats-enabled',

@@ -194,6 +194,7 @@ export default function App() {
         uiStore.getState().setDefaultQuality(prefs.defaultQuality ?? 'best');
         uiStore.getState().setLocale(prefs.locale ?? 'en');
         uiStore.getState().setHardwareAcceleration(prefs.hardwareAcceleration ?? true);
+        uiStore.getState().setAlwaysOnTop(prefs.alwaysOnTop ?? false);
         uiStore.getState().setAppliedHardwareAcceleration(appliedHardwareAcceleration);
       }),
     ];

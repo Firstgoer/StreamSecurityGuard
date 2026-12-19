@@ -70,6 +70,8 @@ function createWindow() {
     // which on macOS often reports en-US even when the system language is Russian.
     store.setLocale(detectLocale([...app.getPreferredSystemLanguages(), app.getLocale()]));
   }
+  // Same level as the top bar's pin button (IPC.SET_ALWAYS_ON_TOP).
+  if (store.getPreferences().alwaysOnTop) win.setAlwaysOnTop(true, 'floating');
   const slm = new StreamlinkManager();
 
   // Saved bounds may point at a monitor that is gone; resolveWindowBounds falls back to the

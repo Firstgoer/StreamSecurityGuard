@@ -331,6 +331,7 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.SET_MODAL_OPEN, (_e, open: boolean) => chat.setModalOpen(open));
 
   ipcMain.handle(IPC.SET_ALWAYS_ON_TOP, (_e, value: boolean) => {
+    store.setAlwaysOnTop(value);
     BrowserWindow.fromWebContents(ui)?.setAlwaysOnTop(value, 'floating');
   });
 

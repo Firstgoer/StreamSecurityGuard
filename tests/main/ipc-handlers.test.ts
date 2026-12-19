@@ -46,6 +46,7 @@ const mockStore = {
   setChatPanelOpen: jest.fn(),
   setLocale: jest.fn(),
   setHardwareAcceleration: jest.fn(),
+  setAlwaysOnTop: jest.fn(),
 };
 const mockTwitch = {
   validateAndRefresh: jest.fn(),
@@ -305,11 +306,12 @@ describe('registerIpcHandlers', () => {
     expect(mockUi.send).not.toHaveBeenCalled();
   });
 
-  test('SET_ALWAYS_ON_TOP calls BrowserWindow setAlwaysOnTop', async () => {
+  test('SET_ALWAYS_ON_TOP calls BrowserWindow setAlwaysOnTop and saves the preference', async () => {
     const mockWin = { setAlwaysOnTop: jest.fn() };
     (BrowserWindow.fromWebContents as jest.Mock) = jest.fn().mockReturnValue(mockWin);
     await handlers[IPC.SET_ALWAYS_ON_TOP](ev, true);
     expect(mockWin.setAlwaysOnTop).toHaveBeenCalledWith(true, 'floating');
+    expect(mockStore.setAlwaysOnTop).toHaveBeenCalledWith(true);
   });
 
   describe('PLAYER_FETCH_HLS', () => {

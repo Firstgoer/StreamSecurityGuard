@@ -9,7 +9,7 @@ const DEFAULTS: StoredData = {
   auth: null,
   lastSession: null,
   presets: [],
-  preferences: { chatPanelOpen: false, defaultQuality: 'best', audioMode: 'multi', lowLatency: false, savePauseState: true, saveQualityState: true, hardwareAcceleration: true },
+  preferences: { chatPanelOpen: false, defaultQuality: 'best', audioMode: 'multi', lowLatency: false, savePauseState: true, saveQualityState: true, hardwareAcceleration: true, alwaysOnTop: false },
   streamQualities: {},
   windowBounds: null,
 };
@@ -126,6 +126,10 @@ export class SessionStore {
 
   setHardwareAcceleration(enabled: boolean): void {
     this.store.set('preferences', { ...this.getPreferences(), hardwareAcceleration: enabled });
+  }
+
+  setAlwaysOnTop(enabled: boolean): void {
+    this.store.set('preferences', { ...this.getPreferences(), alwaysOnTop: enabled });
   }
 
   getStreamQualities(): Record<string, Quality> {

@@ -192,6 +192,30 @@ export const en = {
   a11y_deleteList: 'Delete list',
   a11y_cancel: 'Cancel',
 
+  // Settings layout, list actions, About, top bar update states
+  settings_quality: 'Quality',
+  settings_audio: 'Audio',
+  settings_audioMultiHint: 'Multi: any number of streams can play sound at once.',
+  settings_audioSingleHint: 'Single: one stream plays sound, the rest stay muted.',
+  settings_rememberQuality: 'Remember quality per channel',
+  settings_clearQualitiesHint: 'Applies to streams you open next',
+  settings_importList: 'Import list',
+  settings_saveCurrentAs: 'Save current as…',
+  settings_deleteConfirm: 'Delete?',
+  settings_replaceConfirm: 'Replace "{name}"?',
+  settings_yes: 'Yes',
+  settings_no: 'No',
+  settings_replaced: 'Replaced',
+  settings_about: 'About',
+  settings_appVersion: 'App version',
+  settings_streamlinkVersion: 'Streamlink',
+  settings_notFound: 'Not found',
+  settings_versionAvailable: 'v{version} available',
+  topbar_downloadingUpdate: 'Downloading update… {progress}%',
+  topbar_updateFailed: 'Update failed: download v{version}',
+  topbar_updatingStreamlink: 'Updating Streamlink… {progress}%',
+  topbar_streamlinkUpdatedNote: 'Streamlink updated',
+
 } as const;
 
 type EnKey = keyof typeof en;

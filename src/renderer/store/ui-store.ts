@@ -30,6 +30,7 @@ interface UiState {
   dismissedUpdates: { app?: string; streamlink?: string };
   appVersion:       string | null;
   hardwareAcceleration:        boolean;
+  alwaysOnTop:                 boolean;
   appliedHardwareAcceleration: boolean;
   setChatOpen:            (v: boolean) => void;
   setEditMode:            (v: boolean) => void;
@@ -59,6 +60,7 @@ interface UiState {
   dismissUpdate:          (kind: 'app' | 'streamlink', version: string) => void;
   setAppVersion:          (v: string) => void;
   setHardwareAcceleration:        (v: boolean) => void;
+  setAlwaysOnTop:                 (v: boolean) => void;
   setAppliedHardwareAcceleration: (v: boolean) => void;
 }
 
@@ -88,6 +90,7 @@ export const uiStore = create<UiState>((set, get) => ({
   dismissedUpdates: {},
   appVersion:       null,
   hardwareAcceleration:        true,
+  alwaysOnTop:                 false,
   appliedHardwareAcceleration: true,
   setChatOpen:            (chatOpen) => set({ chatOpen }),
   setEditMode:            (editMode) => set({ editMode }),
@@ -116,6 +119,7 @@ export const uiStore = create<UiState>((set, get) => ({
   dismissUpdate:          (kind, version) => set(s => ({ dismissedUpdates: { ...s.dismissedUpdates, [kind]: version } })),
   setAppVersion:          (appVersion) => set({ appVersion }),
   setHardwareAcceleration:        (hardwareAcceleration) => set({ hardwareAcceleration }),
+  setAlwaysOnTop:                 (alwaysOnTop) => set({ alwaysOnTop }),
   setAppliedHardwareAcceleration: (appliedHardwareAcceleration) => set({ appliedHardwareAcceleration }),
   getSavedQuality:        (channel) => {
     const { saveQualityState, streamQualities, defaultQuality } = get();

@@ -74,6 +74,17 @@ describe('SessionStore', () => {
     expect(store.getPreferences().hardwareAcceleration).toBe(false);
   });
 
+  it('alwaysOnTop defaults to false', () => {
+    const store = setupStore();
+    expect(store.getPreferences().alwaysOnTop).toBe(false);
+  });
+
+  it('setAlwaysOnTop persists to preferences', () => {
+    const store = setupStore();
+    store.setAlwaysOnTop(true);
+    expect(store.getPreferences().alwaysOnTop).toBe(true);
+  });
+
   it('setDefaultQuality persists to preferences', () => {
     const store = setupStore();
     store.setDefaultQuality('720p60');
