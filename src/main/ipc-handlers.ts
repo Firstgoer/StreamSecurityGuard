@@ -7,7 +7,7 @@ import { StreamlinkManager } from './streamlink-manager';
 import { SessionStore } from './session-store';
 import { TwitchClient } from './twitch-client';
 import { ChatManager } from './chat-manager';
-import { SlotBounds, Quality, Session, Preset, StreamStats, ChatUpdateArgs } from '../shared/types';
+import { SlotBounds, Quality, Session, Preset, StreamStats, ChatUpdateArgs, StreamErrorReason } from '../shared/types';
 
 import { getBuffer } from './http';
 import { StreamRecovery } from './stream-recovery';
@@ -82,8 +82,10 @@ export function registerIpcHandlers(
     },
   });
 
-  function sendStatus(slotIndex: number, status: string) {
-    ui.send(IPC.STREAM_STATUS, slotIndex, status);
+  /** Every slot status goes through here so recovery sees it. `reason` goes with `error` only. */
+  function sendStatus(slotIndex: number, status: string, reason?: StreamErrorReason) {
+    if (reason) ui.send(IPC.STREAM_STATUS, slotIndex, status, reason);
+    else ui.send(IPC.STREAM_STATUS, slotIndex, status);
     recovery.onStatus(slotIndex, status);
   }
 
@@ -159,16 +161,21 @@ export function registerIpcHandlers(
       if (msg === 'UNAUTHORIZED') {
         // Our token never goes to streamlink, so a refresh cannot help: an error for this slot only.
         console.warn(`[stream:${slotIndex}] Twitch refused ${channel} (unauthorized)`);
-        sendStatus(slotIndex, 'error');
+        sendStatus(slotIndex, 'error', 'unauthorized');
       } else if (msg === 'STREAM_OFFLINE') {
         console.warn(`[stream:${slotIndex}] ${channel} is offline`);
         sendStatus(slotIndex, 'offline');
       } else if (msg === 'NETWORK_ERROR') {
         console.warn(`[stream:${slotIndex}] network error for ${channel}`);
         sendStatus(slotIndex, 'network_error');
+      } else if (msg === 'NOT_FOUND') {
+        console.warn(`[stream:${slotIndex}] no such channel: ${channel}`);
+        sendStatus(slotIndex, 'error', 'not_found');
       } else {
         console.error(`[stream:${slotIndex}] failed to start ${channel}:`, err);
-        sendStatus(slotIndex, 'error');
+        // execFile reports a missing binary as ENOENT.
+        const missing = (err as NodeJS.ErrnoException).code === 'ENOENT';
+        sendStatus(slotIndex, 'error', missing ? 'streamlink_missing' : 'unknown');
       }
     }
   }

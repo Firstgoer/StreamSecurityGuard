@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { StreamSlotState, Quality, StreamStatus, DEFAULT_SLOT_COUNT } from '../../shared/types';
+import { StreamSlotState, Quality, StreamStatus, StreamErrorReason, DEFAULT_SLOT_COUNT } from '../../shared/types';
 
 function emptySlot(): StreamSlotState {
   return { channel: null, quality: 'best', volume: 1, delay: null, status: 'empty', availableQualities: null, retryAt: null };
@@ -23,7 +23,8 @@ interface StreamsState {
   setQuality:          (idx: number, quality: Quality) => void;
   setAvailableQualities:   (idx: number, qualities: Quality[]) => void;
   clearAvailableQualities: (idx: number) => void;
-  setStatus:           (idx: number, status: StreamStatus) => void;
+  /** `reason` matters only for `error` (missing: `unknown`); any other status clears it. */
+  setStatus:           (idx: number, status: StreamStatus, reason?: StreamErrorReason) => void;
   setDelay:            (idx: number, delay: number) => void;
   setRetryAt:          (idx: number, at: number | null) => void;
   setVolume:           (idx: number, volume: number) => void;
@@ -41,7 +42,7 @@ export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT) {
         const prev = slots[idx];
         const channelChanged = prev.channel !== channel;
         // Preserve cached qualities and volume when channel hasn't changed (quality switch = same streamer)
-        slots[idx] = { ...prev, channel, quality, status: 'loading', delay: null, retryAt: null,
+        slots[idx] = { ...prev, channel, quality, status: 'loading', delay: null, retryAt: null, errorReason: null,
           availableQualities: channelChanged ? null : prev.availableQualities,
           volume: channelChanged ? 1 : prev.volume };
         return { slots };
@@ -49,7 +50,8 @@ export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT) {
     setQuality: (idx, quality) => set(s => patch(s, idx, { quality })),
     setAvailableQualities: (idx, availableQualities) => set(s => patch(s, idx, { availableQualities })),
     clearAvailableQualities: (idx) => set(s => patch(s, idx, { availableQualities: null })),
-    setStatus: (idx, status) => set(s => patch(s, idx, { status })),
+    setStatus: (idx, status, reason) =>
+      set(s => patch(s, idx, { status, errorReason: status === 'error' ? (reason ?? 'unknown') : null })),
     setDelay: (idx, delay) => set(s => patch(s, idx, { delay })),
     setRetryAt: (idx, retryAt) => set(s => patch(s, idx, { retryAt })),
     setVolume: (idx, volume) => set(s => patch(s, idx, { volume })),

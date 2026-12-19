@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IPC } from './shared/ipc-channels';
 import type {
   SlotBounds, Quality, AudioMode, Session, Preset, Preferences, DeviceCodeInfo, PublicAuth,
-  StreamlinkStatus, AvailableUpdates, StreamStats, StreamInfo, ChatUpdateArgs,
+  StreamlinkStatus, AvailableUpdates, StreamStats, StreamInfo, ChatUpdateArgs, StreamErrorReason,
 } from './shared/types';
 
 /** Unsubscribes a push-event listener added by one of the `on*` functions below. */
@@ -82,8 +82,8 @@ const electronApi = {
   getFollowing: (): Promise<{ live: { login: string; title: string }[]; offline: string[] }> => ipcRenderer.invoke(IPC.GET_FOLLOWING),
 
   // Push events: main → renderer. Each returns a function that removes the listener.
-  onStreamStatus:     (cb: (slotIndex: number, status: string) => void) =>
-      subscribe(IPC.STREAM_STATUS, (idx: number, status: string) => cb(idx, status)),
+  onStreamStatus:     (cb: (slotIndex: number, status: string, reason?: StreamErrorReason) => void) =>
+      subscribe(IPC.STREAM_STATUS, (idx: number, status: string, reason?: StreamErrorReason) => cb(idx, status, reason)),
   onStreamDelay:      (cb: (slotIndex: number, delay: number) => void) =>
       subscribe(IPC.STREAM_DELAY, (idx: number, delay: number) => cb(idx, delay)),
   onStreamStats:      (cb: (slotIndex: number, stats: StreamStats) => void) =>

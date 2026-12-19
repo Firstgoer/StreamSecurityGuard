@@ -107,6 +107,10 @@ export class StreamlinkManager {
             if (stderr && /nameresolutionerror|failed to resolve|getaddrinfo|max retries exceeded|unable to open url|nodename nor servname/i.test(stderr)) {
               return reject(new Error('NETWORK_ERROR'));
             }
+            // Not a Twitch channel URL streamlink understands (a name with characters Twitch never uses).
+            if (stderr && /no plugin can handle url/i.test(stderr)) {
+              return reject(new Error('NOT_FOUND'));
+            }
             return reject(new Error('STREAM_OFFLINE'));
           }
           console.error('[streamlink] failed:', err.message);

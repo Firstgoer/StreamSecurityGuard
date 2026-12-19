@@ -59,8 +59,10 @@ describe('StreamSlot accessibility', () => {
       <StreamSlot slotIndex={1} bounds={bounds} isMain={false} />
       <StreamSlot slotIndex={2} bounds={bounds} isMain={false} />
     </>);
-    expect(screen.getByRole('group', { name: 'Tile 2: shroud' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Tile 3: empty' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Tile 2: shroud' })).toHaveAttribute(
+      'title', 'Click: make main · Hold right-click: quick look · Middle-click: mute');
+    // An empty tile is a button that opens Add stream for itself.
+    expect(screen.getByRole('button', { name: 'Add stream to tile 3' })).toHaveAttribute('title', 'Add stream to tile 3');
   });
 
   it('switches mute / pause labels with state', () => {

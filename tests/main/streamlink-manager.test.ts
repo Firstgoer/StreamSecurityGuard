@@ -106,6 +106,12 @@ describe('StreamlinkManager — non-Windows', () => {
     await expect(manager.getHlsUrl('channel', 'best')).rejects.toThrow('NETWORK_ERROR');
   });
 
+  it('runStreamlink with code=1 and "No plugin can handle URL" rejects NOT_FOUND', async () => {
+    const err = Object.assign(new Error('exited'), { code: 1 });
+    mockExecFile.mockImplementation(mockExec(err, '', 'error: No plugin can handle URL: twitch.tv/a b'));
+    await expect(manager.getHlsUrl('a b', 'best')).rejects.toThrow('NOT_FOUND');
+  });
+
   it('runStreamlink with code=1 and no special stderr rejects STREAM_OFFLINE', async () => {
     const err = Object.assign(new Error('exited'), { code: 1 });
     mockExecFile.mockImplementation(mockExec(err, '', 'No playable streams found on this URL: twitch.tv/channel'));

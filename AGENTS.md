@@ -59,7 +59,11 @@ State is managed with Zustand stores:
 
 `App.tsx` reads from the stores, calls `computeLayout()`, and passes pixel bounds back to main via `window.electronAPI.updateBounds(toBoundsMap(layout))`.
 
-Actions that touch several stores plus IPC live in `src/renderer/actions/`: `applySlotsAndStreams` (`apply-preset.ts`, loading/importing a preset) and `toggleMute` / `syncAllMutes` (`audio.ts`; use them instead of calling `setMute` per slot). `StreamSlot`'s info card, stats card, volume control and offline card are in `components/stream-slot/`.
+Actions that touch several stores plus IPC live in `src/renderer/actions/`: `applySlotsAndStreams` (`apply-preset.ts`, loading/importing a preset) and `toggleMute` / `syncAllMutes` (`audio.ts`; use them instead of calling `setMute` per slot), and the per-tile actions shared by tile buttons and keys (`tiles.ts`: `togglePause`, `refreshTile`, `setTileVolume` / `changeVolume`, `quickLook` / `endQuickLook`, `addTarget`, `chatTarget`). `StreamSlot`'s info card, stats card, volume control, offline card and loading spinner are in `components/stream-slot/`.
+
+Tile states over the video: `loading` shows a small spinner inside the channel-name pill (quiet background retries send no `loading`, so they show none); `offline`, `network_error` (amber) and `error` (red "Can't play") get a centred label from `OfflineCard`, whose extra line appears only on hover (retry countdown for `network_error`, the reason for `error`). The main tile's info card shows viewers and uptime only when logged in to Twitch; without a login it shows just the delay (nothing while the delay is unknown) and fetches nothing.
+
+An empty tile is a button: click or Enter opens the Add stream panel for that tile (`uiStore.addStreamSlot` → `AddStreamDialog` in `App`, which wraps `AddStreamPanel`; edit mode uses the same panel). It pauses nothing and never changes the main tile.
 
 Push events: every `electronAPI.on*` returns an unsubscribe function; an effect that subscribes must return it as cleanup. App is the only subscriber (it fans stats out to `statsStore`, so tiles do not subscribe one by one).
 
@@ -134,7 +138,8 @@ Must update three things in order: `electronAPI.setSlotCount(boundsMap, removedS
 
 - On Windows, when streamlink is not on PATH, `StreamlinkResolver` downloads the official portable build into `userData/streamlink/build-<timestamp>/` and records it in `active.json`. That copy is "managed": `UpdateChecker` calls `resolver.update()` instead of showing the GitHub link, which installs the newer build into a fresh folder, verifies it runs, then switches `StreamlinkManager` to it (playing streams are not interrupted). A streamlink the user installed on PATH is never modified.
 
-- Exit code 1 means stream offline **or** auth error — disambiguate by checking stderr for `unauthorized` (shown as a plain `error`, not `offline`).
+- Exit code 1 means stream offline **or** auth error — disambiguate by checking stderr for `unauthorized` (shown as a plain `error`, not `offline`). `No plugin can handle URL` (a name Twitch can't have) rejects with `NOT_FOUND`.
+- Error reasons: an `error` status from `startStream` carries a `StreamErrorReason` as a third `STREAM_STATUS` argument (`sendStatus(slot, 'error', reason)`): `unauthorized`, `not_found` (`NOT_FOUND`), `streamlink_missing` (execFile `ENOENT`) or `unknown`. Other statuses go without one; a player-reported `error` arrives without one and the renderer treats it as `unknown` (`streamsStore.setStatus` keeps `errorReason` only while the status is `error`). Reasons are translated in the renderer (`slot_errorReason_*`).
 - `getHlsUrl(channel, quality, lowLatency, slotIndex)` tracks the slot's streamlink process: a new start on the slot, `killSlot` (remove, slot-count cut) or `killAll` kills it, and the killed run rejects with `CANCELLED` so a late result never overrides a newer start; `startStream` ignores `CANCELLED` (no status, no recovery scheduling). `unauthorized` and other start failures go through `sendStatus` as `error`, which ends any recovery schedule.
 - `streamlink --json twitch.tv/<channel>` lists available qualities; keys often have parenthetical suffixes like `"1080p60 (source)"` that `StreamlinkManager.listQualities` strips (the renderer gets clean names).
 
@@ -159,7 +164,8 @@ Any place that renders a raw `Quality` value must go through `displayQuality(q, 
 ### Accessibility
 
 - Every icon-only button gets `aria-label` and `title`, both from `t()` (`a11y_*` keys). Toggles are real `<button>`s (`role="switch"` + `aria-checked` for on/off).
-- Tiles are focusable (`tabIndex=0`, `data-slot-index`); `actions/tiles.ts` has `makeMain` / `focusedTile`. Keys in `App.tsx`: 1–9 / 0 pick a tile, arrows move focus (`layout/tile-navigation.ts`), Enter makes the focused tile main, M mutes the focused tile, else main. List new shortcuts in `HelpOverlay`.
+- Tiles are focusable (`tabIndex=0`, `data-slot-index`); `actions/tiles.ts` has `makeMain` / `focusedTile`. Keys in `App.tsx` (not while typing, with a dialog open or with Ctrl/Cmd/Alt): 1–9 / 0 pick a tile, arrows move focus (`layout/tile-navigation.ts`), Enter makes the focused tile main (on an empty tile: opens Add stream). These act on the focused tile, else main: M mute, R refresh, P pause/resume, Q open the quality picker (focus moves into it), + / − volume, hold Z quick look (like right-hold; key-up or window blur ends it). A opens Add stream for the focused empty tile, else the first empty one. C toggles chat; in the equal grid it first makes a tile main (focused, else the one you hear, else the first playing). List new shortcuts in `HelpOverlay`.
+- Secondary tiles carry a native `title` naming their mouse gestures (click, right-hold, middle-click); it appears only after the pointer rests, so it adds nothing over the video otherwise.
 - Keyboard focus shows hover-only controls; mouse focus must not (check `:focus-visible`), so a click never leaves controls over the video. Focus ring styles live in `src/index.html`.
 
 ## ESLint

@@ -173,14 +173,32 @@ describe('registerIpcHandlers', () => {
     await handlers[IPC.ADD_STREAM](ev, 0, 'ch', 'best');
     expect(mockTwitch.validateAndRefresh).not.toHaveBeenCalled();
     expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(1);
-    expect(mockUi.send).toHaveBeenCalledWith(IPC.STREAM_STATUS, 0, 'error');
+    expect(mockUi.send).toHaveBeenCalledWith(IPC.STREAM_STATUS, 0, 'error', 'unauthorized');
     expect(mockUi.send.mock.calls.map(([ch]) => ch)).not.toContain('auth:token-refreshed');
   });
 
-  test('ADD_STREAM generic error sends error status', async () => {
+  test('ADD_STREAM generic error sends error status with the unknown reason', async () => {
     mockSlm.getHlsUrl.mockRejectedValueOnce(new Error('Something unexpected'));
     await handlers[IPC.ADD_STREAM](ev, 0, 'ch', 'best');
-    expect(mockUi.send).toHaveBeenCalledWith(IPC.STREAM_STATUS, 0, 'error');
+    expect(mockUi.send).toHaveBeenCalledWith(IPC.STREAM_STATUS, 0, 'error', 'unknown');
+  });
+
+  test('ADD_STREAM NOT_FOUND sends error with the not_found reason', async () => {
+    mockSlm.getHlsUrl.mockRejectedValueOnce(new Error('NOT_FOUND'));
+    await handlers[IPC.ADD_STREAM](ev, 0, 'no such name', 'best');
+    expect(mockUi.send).toHaveBeenCalledWith(IPC.STREAM_STATUS, 0, 'error', 'not_found');
+  });
+
+  test('ADD_STREAM with streamlink missing (ENOENT) sends error with the streamlink_missing reason', async () => {
+    mockSlm.getHlsUrl.mockRejectedValueOnce(Object.assign(new Error('spawn streamlink ENOENT'), { code: 'ENOENT' }));
+    await handlers[IPC.ADD_STREAM](ev, 0, 'ch', 'best');
+    expect(mockUi.send).toHaveBeenCalledWith(IPC.STREAM_STATUS, 0, 'error', 'streamlink_missing');
+  });
+
+  test('a player-reported status goes out without a reason', async () => {
+    mockWcm.getSlotByWebContentsId.mockReturnValueOnce(1);
+    listeners[IPC.PLAYER_STATUS_REPORT]({ sender: { id: 5 } }, 'error');
+    expect(mockUi.send).toHaveBeenLastCalledWith(IPC.STREAM_STATUS, 1, 'error');
   });
 
   test('REMOVE_STREAM kills slot, destroys view, sends empty status', async () => {

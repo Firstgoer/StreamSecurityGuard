@@ -40,7 +40,6 @@ export const ru: LocaleTranslations = {
   help_keyC: 'Открыть/закрыть чат',
   help_keyMMulti: 'Выкл./вкл. звук (слот в фокусе, иначе главный)',
   help_keyMSingle: 'Выбрать источник звука (слот в фокусе, иначе главный)',
-  help_keyR: 'Перезагрузить главный стрим',
   help_keyD: 'Снять выбор главного — равная сетка',
 
   // HelpOverlay - mouse actions
@@ -144,7 +143,6 @@ export const ru: LocaleTranslations = {
   info_live: 'В эфире {duration}',
   info_loading: 'Загрузка…',
   info_unavailable: 'Информация недоступна',
-  info_statsTitle: 'Статистика стрима',
 
   // Playback stats overlay
   stats_title: 'Статистика воспроизведения',
@@ -180,7 +178,6 @@ export const ru: LocaleTranslations = {
   a11y_settings: 'Настройки',
   a11y_tile: 'Слот {n}: {channel}',
   a11y_tileMain: 'Слот {n}: {channel} (главный)',
-  a11y_tileEmpty: 'Слот {n}: пусто',
   a11y_grid: 'Вернуться к сетке (D)',
   a11y_mute: 'Выключить звук',
   a11y_unmute: 'Включить звук',
@@ -223,5 +220,20 @@ export const ru: LocaleTranslations = {
   topbar_updateFailed: 'Обновление не удалось: скачать v{version}',
   topbar_updatingStreamlink: 'Обновление Streamlink… {progress}%',
   topbar_streamlinkUpdatedNote: 'Streamlink обновлён',
+
+  // Плитки и клавиатура: не воспроизводится, добавление стрима с плитки, подсказки, новые клавиши.
+  slot_error: 'Не воспроизводится',
+  slot_errorReason_unauthorized: 'Twitch не отдаёт этот стрим (ограничен)',
+  slot_errorReason_not_found: 'Такого канала нет',
+  slot_errorReason_streamlink_missing: 'Streamlink не найден',
+  slot_errorReason_unknown: 'Streamlink не смог его запустить',
+  tile_hintMulti: 'Клик: сделать главным · Удерживать ПКМ: быстрый просмотр · Средняя кнопка: вкл./выкл. звук',
+  tile_hintSingle: 'Клик: сделать главным · Удерживать ПКМ: быстрый просмотр · Средняя кнопка: источник звука',
+  help_keyRTile: 'Перезагрузить (слот в фокусе, иначе главный)',
+  help_keyP: 'Пауза / продолжить (слот в фокусе, иначе главный)',
+  help_keyQ: 'Открыть выбор качества (слот в фокусе, иначе главный)',
+  help_keyVolume: 'Громкость выше / ниже (слот в фокусе, иначе главный)',
+  help_keyA: 'Добавить стрим (пустой слот в фокусе или первый пустой)',
+  help_keyZ: 'Удерживать: быстрый просмотр (слот в фокусе, иначе главный)',
 
 };

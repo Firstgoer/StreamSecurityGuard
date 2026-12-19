@@ -22,7 +22,12 @@ export default function HelpOverlay() {
     ['← ↑ → ↓', t('help_keyArrows')],
     ['Enter', t('help_keyEnter')],
     ['M', mKeyDesc],
-    ['R', t('help_keyR')],
+    ['R', t('help_keyRTile')],
+    ['P', t('help_keyP')],
+    ['Q', t('help_keyQ')],
+    ['+ / −', t('help_keyVolume')],
+    ['A', t('help_keyA')],
+    ['Z', t('help_keyZ')],
     ['D', t('help_keyD')],
   ];
 

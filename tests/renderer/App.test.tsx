@@ -8,8 +8,9 @@ import { uiStore } from '../../src/renderer/store/ui-store';
 import { layoutStore } from '../../src/renderer/store/layout-store';
 import { streamsStore } from '../../src/renderer/store/streams-store';
 import { audioStore } from '../../src/renderer/store/audio-store';
-import { CHAT_PANEL_WIDTH, StreamStats } from '../../src/shared/types';
+import { CHAT_PANEL_WIDTH, StreamErrorReason, StreamStats } from '../../src/shared/types';
 import { statsStore } from '../../src/renderer/store/stats-store';
+import { tileElement } from '../../src/renderer/actions/tiles';
 
 // Mock heavy child components so App renders without needing their full dependencies.
 // Tests that need the real tile overlays (magnify) set mockUseRealStreamSlot = true.
@@ -108,6 +109,8 @@ beforeEach(() => {
     importOpen: false,
     statsOpen: false,
     magnifiedSlot: null,
+    addStreamSlot: null,
+    qualityPickerSlot: null,
     auth: null,
     presets: [],
     lowLatency: false,
@@ -1260,5 +1263,193 @@ describe('App keyboard tile selection', () => {
     await renderWithTiles(4);
     press('M', {}, window);
     expect(mockElectronAPI.setMute).not.toHaveBeenCalled();
+  });
+  it('R refreshes the focused tile, else main, and clears its quality list', async () => {
+    await renderWithTiles(4);
+    act(() => { layoutStore.setState({ mainSlot: 0 }); });
+    press('R', {}, window);
+    expect(mockElectronAPI.refreshStream).toHaveBeenLastCalledWith(0, 'ch0', 'best');
+    act(() => { tileElement(2)?.focus(); });
+    press('r');
+    expect(mockElectronAPI.refreshStream).toHaveBeenLastCalledWith(2, 'ch2', 'best');
+  });
+
+  it('P pauses and resumes the focused tile, else main; not a tile that is not playing', async () => {
+    await renderWithTiles(4);
+    act(() => { layoutStore.setState({ mainSlot: 1 }); });
+    press('P', {}, window);
+    expect(mockElectronAPI.setPaused).toHaveBeenLastCalledWith(1, true);
+    expect(streamsStore.getState().slots[1].status).toBe('paused');
+    press('p', {}, window);
+    expect(mockElectronAPI.setPaused).toHaveBeenLastCalledWith(1, false);
+    expect(streamsStore.getState().slots[1].status).toBe('playing');
+    act(() => { streamsStore.getState().setStatus(3, 'offline'); tileElement(3)?.focus(); });
+    mockElectronAPI.setPaused.mockClear();
+    press('P');
+    expect(mockElectronAPI.setPaused).not.toHaveBeenCalled();
+  });
+
+  it('+ and − change the volume of the focused tile, else main, within 0–1', async () => {
+    await renderWithTiles(4);
+    act(() => { layoutStore.setState({ mainSlot: 0 }); });
+    press('-', {}, window);
+    expect(streamsStore.getState().slots[0].volume).toBe(0.9);
+    expect(mockElectronAPI.setVolume).toHaveBeenLastCalledWith(0, 0.9);
+    press('+', {}, window);
+    press('=', {}, window);
+    expect(streamsStore.getState().slots[0].volume).toBe(1);
+    act(() => { tileElement(1)?.focus(); });
+    for (let i = 0; i < 12; i++) press('_');
+    expect(streamsStore.getState().slots[1].volume).toBe(0);
+  });
+
+  it('tile keys do nothing with no focused tile and no main', async () => {
+    await renderWithTiles(4);
+    for (const key of ['R', 'P', 'Q', '+', '-', 'Z']) press(key, {}, window);
+    expect(mockElectronAPI.refreshStream).not.toHaveBeenCalled();
+    expect(mockElectronAPI.setPaused).not.toHaveBeenCalled();
+    expect(mockElectronAPI.setVolume).not.toHaveBeenCalled();
+    expect(mockElectronAPI.magnifySlot).not.toHaveBeenCalled();
+    expect(uiStore.getState().qualityPickerSlot).toBeNull();
+  });
+
+  it('Q focuses the tile and opens its quality picker', async () => {
+    await renderWithTiles(4);
+    act(() => { layoutStore.setState({ mainSlot: 0 }); });
+    press('q', {}, window);
+    expect(screen.getByRole('group', { name: 'Quality' })).toBeInTheDocument();
+    expect(focusedIndex()).toBe('0');
+  });
+
+  it('Q ignores an empty tile', async () => {
+    await renderWithTiles(4);
+    act(() => { streamsStore.getState().removeSlot(2); tileElement(2)?.focus(); });
+    press('Q');
+    expect(screen.queryByRole('group', { name: 'Quality' })).toBeNull();
+  });
+
+  it('A opens Add stream for the focused empty tile, else the first empty one; Esc closes it', async () => {
+    await renderWithTiles(4);
+    act(() => { layoutStore.setState({ mainSlot: 0 }); });
+    press('A', {}, window);
+    expect(uiStore.getState().addStreamSlot).toBeNull(); // no empty tile
+    act(() => { streamsStore.getState().removeSlot(1); streamsStore.getState().removeSlot(3); });
+    press('a', {}, window);
+    expect(uiStore.getState().addStreamSlot).toBe(1);
+    expect(screen.getByRole('dialog', { name: /add stream/i })).toBeInTheDocument();
+    expect(mockElectronAPI.setModalOpen).toHaveBeenLastCalledWith(true);
+    // Other keys are ignored while it is open, even outside its input.
+    press('D', {}, window);
+    expect(layoutStore.getState().mainSlot).toBe(0);
+    press('Escape', {}, window);
+    expect(uiStore.getState().addStreamSlot).toBeNull();
+    expect(focusedIndex()).toBe('1');
+    press('A');
+    expect(uiStore.getState().addStreamSlot).toBe(1);
+    act(() => { tileElement(3)?.focus(); });
+    act(() => { uiStore.setState({ addStreamSlot: null }); });
+    press('A');
+    expect(uiStore.getState().addStreamSlot).toBe(3);
+  });
+
+  it('clicking an empty tile opens Add stream; adding keeps the main tile and closing the backdrop works', async () => {
+    mockElectronAPI.getFollowing.mockResolvedValue({ live: [], offline: [] });
+    await renderWithTiles(4);
+    act(() => { layoutStore.setState({ mainSlot: 0 }); streamsStore.getState().removeSlot(2); });
+    fireEvent.click(tileElement(2)!);
+    expect(layoutStore.getState().mainSlot).toBe(0);
+    const input = screen.getByPlaceholderText(/./);
+    fireEvent.change(input, { target: { value: 'newch' } });
+    await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+    expect(mockElectronAPI.addStream).toHaveBeenLastCalledWith(2, 'newch', 'best');
+    expect(uiStore.getState().addStreamSlot).toBeNull();
+    expect(layoutStore.getState().mainSlot).toBe(0);
+    act(() => { streamsStore.getState().removeSlot(3); });
+    fireEvent.click(tileElement(3)!);
+    fireEvent.click(screen.getByRole('dialog'));
+    expect(uiStore.getState().addStreamSlot).toBe(3); // a click inside keeps it open
+    fireEvent.click(screen.getByRole('dialog').parentElement!);
+    expect(uiStore.getState().addStreamSlot).toBeNull();
+  });
+
+  it('hold Z shows a quick look of the focused tile, else main; releasing ends it and restores focus', async () => {
+    await renderWithTiles(4);
+    act(() => { layoutStore.setState({ mainSlot: 0 }); });
+    press('z', {}, window);
+    expect(mockElectronAPI.magnifySlot).toHaveBeenLastCalledWith(0, expect.any(Object));
+    expect(uiStore.getState().magnifiedSlot).toBe(0);
+    press('z', { repeat: true }, window);
+    expect(mockElectronAPI.magnifySlot).toHaveBeenCalledTimes(1);
+    act(() => { fireEvent.keyUp(window, { key: 'z' }); });
+    expect(mockElectronAPI.demagnifySlot).toHaveBeenLastCalledWith(0);
+    expect(uiStore.getState().magnifiedSlot).toBeNull();
+
+    act(() => { tileElement(2)?.focus(); });
+    press('Z');
+    expect(mockElectronAPI.magnifySlot).toHaveBeenLastCalledWith(2, expect.any(Object));
+    await act(async () => {
+      fireEvent.keyUp(window, { key: 'Z' });
+      await new Promise(r => requestAnimationFrame(() => r(undefined)));
+    });
+    expect(focusedIndex()).toBe('2');
+    // Other key-ups and a window blur with nothing held do nothing.
+    mockElectronAPI.demagnifySlot.mockClear();
+    act(() => { fireEvent.keyUp(window, { key: 'x' }); fireEvent.blur(window); });
+    expect(mockElectronAPI.demagnifySlot).not.toHaveBeenCalled();
+  });
+
+  it('Z quick look also ends when the window loses focus', async () => {
+    await renderWithTiles(4);
+    act(() => { layoutStore.setState({ mainSlot: 1 }); });
+    press('Z', {}, window);
+    act(() => { fireEvent.blur(window); });
+    expect(mockElectronAPI.demagnifySlot).toHaveBeenLastCalledWith(1);
+  });
+
+  it('C in the equal grid makes the focused tile main and opens its chat', async () => {
+    await renderWithTiles(4);
+    act(() => { tileElement(2)?.focus(); });
+    press('c');
+    expect(layoutStore.getState().mainSlot).toBe(2);
+    expect(uiStore.getState().chatOpen).toBe(true);
+    press('c');
+    expect(uiStore.getState().chatOpen).toBe(false);
+    expect(layoutStore.getState().mainSlot).toBe(2);
+  });
+
+  it('C in the equal grid falls back to the audio source, then the first playing tile', async () => {
+    await renderWithTiles(4);
+    act(() => { audioStore.setState({ mode: 'single', audioSlot: 3 }); });
+    press('C', {}, window);
+    expect(layoutStore.getState().mainSlot).toBe(3);
+    act(() => {
+      layoutStore.setState({ mainSlot: null });
+      uiStore.setState({ chatOpen: false });
+      audioStore.setState({ mode: 'multi', unmutedSlots: new Set() });
+      streamsStore.getState().setStatus(0, 'offline');
+    });
+    press('C', {}, window);
+    expect(layoutStore.getState().mainSlot).toBe(1);
+    expect(uiStore.getState().chatOpen).toBe(true);
+  });
+
+  it('C in the equal grid with no stream just toggles the chat', async () => {
+    await renderWithTiles(2);
+    act(() => { streamsStore.setState({ slots: [emptySlot(0), emptySlot(1)] }); });
+    press('C', {}, window);
+    expect(layoutStore.getState().mainSlot).toBeNull();
+    expect(uiStore.getState().chatOpen).toBe(true);
+  });
+
+  it('a status push carries the error reason to the tile', async () => {
+    let onStatus: (idx: number, status: string, reason?: StreamErrorReason) => void = () => undefined;
+    mockElectronAPI.onStreamStatus.mockImplementation((cb: typeof onStatus) => { onStatus = cb; return jest.fn(); });
+    await renderWithTiles(4);
+    act(() => { onStatus(1, 'error', 'not_found'); });
+    expect(streamsStore.getState().slots[1].errorReason).toBe('not_found');
+    act(() => { onStatus(1, 'error'); });
+    expect(streamsStore.getState().slots[1].errorReason).toBe('unknown');
+    act(() => { onStatus(1, 'offline'); });
+    expect(streamsStore.getState().slots[1].errorReason).toBeNull();
   });
 });

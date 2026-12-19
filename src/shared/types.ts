@@ -1,6 +1,11 @@
 export type Quality = 'best' | '1080p60' | '720p60'  | '720p30' | '720p' | '480p30' | '480p' | '360p30' | '360p'  | '160p30' | 'worst';
 export type AudioMode = 'multi' | 'single';
 export type StreamStatus = 'empty' | 'loading' | 'playing' | 'offline' | 'paused' | 'error' | 'network_error';
+/**
+ * Why a slot is in `error` (can't play), sent by main with that status on `STREAM_STATUS`.
+ * The renderer translates it; a player-reported `error` arrives without one and means `unknown`.
+ */
+export type StreamErrorReason = 'unauthorized' | 'not_found' | 'streamlink_missing' | 'unknown';
 
 export interface SlotBounds {
   x: number;
@@ -18,6 +23,8 @@ export interface StreamSlotState {
   availableQualities: Quality[] | null;
   /** When main's next background retry of this dead tile is due (epoch ms); absent/null: none. */
   retryAt?: number | null;
+  /** Why the slot can't play while its status is `error`; null/absent otherwise. */
+  errorReason?: StreamErrorReason | null;
 }
 
 export interface Session {
