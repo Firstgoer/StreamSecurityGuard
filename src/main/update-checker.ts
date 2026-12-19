@@ -4,7 +4,8 @@ import type { AvailableUpdates } from '../shared/types';
 import { isNewerVersion } from './version';
 import { getJson } from './http';
 
-const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
+/** How often the app and Streamlink look for updates (both checks use it). */
+export const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 
 export class UpdateChecker {
   private readonly getVersion: () => string | null;
@@ -24,7 +25,7 @@ export class UpdateChecker {
 
   start(): void {
     this.check();
-    setInterval(() => this.check(), CHECK_INTERVAL_MS);
+    setInterval(() => this.check(), UPDATE_CHECK_INTERVAL_MS);
   }
 
   private async check(): Promise<void> {
