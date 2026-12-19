@@ -3,6 +3,7 @@ import { addTiles, tilesLeft } from '../../actions/add-streams';
 import { usePlural, useTranslation } from '../../hooks/useTranslation';
 import { MAX_SLOTS } from '../../../shared/types';
 import { styles } from './styles';
+import { Button } from '../ui';
 
 interface Props {
   /** Streams the user wants to add. */
@@ -28,13 +29,14 @@ export default function GrowTilesNotice({ wanted, free, onGrown }: Props) {
     <div style={styles.notice} role="status">
       <span>{freeText}</span>
       {missing > 0 ? (
-        <button
-          style={styles.secondaryBtn}
+        <Button
+          variant="quiet"
+          size="sm"
           // Focus moves on once the new tiles have rendered (the Add button is enabled by then).
           onClick={async () => { await addTiles(missing); requestAnimationFrame(() => onGrown?.()); }}
         >
           {plural('addStreams_growTiles', missing).replace('{n}', String(missing))}
-        </button>
+        </Button>
       ) : (
         <span>{t('addStreams_allTilesUsed').replace('{max}', String(MAX_SLOTS))}</span>
       )}

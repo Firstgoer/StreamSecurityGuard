@@ -9,7 +9,8 @@ import { streamsStore } from '../../../src/renderer/store/streams-store';
 import { layoutStore } from '../../../src/renderer/store/layout-store';
 import { uiStore, AddStreamsTab } from '../../../src/renderer/store/ui-store';
 import { MAX_SLOTS } from '../../../src/shared/types';
-import { styles } from '../../../src/renderer/components/add-streams/styles';
+import { ADD_STREAMS_SIZE, styles } from '../../../src/renderer/components/add-streams/styles';
+import { modalBoxStyle } from '../../../src/renderer/components/ui';
 
 function slot(channel: string | null) {
   return {
@@ -67,7 +68,7 @@ describe('AddStreamsDialog — tabs and focus', () => {
 
   it('is sized as a centred dialog with its own scroll, not the whole window', () => {
     // jsdom drops min() from inline styles, so check the style objects.
-    expect(styles.box).toMatchObject({ width: 'min(520px, calc(100vw - 32px))', maxHeight: 'min(640px, calc(100vh - 32px))' });
+    expect(modalBoxStyle(ADD_STREAMS_SIZE)).toMatchObject({ width: 'min(520px, calc(100vw - 32px))', maxHeight: 'min(640px, calc(100vh - 32px))' });
     expect(styles.panel).toMatchObject({ overflowY: 'auto', minHeight: 0 });
     open();
     expect(screen.getByRole('tabpanel').style.overflowY).toBe('auto');

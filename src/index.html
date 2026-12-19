@@ -17,11 +17,18 @@
     }
     /* Tiles touch each other, so their ring goes inside the tile. */
     .ssg-tile:focus-visible { outline: 3px solid #818cf8; outline-offset: -3px; }
-    /* Quiet icon buttons (edit mode): grey until pointed at or focused; remove turns red. */
+    /* UI primitives (src/renderer/components/ui): colours that :hover must be able to change.
+       IconButton (ghost): grey until pointed at or focused; danger turns red, accent stays indigo. */
     .ssg-quiet-btn { color: #9ca3af; background: none; }
     .ssg-quiet-btn:hover:not(:disabled), .ssg-quiet-btn:focus-visible { color: #f9fafb; background: #374151; }
-    .ssg-quiet-btn:disabled { color: #4b5563; cursor: default; }
+    .ssg-quiet-btn:disabled { color: #4b5563; cursor: default !important; }
     .ssg-quiet-btn.ssg-quiet-remove:hover, .ssg-quiet-btn.ssg-quiet-remove:focus-visible { color: #f87171; background: rgba(239, 68, 68, 0.15); }
+    .ssg-quiet-btn.ssg-quiet-accent { color: #818cf8; }
+    .ssg-quiet-btn.ssg-quiet-accent:hover:not(:disabled), .ssg-quiet-btn.ssg-quiet-accent:focus-visible { color: #a5b4fc; }
+    /* IconButton (solid): filled square, lighter on hover. */
+    .ssg-solid-btn { color: #f9fafb; background: #1f2937; }
+    .ssg-solid-btn:hover:not(:disabled), .ssg-solid-btn:focus-visible { background: #374151; }
+    .ssg-solid-btn:disabled { color: #4b5563; cursor: default !important; }
   </style>
 </head>
 <body>

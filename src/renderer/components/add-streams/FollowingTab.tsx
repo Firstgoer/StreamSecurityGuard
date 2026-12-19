@@ -8,6 +8,7 @@ import { pluralKey } from '../../../shared/i18n/plural';
 import type { FollowedLive } from '../../../shared/types';
 import GrowTilesNotice from './GrowTilesNotice';
 import { styles } from './styles';
+import { Button, Hint } from '../ui';
 
 import type { ElectronAPI } from '../../../preload';
 declare const window: Window & { electronAPI: ElectronAPI };
@@ -42,9 +43,9 @@ export default function FollowingTab({ slot, onDone }: Props) {
     return () => { cancelled = true; };
   }, [auth]);
 
-  if (!auth) return <div style={styles.hint}>{t('addStreams_connectHint')}</div>;
-  if (live === null) return <div style={styles.hint}>{t('addStreams_loading')}</div>;
-  if (live.length === 0) return <div style={styles.hint}>{t('addStreams_noneLive')}</div>;
+  if (!auth) return <Hint>{t('addStreams_connectHint')}</Hint>;
+  if (live === null) return <Hint>{t('addStreams_loading')}</Hint>;
+  if (live.length === 0) return <Hint>{t('addStreams_noneLive')}</Hint>;
 
   const onScreen = new Set(slots.map(s => s.channel).filter(Boolean));
   const picked = selected.filter(ch => !onScreen.has(ch));
@@ -87,14 +88,9 @@ export default function FollowingTab({ slot, onDone }: Props) {
       </div>
       <GrowTilesNotice wanted={picked.length} free={free} onGrown={() => addRef.current?.focus()} />
       <div style={styles.actions}>
-        <button
-          ref={addRef}
-          style={{ ...styles.primaryBtn, ...(canAdd ? {} : styles.disabled) }}
-          disabled={!canAdd}
-          onClick={add}
-        >
+        <Button ref={addRef} variant="primary" disabled={!canAdd} onClick={add}>
           {plural('addStreams_addCount', picked.length).replace('{n}', String(picked.length))}
-        </button>
+        </Button>
       </div>
     </>
   );

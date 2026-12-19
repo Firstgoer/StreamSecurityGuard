@@ -5,6 +5,7 @@ import { channelFromInput, isValidChannel } from '../../channel-input';
 import { useTranslation } from '../../hooks/useTranslation';
 import GrowTilesNotice from './GrowTilesNotice';
 import { styles } from './styles';
+import { Button } from '../ui';
 
 interface Props {
   /** The tile the panel was opened for; null: the first free one. */
@@ -49,7 +50,7 @@ export default function ChannelTab({ slot, onDone }: Props) {
             onChange={e => { setInput(e.target.value); setError(null); }}
             onKeyDown={e => { if (e.key === 'Enter') submit(); }}
           />
-          <button ref={addRef} style={styles.primaryBtn} onClick={submit}>{t('addStream_button')}</button>
+          <Button ref={addRef} variant="primary" onClick={submit}>{t('addStream_button')}</Button>
         </div>
         {error && <div id="add-streams-channel-error" role="alert" style={styles.error}>{error}</div>}
       </div>

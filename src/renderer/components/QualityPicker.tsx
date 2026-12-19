@@ -4,6 +4,7 @@ import { uiStore } from '../store/ui-store';
 import { streamsStore } from '../store/streams-store';
 import { useTranslation } from '../hooks/useTranslation';
 import { displayQuality } from '../display-quality';
+import { color, fontSize, radius, zIndex } from './ui';
 
 import type { ElectronAPI } from '../../preload';
 declare const window: Window & { electronAPI: ElectronAPI };
@@ -46,8 +47,8 @@ export default function QualityPicker({ slotIndex, currentQuality, channel, isMa
     ...(openUpward
       ? { bottom: buttonBarHeight }
       : { top: slotBounds.height - buttonBarHeight + 4 }),
-    background: '#111827', border: '1px solid #374151', borderRadius: 6,
-    display: 'flex', flexDirection: 'column', minWidth: 100, zIndex: 200,
+    background: color.bg, border: `1px solid ${color.border}`, borderRadius: radius.md,
+    display: 'flex', flexDirection: 'column', minWidth: 100, zIndex: zIndex.popover,
   };
 
   return (
@@ -75,8 +76,8 @@ export default function QualityPicker({ slotIndex, currentQuality, channel, isMa
 
 const styles: Record<string, React.CSSProperties> = {
   item: {
-    background: 'none', border: 'none', color: '#d1d5db',
-    padding: '6px 12px', textAlign: 'left', cursor: 'pointer', fontSize: 13,
+    background: 'none', border: 'none', color: color.textSecondary,
+    padding: '6px 12px', textAlign: 'left', cursor: 'pointer', fontSize: fontSize.md,
   },
   active: { color: '#6366f1', fontWeight: 600 },
 };
