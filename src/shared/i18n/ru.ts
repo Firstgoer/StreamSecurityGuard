@@ -191,7 +191,7 @@ export const ru: LocaleTranslations = {
   settings_audioSingleHint: 'Соло: звук идёт с одного стрима, остальные без звука.',
   settings_rememberQuality: 'Запоминать качество для каждого канала',
   settings_clearQualitiesHint: 'Применится к заново открытым стримам',
-  settings_importList: 'Импортировать список',
+  settings_importList: 'Вставить список',
   settings_saveCurrentAs: 'Сохранить текущие стримы как…',
   settings_deleteConfirm: 'Удалить?',
   settings_replaceConfirm: 'Заменить «{name}»?',
