@@ -2,6 +2,7 @@ import '../shared/renderer-logger';
 // eslint-disable-next-line import/no-named-as-default
 import Hls, { type Loader, type LoaderContext, type LoaderCallbacks, type LoaderConfiguration, type LoaderStats } from 'hls.js';
 import { HlsRecoveryPolicy } from './hls-recovery';
+import { computeDelay } from './delay';
 import type { StreamStats } from '../shared/types';
 // hls.js exports `Events` and `isSupported` as ES named exports in its .mjs
 // build, but webpack here resolves the CJS `main` (./dist/hls.js) where they
@@ -132,10 +133,8 @@ function sampleStats() {
 
 function sampleDelay() {
   if (!hls || !video) return;
-  const liveSync = (hls as Hls & { liveSyncPosition?: number }).liveSyncPosition;
-  if (liveSync == null || !isFinite(liveSync) || !isFinite(video.currentTime)) return;
-  const delay = Math.round((liveSync - video.currentTime) * 100) / 100;
-  if (delay >= 0) window.streamAPI.reportDelay(delay);
+  const delay = computeDelay(Date.now(), hls.playingDate, hls.liveSyncPosition, video.currentTime);
+  if (delay != null) window.streamAPI.reportDelay(delay);
 }
 
 function stopHls() {
