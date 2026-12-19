@@ -40,14 +40,6 @@ jest.mock('../../src/renderer/components/HelpOverlay', () => ({
   __esModule: true,
   default: () => <div data-testid="help-overlay" />,
 }));
-jest.mock('../../src/renderer/components/ImportPresetModal', () => ({
-  __esModule: true,
-  default: ({ onClose }: { onClose: () => void }) => (
-    <div data-testid="import-preset-modal">
-      <button onClick={onClose}>Close modal</button>
-    </div>
-  ),
-}));
 
 import App from '../../src/renderer/App';
 
@@ -69,8 +61,8 @@ beforeEach(() => {
 
   // Default resolved values so effects don't throw
   mockElectronAPI.getAuth.mockResolvedValue(null);
-  // Return a session with one stream so setImportOpen(true) is NOT triggered;
-  // keyboard shortcut tests rely on importOpen being false after render.
+  // Return a session with one stream so the first-run Add streams panel does NOT open;
+  // keyboard shortcut tests rely on it being closed after render.
   mockElectronAPI.loadSession.mockResolvedValue({
     slotCount: 4,
     streams: ['__test__', null, null, null],
@@ -106,10 +98,9 @@ beforeEach(() => {
     editMode: false,
     settingsOpen: false,
     helpOpen: false,
-    importOpen: false,
     statsOpen: false,
     magnifiedSlot: null,
-    addStreamSlot: null,
+    addStreams: null,
     qualityPickerSlot: null,
     auth: null,
     presets: [],
@@ -168,10 +159,11 @@ describe('App', () => {
     expect(screen.getByTestId('help-overlay')).toBeInTheDocument();
   });
 
-  it('renders ImportPresetModal when importOpen is true', async () => {
-    uiStore.setState({ importOpen: true });
+  it('renders the Add streams panel when it is open', async () => {
+    uiStore.setState({ addStreams: { slot: null, tab: 'paste' } });
     await act(async () => { render(<App />); });
-    expect(screen.getByTestId('import-preset-modal')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Add streams' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Paste list' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('does not render HelpOverlay when helpOpen is false', async () => {
@@ -319,12 +311,14 @@ describe('App', () => {
     expect(uiStore.getState().settingsOpen).toBe(false);
   });
 
-  it('pressing Escape when importOpen closes import', async () => {
-    uiStore.setState({ importOpen: true });
+  it('Escape closes only the Add streams panel, not edit mode under it', async () => {
+    uiStore.setState({ editMode: true, addStreams: { slot: 1, tab: 'channel' } });
     await act(async () => { render(<App />); });
 
     act(() => { fireEvent.keyDown(window, { key: 'Escape' }); });
-    expect(uiStore.getState().importOpen).toBe(false);
+    expect(uiStore.getState().addStreams).toBeNull();
+    expect(uiStore.getState().editMode).toBe(true);
+    expect(mockElectronAPI.exitEditMode).not.toHaveBeenCalled();
   });
 
   it('keyboard shortcuts are ignored when target is an INPUT element', async () => {
@@ -440,16 +434,16 @@ describe('App', () => {
     });
   });
 
-  it('loadSession null sets importOpen to true', async () => {
+  it('first run (no session) opens Add streams on the Paste list tab', async () => {
     mockElectronAPI.loadSession.mockResolvedValue(null);
 
     await act(async () => { render(<App />); });
     await waitFor(() => {
-      expect(uiStore.getState().importOpen).toBe(true);
+      expect(uiStore.getState().addStreams).toEqual({ slot: null, tab: 'paste' });
     });
   });
 
-  it('loadSession with streams does NOT set importOpen', async () => {
+  it('loadSession with streams does NOT open Add streams', async () => {
     mockElectronAPI.loadSession.mockResolvedValue({
       slotCount: 2,
       streams: ['streamer1', null],
@@ -463,7 +457,7 @@ describe('App', () => {
 
     await act(async () => { render(<App />); });
     await waitFor(() => {
-      expect(uiStore.getState().importOpen).toBe(false);
+      expect(uiStore.getState().addStreams).toBeNull();
     });
   });
 
@@ -944,21 +938,6 @@ describe('App', () => {
     // The border overlay IS rendered (magnifiedSlot !== null)
   });
 
-  it('ImportPresetModal onClose sets importOpen to false', async () => {
-    uiStore.setState({ importOpen: true });
-    await act(async () => { render(<App />); });
-
-    act(() => {
-      const modal = screen.getByTestId('import-preset-modal');
-      const closeBtn = modal.querySelector('button')!;
-      fireEvent.click(closeBtn);
-    });
-
-    await waitFor(() => {
-      expect(uiStore.getState().importOpen).toBe(false);
-    });
-  });
-
   // B1
   it('onPrefsInit loads the default quality, used for channels without a saved one', async () => {
     let prefsCb: ((...args: any[]) => void) | null = null;
@@ -1328,28 +1307,31 @@ describe('App keyboard tile selection', () => {
     expect(screen.queryByRole('group', { name: 'Quality' })).toBeNull();
   });
 
-  it('A opens Add stream for the focused empty tile, else the first empty one; Esc closes it', async () => {
+  it('A opens Add streams for the focused empty tile, else the first empty one; Esc closes it', async () => {
     await renderWithTiles(4);
     act(() => { layoutStore.setState({ mainSlot: 0 }); });
     press('A', {}, window);
-    expect(uiStore.getState().addStreamSlot).toBeNull(); // no empty tile
+    // No empty tile: it opens anyway, for no tile (it offers to add tiles).
+    expect(uiStore.getState().addStreams).toEqual({ slot: null, tab: 'channel' });
+    press('Escape', {}, window);
+    expect(uiStore.getState().addStreams).toBeNull();
     act(() => { streamsStore.getState().removeSlot(1); streamsStore.getState().removeSlot(3); });
     press('a', {}, window);
-    expect(uiStore.getState().addStreamSlot).toBe(1);
-    expect(screen.getByRole('dialog', { name: /add stream/i })).toBeInTheDocument();
+    expect(uiStore.getState().addStreams?.slot).toBe(1);
+    expect(screen.getByRole('dialog', { name: /add streams/i })).toBeInTheDocument();
     expect(mockElectronAPI.setModalOpen).toHaveBeenLastCalledWith(true);
     // Other keys are ignored while it is open, even outside its input.
     press('D', {}, window);
     expect(layoutStore.getState().mainSlot).toBe(0);
     press('Escape', {}, window);
-    expect(uiStore.getState().addStreamSlot).toBeNull();
+    expect(uiStore.getState().addStreams).toBeNull();
     expect(focusedIndex()).toBe('1');
     press('A');
-    expect(uiStore.getState().addStreamSlot).toBe(1);
+    expect(uiStore.getState().addStreams?.slot).toBe(1);
+    act(() => { uiStore.setState({ addStreams: null }); });
     act(() => { tileElement(3)?.focus(); });
-    act(() => { uiStore.setState({ addStreamSlot: null }); });
     press('A');
-    expect(uiStore.getState().addStreamSlot).toBe(3);
+    expect(uiStore.getState().addStreams?.slot).toBe(3);
   });
 
   it('clicking an empty tile opens Add stream; adding keeps the main tile and closing the backdrop works', async () => {
@@ -1358,18 +1340,18 @@ describe('App keyboard tile selection', () => {
     act(() => { layoutStore.setState({ mainSlot: 0 }); streamsStore.getState().removeSlot(2); });
     fireEvent.click(tileElement(2)!);
     expect(layoutStore.getState().mainSlot).toBe(0);
-    const input = screen.getByPlaceholderText(/./);
+    const input = screen.getByRole('textbox', { name: 'Channel name or Twitch link' });
     fireEvent.change(input, { target: { value: 'newch' } });
     await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
     expect(mockElectronAPI.addStream).toHaveBeenLastCalledWith(2, 'newch', 'best');
-    expect(uiStore.getState().addStreamSlot).toBeNull();
+    expect(uiStore.getState().addStreams).toBeNull();
     expect(layoutStore.getState().mainSlot).toBe(0);
     act(() => { streamsStore.getState().removeSlot(3); });
     fireEvent.click(tileElement(3)!);
     fireEvent.click(screen.getByRole('dialog'));
-    expect(uiStore.getState().addStreamSlot).toBe(3); // a click inside keeps it open
+    expect(uiStore.getState().addStreams?.slot).toBe(3); // a click inside keeps it open
     fireEvent.click(screen.getByRole('dialog').parentElement!);
-    expect(uiStore.getState().addStreamSlot).toBeNull();
+    expect(uiStore.getState().addStreams).toBeNull();
   });
 
   it('hold Z shows a quick look of the focused tile, else main; releasing ends it and restores focus', async () => {

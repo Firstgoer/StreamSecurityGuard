@@ -84,6 +84,20 @@ export interface StreamStats {
   bandwidth: number;
 }
 
+/** A live channel the user follows (Helix /streams/followed). `game` is '' when Twitch has no category. */
+export interface FollowedLive {
+  login: string;
+  title: string;
+  viewers: number;
+  game: string;
+}
+
+/** The user's followed channels: live ones (most watched first, as Helix sends them) and offline logins. */
+export interface FollowingResult {
+  live: FollowedLive[];
+  offline: string[];
+}
+
 /** Viewer count and start time of a live stream (Helix). */
 export interface StreamInfo {
   viewerCount: number;

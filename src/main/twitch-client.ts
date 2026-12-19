@@ -3,12 +3,12 @@ import * as https from 'https';
 import { SessionStore } from './session-store';
 import { IPC } from '../shared/ipc-channels';
 import { toPublicAuth } from '../shared/auth';
-import { DeviceCodeInfo, StreamInfo } from '../shared/types';
+import { DeviceCodeInfo, FollowedLive, FollowingResult, StreamInfo } from '../shared/types';
 import { getJson, HttpError } from './http';
 
 interface HelixResponse<T> { data: T[]; pagination?: { cursor?: string } }
 interface HelixFollowEntry { broadcaster_id: string; broadcaster_login: string }
-interface HelixStreamEntry { user_login: string; title: string; viewer_count: number; started_at: string }
+interface HelixStreamEntry { user_login: string; title: string; viewer_count: number; started_at: string; game_name?: string }
 interface HelixUserEntry { id: string; login: string; profile_image_url: string }
 interface TokenResponse { access_token?: string; refresh_token?: string; message?: string }
 interface DeviceCodeResponse {
@@ -257,7 +257,7 @@ export class TwitchClient {
     this.startTokenCheck();
   }
 
-  async getFollowingAll(): Promise<{ live: { login: string; title: string }[]; offline: string[] }> {
+  async getFollowingAll(): Promise<FollowingResult> {
     const auth = this.store.getAuth();
     if (!auth) return { live: [], offline: [] };
     try {
@@ -273,9 +273,9 @@ export class TwitchClient {
     }
   }
 
-  private async fetchLiveFollowed(userId: string): Promise<{ login: string; title: string }[]> {
+  private async fetchLiveFollowed(userId: string): Promise<FollowedLive[]> {
     const streams = await this.helixPaged<HelixStreamEntry>(`/helix/streams/followed?user_id=${userId}&first=100`);
-    return streams.map((s) => ({ login: s.user_login, title: s.title }));
+    return streams.map((s) => ({ login: s.user_login, title: s.title, viewers: s.viewer_count, game: s.game_name ?? '' }));
   }
 
   /** Follows Helix cursor pagination (`pagination.cursor` -> `after=`), up to MAX_PAGES pages. */

@@ -99,9 +99,9 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   const icnSt = isMain ? styles.statusIconMain : styles.statusIcon;
   const delayIconSize = isMain ? 20 : 11;
 
-  // An empty tile opens Add stream for itself; a stream tile becomes main.
+  // An empty tile opens the Add streams panel for itself; a stream tile becomes main.
   function activate() {
-    if (!hasChannel) uiStore.getState().setAddStreamSlot(slotIndex);
+    if (!hasChannel) uiStore.getState().openAddStreams(slotIndex);
     else makeMain(slotIndex);
   }
 

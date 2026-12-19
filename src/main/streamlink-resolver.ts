@@ -39,13 +39,24 @@ export class StreamlinkResolver {
   // A streamlink the user installed themselves (on PATH) is never touched.
   private managed = false;
   private updateInFlight: Promise<string | null> | null = null;
+  private resolveInFlight: Promise<string> | null = null;
 
   constructor(userData: string, ui: WebContents) {
     this.cacheDir = path.join(userData, 'streamlink');
     this.ui = ui;
   }
 
-  async resolve(): Promise<string> {
+  /**
+   * Finds streamlink (on PATH, else on Windows the app's own copy, downloaded if needed) and
+   * pushes its status. Run at launch and again by "Check again" in the missing-streamlink banner;
+   * a call while one is running shares it.
+   */
+  resolve(): Promise<string> {
+    this.resolveInFlight ??= this.doResolve().finally(() => { this.resolveInFlight = null; });
+    return this.resolveInFlight;
+  }
+
+  private async doResolve(): Promise<string> {
     this.push({ available: false, checking: true });
     const version = await this.tryBinary('streamlink');
     if (version) {

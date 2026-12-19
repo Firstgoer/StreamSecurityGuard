@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Check, Copy, ExternalLink, Pencil, Save, Trash2, X } from 'lucide-react';
-import ImportPresetModal from './ImportPresetModal';
 import { uiStore } from '../store/ui-store';
 import { audioStore } from '../store/audio-store';
 import { layoutStore } from '../store/layout-store';
@@ -61,7 +60,6 @@ export default function SettingsPanel() {
   const [confirmOverwrite, setConfirmOverwrite] = useState<string | null>(null);
   // Brief checkmark after "Replace list with current streams".
   const [replaced, setReplaced] = useState<string | null>(null);
-  const [importOpen, setImportOpen] = useState(false);
 
   async function handleSavePreset() {
     const name = presetName.trim();
@@ -182,7 +180,7 @@ export default function SettingsPanel() {
           <div style={styles.sectionTitle}>{t('settings_streams')}</div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button style={{ ...styles.outlineBtn, flex: 1 }} onClick={handleEnterEdit}>{t('settings_editStreams')}</button>
-            <button style={{ ...styles.outlineBtn, flex: 1 }} onClick={() => setImportOpen(true)}>{t('settings_importList')}</button>
+            <button style={{ ...styles.outlineBtn, flex: 1 }} onClick={() => uiStore.getState().openAddStreams(null, 'paste')}>{t('settings_importList')}</button>
           </div>
         </section>
 
@@ -438,7 +436,6 @@ export default function SettingsPanel() {
 
       </div>
     </div>
-    {importOpen && <ImportPresetModal onClose={() => setImportOpen(false)} />}
     </>
   );
 }

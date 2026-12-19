@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IPC } from './shared/ipc-channels';
 import type {
   SlotBounds, Quality, AudioMode, Session, Preset, Preferences, DeviceCodeInfo, PublicAuth,
-  StreamlinkStatus, AvailableUpdates, StreamStats, StreamInfo, ChatUpdateArgs, StreamErrorReason,
+  StreamlinkStatus, FollowingResult, AvailableUpdates, StreamStats, StreamInfo, ChatUpdateArgs, StreamErrorReason,
 } from './shared/types';
 
 /** Unsubscribes a push-event listener added by one of the `on*` functions below. */
@@ -80,7 +80,7 @@ const electronApi = {
   login:        (): Promise<DeviceCodeInfo | null> => ipcRenderer.invoke(IPC.AUTH_LOGIN),
   cancelLogin:  () => ipcRenderer.invoke(IPC.AUTH_LOGIN_CANCEL),
   logout:       () => ipcRenderer.invoke(IPC.AUTH_LOGOUT),
-  getFollowing: (): Promise<{ live: { login: string; title: string }[]; offline: string[] }> => ipcRenderer.invoke(IPC.GET_FOLLOWING),
+  getFollowing: (): Promise<FollowingResult> => ipcRenderer.invoke(IPC.GET_FOLLOWING),
 
   // Push events: main → renderer. Each returns a function that removes the listener.
   onStreamStatus:     (cb: (slotIndex: number, status: string, reason?: StreamErrorReason) => void) =>
@@ -111,6 +111,8 @@ const electronApi = {
   installUpdate: () => ipcRenderer.invoke(IPC.INSTALL_UPDATE),
 
   openExternal: (url: string) => ipcRenderer.invoke(IPC.OPEN_EXTERNAL, url),
+  /** Look for streamlink again (after installing it); resolves true when it was found. */
+  recheckStreamlink: (): Promise<boolean> => ipcRenderer.invoke(IPC.STREAMLINK_RECHECK),
   copyText:     (text: string) => ipcRenderer.invoke(IPC.CLIPBOARD_WRITE, text),
   chatUpdate: (args: ChatUpdateArgs) =>
       ipcRenderer.invoke(IPC.CHAT_UPDATE, args),

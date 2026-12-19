@@ -1,16 +1,24 @@
 import { create } from 'zustand';
 import { AvailableUpdates, DeviceCodeInfo, Preset, PublicAuth, Quality, StreamlinkStatus } from '../../shared/types';
 
+/** Tabs of the Add streams panel. */
+export type AddStreamsTab = 'channel' | 'following' | 'paste';
+
+/** The open Add streams panel: the tile it was opened for (null: the first free ones) and its tab. */
+export interface AddStreamsRequest {
+  slot: number | null;
+  tab:  AddStreamsTab;
+}
+
 interface UiState {
   chatOpen:       boolean;
   editMode:       boolean;
   settingsOpen:   boolean;
   helpOpen:       boolean;
-  importOpen:     boolean;
   statsOpen:      boolean;
   magnifiedSlot:  number | null;
-  /** Tile whose Add stream panel is open on its own (empty-tile click, A key), or null. */
-  addStreamSlot:  number | null;
+  /** The Add streams panel, when open (empty tile, A key, top bar +, edit mode, Settings, first run). */
+  addStreams:     AddStreamsRequest | null;
   /** Tile asked to open its quality picker (Q key); the tile opens it and clears this. */
   qualityPickerSlot: number | null;
   /** The login as the UI sees it: name and avatar only, the tokens stay in the main process. */
@@ -40,10 +48,10 @@ interface UiState {
   setEditMode:            (v: boolean) => void;
   setSettingsOpen:        (v: boolean) => void;
   setHelpOpen:            (v: boolean) => void;
-  setImportOpen:          (v: boolean) => void;
   setStatsOpen:           (v: boolean) => void;
   setMagnifiedSlot:       (idx: number | null) => void;
-  setAddStreamSlot:       (idx: number | null) => void;
+  openAddStreams:         (slot?: number | null, tab?: AddStreamsTab) => void;
+  closeAddStreams:        () => void;
   setQualityPickerSlot:   (idx: number | null) => void;
   setAuth:                (auth: PublicAuth | null) => void;
   setDeviceLogin:         (info: DeviceCodeInfo | null) => void;
@@ -75,10 +83,9 @@ export const uiStore = create<UiState>((set, get) => ({
   editMode:       false,
   settingsOpen:   false,
   helpOpen:       false,
-  importOpen:     false,
   statsOpen:      false,
   magnifiedSlot:  null,
-  addStreamSlot:  null,
+  addStreams:     null,
   qualityPickerSlot: null,
   auth:             null,
   deviceLogin:      null,
@@ -104,10 +111,10 @@ export const uiStore = create<UiState>((set, get) => ({
   setEditMode:            (editMode) => set({ editMode }),
   setSettingsOpen:        (settingsOpen) => set({ settingsOpen }),
   setHelpOpen:            (helpOpen) => set({ helpOpen }),
-  setImportOpen:          (importOpen) => set({ importOpen }),
   setStatsOpen:           (statsOpen) => set({ statsOpen }),
   setMagnifiedSlot:       (magnifiedSlot) => set({ magnifiedSlot }),
-  setAddStreamSlot:       (addStreamSlot) => set({ addStreamSlot }),
+  openAddStreams:         (slot = null, tab = 'channel') => set({ addStreams: { slot, tab } }),
+  closeAddStreams:        () => set({ addStreams: null }),
   setQualityPickerSlot:   (qualityPickerSlot) => set({ qualityPickerSlot }),
   setAuth:                (auth) => set(auth ? { auth, deviceLogin: null, loginFailed: false } : { auth }),
   setDeviceLogin:         (deviceLogin) => set({ deviceLogin }),

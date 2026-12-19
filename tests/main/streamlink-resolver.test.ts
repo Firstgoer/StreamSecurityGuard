@@ -88,6 +88,24 @@ describe('StreamlinkResolver.resolve() — non-win32', () => {
     );
   });
 
+  it('shares a running check ("Check again" during launch) and checks afresh afterwards', async () => {
+    const err = Object.assign(new Error('not found'), { code: 127 });
+    mockExecFile.mockImplementation(makeExecFileMock(err, ''));
+    const ui = makeUi();
+    const resolver = new StreamlinkResolver('/tmp/userData', ui as any);
+
+    const first = resolver.resolve();
+    expect(resolver.resolve()).toBe(first);
+    await first;
+    expect(mockExecFile).toHaveBeenCalledTimes(1);
+
+    // Installed meanwhile: the next check finds it.
+    mockExecFile.mockImplementation(makeExecFileMock(null, 'streamlink 7.0.0\n'));
+    await resolver.resolve();
+    expect(mockExecFile).toHaveBeenCalledTimes(2);
+    expect(resolver.streamlinkVersion).toBe('7.0.0');
+  });
+
   it('sends checking:true as first status push', async () => {
     mockExecFile.mockImplementation(makeExecFileMock(null, 'streamlink 6.0.0\n'));
     const ui = makeUi();

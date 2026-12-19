@@ -28,7 +28,7 @@ beforeEach(() => {
   streamsStore.setState({ slots: [emptySlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
   audioStore.setState({ mode: 'multi', mainSlot: 0, audioSlot: 0, unmutedSlots: new Set([0]), singleMuted: false });
   layoutStore.setState({ slotCount: 4, mainSlot: 0, windowWidth: 1280, windowHeight: 720 });
-  uiStore.setState({ chatOpen: false, statsOpen: false, magnifiedSlot: null, editMode: false, locale: 'en', auth: { username: 'me', avatar: '' }, addStreamSlot: null, qualityPickerSlot: null });
+  uiStore.setState({ chatOpen: false, statsOpen: false, magnifiedSlot: null, editMode: false, locale: 'en', auth: { username: 'me', avatar: '' }, addStreams: null, qualityPickerSlot: null });
   statsStore.setState({ stats: {} });
 });
 
@@ -1087,7 +1087,7 @@ describe('StreamSlot empty tile', () => {
   it('click opens Add stream for that tile without changing the main tile', () => {
     const { container } = render(<StreamSlot slotIndex={2} bounds={defaultBounds} isMain={false} />);
     fireEvent.click(container.firstChild as HTMLElement);
-    expect(uiStore.getState().addStreamSlot).toBe(2);
+    expect(uiStore.getState().addStreams).toEqual({ slot: 2, tab: 'channel' });
     expect(layoutStore.getState().mainSlot).toBe(0);
   });
 
@@ -1095,7 +1095,7 @@ describe('StreamSlot empty tile', () => {
     render(<StreamSlot slotIndex={3} bounds={defaultBounds} isMain={false} />);
     const tile = screen.getByRole('button', { name: 'Add stream to tile 4' });
     fireEvent.keyDown(tile, { key: 'Enter' });
-    expect(uiStore.getState().addStreamSlot).toBe(3);
+    expect(uiStore.getState().addStreams).toEqual({ slot: 3, tab: 'channel' });
     expect(layoutStore.getState().mainSlot).toBe(0);
   });
 

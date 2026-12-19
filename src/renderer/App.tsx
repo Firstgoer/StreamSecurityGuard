@@ -17,8 +17,7 @@ import TopBar from './components/TopBar';
 import EditMode from './components/EditMode';
 import SettingsPanel from './components/SettingsPanel';
 import HelpOverlay from './components/HelpOverlay';
-import ImportPresetModal from './components/ImportPresetModal';
-import AddStreamDialog from './components/AddStreamDialog';
+import AddStreamsDialog from './components/add-streams/AddStreamsDialog';
 import type {ElectronAPI} from "../preload";
 
 declare const window: Window & { electronAPI: ElectronAPI };
@@ -44,7 +43,7 @@ function currentSession(): Session {
 export default function App() {
   const { slotCount, mainSlot, windowWidth, windowHeight, setWindowSize } = layoutStore();
   const { slots } = streamsStore();
-  const { chatOpen, editMode, settingsOpen, helpOpen, importOpen, statsOpen, magnifiedSlot, savePauseState, addStreamSlot } = uiStore();
+  const { chatOpen, editMode, settingsOpen, helpOpen, statsOpen, magnifiedSlot, savePauseState, addStreams } = uiStore();
   const audioMode = audioStore(s => s.mode);
   const audioSlot = audioStore(s => s.audioSlot);
   const unmutedSlots = audioStore(s => s.unmutedSlots);
@@ -109,7 +108,8 @@ export default function App() {
           }
         });
       }
-      if (!session || session.streams.every((ch: string | null) => !ch)) uiStore.getState().setImportOpen(true);
+      // First run (or nothing saved): the Add streams panel on its Paste list tab.
+      if (!session || session.streams.every((ch: string | null) => !ch)) uiStore.getState().openAddStreams(null, 'paste');
       setSessionReady(true);
     });
 
@@ -230,15 +230,13 @@ export default function App() {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       const {
-        editMode, settingsOpen, helpOpen, importOpen, addStreamSlot,
-        setHelpOpen, setEditMode, setChatOpen, setSettingsOpen, setImportOpen, setAddStreamSlot,
+        editMode, settingsOpen, helpOpen, addStreams,
+        setHelpOpen, setEditMode, setChatOpen, setSettingsOpen, openAddStreams, closeAddStreams,
       } = uiStore.getState();
-      // The Add stream panel's input has focus, so Esc is handled before the typing guard.
-      if (addStreamSlot !== null) {
-        if (e.key === 'Escape') {
-          setAddStreamSlot(null);
-          tileElement(addStreamSlot)?.focus();
-        }
+      // The Add streams panel's fields have focus, so Esc is handled before the typing guard.
+      // It closes only the panel: edit mode or Settings under it stay open.
+      if (addStreams !== null) {
+        if (e.key === 'Escape') closeAddStreams();
         return;
       }
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return;
@@ -246,10 +244,6 @@ export default function App() {
       const slots = streamsStore.getState().slots;
       const mainChannel = mainSlot !== null ? slots[mainSlot]?.channel : null;
 
-      if (importOpen) {
-        if (e.key === 'Escape') setImportOpen(false);
-        return;
-      }
       if (e.key === '?') { setHelpOpen(!helpOpen); return; }
       if (e.key === 'Escape') {
         if (helpOpen) { setHelpOpen(false); return; }
@@ -315,11 +309,10 @@ export default function App() {
           break;
         case '+': case '=': if (tile !== null) changeVolume(tile, VOLUME_STEP); break;
         case '-': case '_': if (tile !== null) changeVolume(tile, -VOLUME_STEP); break;
-        case 'A': {
-          const add = addTarget(focused);
-          if (add !== null) setAddStreamSlot(add);
+        case 'A':
+          // For the focused empty tile, else the first empty one; with none, the panel offers more tiles.
+          openAddStreams(addTarget(focused));
           break;
-        }
         case 'Z':
           if (!e.repeat && zHeld === null && tile !== null && slots[tile]?.channel && uiStore.getState().magnifiedSlot === null) {
             zHeld = { slot: tile, refocus: focused !== null };
@@ -391,8 +384,8 @@ export default function App() {
   // chatOpen is included so that if a modal is already open when chat is toggled,
   // the correct z-order is applied immediately after the chat view is created.
   useEffect(() => {
-    window.electronAPI.setModalOpen(settingsOpen || helpOpen || editMode || importOpen || addStreamSlot !== null);
-  }, [settingsOpen, helpOpen, editMode, importOpen, addStreamSlot, chatOpen]);
+    window.electronAPI.setModalOpen(settingsOpen || helpOpen || editMode || addStreams !== null);
+  }, [settingsOpen, helpOpen, editMode, addStreams, chatOpen]);
 
   // Enable stats on the current main slot; disable it on the slot that was main before.
   useEffect(() => {
@@ -440,8 +433,7 @@ export default function App() {
       {editMode && <EditMode />}
       {settingsOpen && <SettingsPanel />}
       {helpOpen && <HelpOverlay />}
-      {addStreamSlot !== null && <AddStreamDialog slotIndex={addStreamSlot} />}
-      {importOpen && <ImportPresetModal onClose={() => uiStore.getState().setImportOpen(false)} />}
+      {addStreams !== null && <AddStreamsDialog />}
     </div>
   );
 }
