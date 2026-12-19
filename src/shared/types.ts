@@ -141,11 +141,37 @@ export interface StreamlinkStatus {
 export interface AppInfo {
   appVersion: string;
   streamlinkStatus: StreamlinkStatus | null;
+  /** The app version when this launch is the first one after an update (else null). */
+  updatedTo: string | null;
 }
 
 export interface UpdateInfo {
   latestVersion: string;
   releaseUrl: string;
+}
+
+/**
+ * App side of a manual update check (`IPC.CHECK_FOR_UPDATES`). `available` is for builds without
+ * the auto-updater (macOS, Linux, dev): a newer GitHub release the user installs by hand.
+ */
+export type AppUpdateCheck =
+  | { state: 'upToDate' }
+  | { state: 'available'; version: string; releaseUrl: string }
+  | { state: 'downloading'; version: string; percent: number }
+  | { state: 'ready'; version: string }
+  | { state: 'failed' };
+
+/**
+ * Streamlink side of an update check. A newer version is shown by About's own link (a
+ * user-installed streamlink) or updated in the background (`updating`, the app-managed copy).
+ * `unknown`: streamlink is not found (yet), so there is no version to compare.
+ */
+export type StreamlinkUpdateCheck = 'upToDate' | 'available' | 'updating' | 'failed' | 'unknown';
+
+/** Result of `IPC.CHECK_FOR_UPDATES` (Settings > About "Check for updates"). */
+export interface UpdateCheckResult {
+  app: AppUpdateCheck;
+  streamlink: StreamlinkUpdateCheck;
 }
 
 /** Payload of `IPC.UPDATE_AVAILABLE`. */
@@ -166,6 +192,8 @@ export interface StoredData {
   preferences: Preferences;
   streamQualities: Record<string, Quality>;
   windowBounds: WindowBounds | null;
+  /** The app version of the last launch; a different one at start means the app was updated. */
+  lastRunVersion: string | null;
 }
 
 export const QUALITIES: Quality[] = ['best', '1080p60', '720p60', '720p30', '720p', '480p30', '480p', '360p30', '360p', '160p30', 'worst'];

@@ -169,6 +169,35 @@ describe('uiStore remaining setters', () => {
     expect(uiStore.getState().updateInfo?.streamlink?.latestVersion).toBe('7.0.0');
   });
 
+  it('setUpdateInfo merges: a streamlink push keeps a known app update', () => {
+    uiStore.setState({ updateInfo: null });
+    uiStore.getState().setUpdateInfo({ app: { latestVersion: '1.3.0', releaseUrl: 'a' } });
+    uiStore.getState().setUpdateInfo({ streamlink: { latestVersion: '7.0.0', releaseUrl: 's' } });
+    expect(uiStore.getState().updateInfo).toEqual({
+      app: { latestVersion: '1.3.0', releaseUrl: 'a' },
+      streamlink: { latestVersion: '7.0.0', releaseUrl: 's' },
+    });
+    uiStore.getState().setUpdateInfo(null);
+    expect(uiStore.getState().updateInfo).toBeNull();
+  });
+
+  it('manual check, installing card and "updated to" setters', () => {
+    uiStore.getState().setManualUpdateCheck({ status: 'checking' });
+    expect(uiStore.getState().manualUpdateCheck).toEqual({ status: 'checking' });
+    uiStore.getState().setInstallingUpdate('1.3.0');
+    expect(uiStore.getState().installingUpdate).toBe('1.3.0');
+    uiStore.getState().setUpdatedTo('1.2.3');
+    expect(uiStore.getState().updatedTo).toBe('1.2.3');
+  });
+
+  it('a failed update takes the installing card down; clearing the failure does not', () => {
+    uiStore.setState({ installingUpdate: '1.3.0' });
+    uiStore.getState().setUpdateFailed(false);
+    expect(uiStore.getState().installingUpdate).toBe('1.3.0');
+    uiStore.getState().setUpdateFailed(true);
+    expect(uiStore.getState().installingUpdate).toBeNull();
+  });
+
   it('setUpdateReady updates updateReady', () => {
     uiStore.setState({ updateReady: false });
     uiStore.getState().setUpdateReady(true);

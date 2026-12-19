@@ -11,6 +11,7 @@ import { layoutStore } from '../../../src/renderer/store/layout-store';
 import { streamsStore } from '../../../src/renderer/store/streams-store';
 import { audioStore } from '../../../src/renderer/store/audio-store';
 import { en } from '../../../src/shared/i18n/en';
+import type { UpdateCheckResult } from '../../../src/shared/types';
 
 function emptySlot(_i: number) {
   return { channel: null, quality: 'best' as const, volume: 1, delay: null, status: 'empty' as const, availableQualities: null };
@@ -37,6 +38,13 @@ beforeEach(() => {
     chatOpen:                    false,
     editMode:                    false,
     locale:                      'en',
+    updateInfo:                  null,
+    updateReady:                 false,
+    updateProgress:              null,
+    updateFailed:                false,
+    manualUpdateCheck:           null,
+    installingUpdate:            null,
+    updatedTo:                   null,
   });
   layoutStore.setState({ slotCount: 4, mainSlot: null, windowWidth: 1280, windowHeight: 720 });
   streamsStore.setState({ slots: Array.from({ length: 4 }, (_, i) => emptySlot(i)) });
@@ -414,6 +422,19 @@ describe('SettingsPanel', () => {
     await waitFor(() => {
       expect(mockElectronAPI.restartApp).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('with an update downloaded, "Restart now" installs it and shows the installing card', async () => {
+    const user = userEvent.setup();
+    uiStore.setState({
+      hardwareAcceleration: false, appliedHardwareAcceleration: true, updateReady: true,
+      updateInfo: { app: { latestVersion: '1.3.0', releaseUrl: 'u' } },
+    });
+    render(<SettingsPanel />);
+    await user.click(screen.getByRole('button', { name: /restart now/i }));
+    expect(mockElectronAPI.installUpdate).toHaveBeenCalledTimes(1);
+    expect(mockElectronAPI.restartApp).not.toHaveBeenCalled();
+    expect(uiStore.getState().installingUpdate).toBe('1.3.0');
   });
 
   it('toggling stats switch updates statsOpen', async () => {
@@ -895,6 +916,87 @@ describe('SettingsPanel', () => {
       expect(mockElectronAPI.openExternal).toHaveBeenCalledWith('https://example.com/app');
       await user.click(screen.getByRole('button', { name: 'v7.1.0 available' }));
       expect(mockElectronAPI.openExternal).toHaveBeenCalledWith('https://example.com/sl');
+    });
+
+    describe('Check for updates', () => {
+      const result = (r: Partial<UpdateCheckResult>): UpdateCheckResult => ({ app: { state: 'upToDate' }, streamlink: 'upToDate', ...r });
+
+      it('shows "Checking…" while the check runs (button disabled), then "You\'re up to date"', async () => {
+        let resolve!: (r: UpdateCheckResult) => void;
+        mockElectronAPI.checkForUpdates.mockReturnValueOnce(new Promise(r => { resolve = r; }));
+        render(<SettingsPanel />);
+        const button = screen.getByRole('button', { name: 'Check for updates' });
+        fireEvent.click(button);
+        expect(await screen.findByText('Checking…')).toBeInTheDocument();
+        expect(button).toBeDisabled();
+        await act(async () => { resolve(result({})); });
+        expect(screen.getByText("You're up to date")).toBeInTheDocument();
+        expect(button).not.toBeDisabled();
+        expect(mockElectronAPI.checkForUpdates).toHaveBeenCalledTimes(1);
+      });
+
+      it('says "Couldn\'t check for updates" when the app or streamlink check failed', async () => {
+        mockElectronAPI.checkForUpdates.mockResolvedValueOnce(result({ app: { state: 'failed' } }));
+        render(<SettingsPanel />);
+        fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
+        expect(await screen.findByText("Couldn't check for updates")).toBeInTheDocument();
+      });
+
+      it('shows download progress from the pushes after a check found an update', async () => {
+        mockElectronAPI.checkForUpdates.mockResolvedValueOnce(result({ app: { state: 'downloading', version: '1.3.0', percent: 0 } }));
+        render(<SettingsPanel />);
+        fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
+        expect(await screen.findByText('Downloading v1.3.0… 0%')).toBeInTheDocument();
+        act(() => {
+          uiStore.getState().setUpdateInfo({ app: { latestVersion: '1.3.0', releaseUrl: 'u' } });
+          uiStore.getState().setUpdateProgress(57);
+        });
+        expect(screen.getByText('Downloading v1.3.0… 57%')).toBeInTheDocument();
+        // The About link does not repeat it.
+        expect(screen.queryByRole('button', { name: 'v1.3.0 available' })).not.toBeInTheDocument();
+      });
+
+      it('shows "v… is ready" with the restart action once downloaded (also without a manual check)', async () => {
+        uiStore.setState({ updateReady: true, updateInfo: { app: { latestVersion: '1.3.0', releaseUrl: 'u' } } });
+        render(<SettingsPanel />);
+        expect(screen.getByText('v1.3.0 is ready')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Restart to update' }));
+        expect(mockElectronAPI.installUpdate).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(uiStore.getState().installingUpdate).toBe('1.3.0'));
+      });
+
+      it('links to a newer release where the app does not update itself (macOS, Linux)', async () => {
+        mockElectronAPI.checkForUpdates.mockResolvedValueOnce(result({ app: { state: 'available', version: '1.3.0', releaseUrl: 'https://example.com/r' } }));
+        render(<SettingsPanel />);
+        fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'v1.3.0 available' }));
+        expect(mockElectronAPI.openExternal).toHaveBeenCalledWith('https://example.com/r');
+      });
+
+      it('says a Streamlink update was found when only Streamlink has one', async () => {
+        mockElectronAPI.checkForUpdates.mockResolvedValueOnce(result({ streamlink: 'available' }));
+        render(<SettingsPanel />);
+        fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
+        expect(await screen.findByText('Streamlink update found')).toBeInTheDocument();
+      });
+
+      it('notes "Updated to v…" on the first launch after an update', () => {
+        uiStore.setState({ appVersion: '1.2.3', updatedTo: '1.2.3' });
+        render(<SettingsPanel />);
+        expect(screen.getByText('Updated to v1.2.3')).toBeInTheDocument();
+      });
+
+      it('in Russian', async () => {
+        uiStore.setState({ locale: 'ru', appVersion: '1.2.3', updatedTo: '1.2.3' });
+        mockElectronAPI.checkForUpdates.mockResolvedValueOnce(result({}));
+        render(<SettingsPanel />);
+        expect(screen.getByText('Обновлено до v1.2.3')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Проверить обновления' }));
+        expect(await screen.findByText('Установлена последняя версия')).toBeInTheDocument();
+        act(() => { uiStore.setState({ updateReady: true, updateInfo: { app: { latestVersion: '1.3.0', releaseUrl: 'u' } } }); });
+        expect(screen.getByText('v1.3.0 готова к установке')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Перезапустить и обновить' })).toBeInTheDocument();
+      });
     });
 
     it('About shows 0% before the first streamlink progress event', () => {

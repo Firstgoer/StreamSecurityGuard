@@ -199,6 +199,17 @@ export const en = {
   topbar_updateFailed: 'Update failed: download v{version}',
   topbar_updatingStreamlink: 'Updating Streamlink… {progress}%',
   topbar_streamlinkUpdatedNote: 'Streamlink updated',
+  settings_checkForUpdates: 'Check for updates',
+  settings_updateChecking: 'Checking…',
+  settings_upToDate: "You're up to date",
+  settings_updateDownloading: 'Downloading v{version}… {progress}%',
+  settings_updateReady: 'v{version} is ready',
+  settings_updateCheckFailed: "Couldn't check for updates",
+  settings_streamlinkUpdateFound: 'Streamlink update found',
+  settings_updatedTo: 'Updated to v{version}',
+  update_installingTitle: 'Installing update v{version}…',
+  update_installingTitleNoVersion: 'Installing update…',
+  update_installingBody: 'StreamSecurityGuard will close and reopen in a moment.',
 
   // Tiles and keyboard: can't-play state, Add stream from a tile, tile tooltips, more shortcuts.
   slot_error: "Can't play",

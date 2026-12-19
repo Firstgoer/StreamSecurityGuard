@@ -196,6 +196,30 @@ describe('SessionStore', () => {
     expect(store.getPreferences().audioMode).toBe('multi');
   });
 
+  describe('recordRunVersion', () => {
+    it('shows nothing on the first launch ever and records the version', () => {
+      const store = setupStore();
+      expect(store.recordRunVersion('1.2.3')).toBeNull();
+      // The next launch of the same version is not an update either.
+      expect(store.recordRunVersion('1.2.3')).toBeNull();
+    });
+
+    it('returns the new version on the first launch after an update, once', () => {
+      const store = setupStore();
+      store.recordRunVersion('1.2.2');
+      expect(store.recordRunVersion('1.2.3')).toBe('1.2.3');
+      expect(store.recordRunVersion('1.2.3')).toBeNull();
+    });
+
+    it('does not report a downgrade as an update', () => {
+      const store = setupStore();
+      store.recordRunVersion('1.3.0');
+      expect(store.recordRunVersion('1.2.9')).toBeNull();
+      // ...but remembers it, so going up again is reported.
+      expect(store.recordRunVersion('1.3.0')).toBe('1.3.0');
+    });
+  });
+
   it('getStreamQualities returns empty object when store.get returns null', () => {
     MockStore.mockImplementation((() => ({
       get: jest.fn().mockReturnValue(null),

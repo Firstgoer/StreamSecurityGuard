@@ -9,6 +9,8 @@ import { usePlural, useTranslation } from '../hooks/useTranslation';
 import { applySlotsAndStreams } from '../actions/apply-preset';
 import { syncAllMutes } from '../actions/audio';
 import { displayQuality } from '../display-quality';
+import { installUpdate } from '../actions/updates';
+import UpdateCheck, { coversAppUpdate, updateStatus } from './UpdateCheck';
 import { Button, Hint, IconButton, SectionTitle, Segmented, Switch, color, fontMono, fontSize, radius, zIndex } from './ui';
 
 import type { ElectronAPI } from '../../preload';
@@ -32,7 +34,9 @@ export default function SettingsPanel() {
           defaultQuality, setDefaultQuality,
           hardwareAcceleration, setHardwareAcceleration, appliedHardwareAcceleration,
           statsOpen, setStatsOpen, deviceLogin, setDeviceLogin, loginFailed, setLoginFailed,
-          appVersion, streamlinkStatus, updateInfo } = uiStore();
+          appVersion, streamlinkStatus, updateInfo, updateReady, updateProgress, updateFailed,
+          manualUpdateCheck, updatedTo } = uiStore();
+  const updateView = updateStatus({ manualUpdateCheck, updateInfo, updateReady, updateProgress, updateFailed });
   const { mode, setMode } = audioStore();
   const slotCount = layoutStore(s => s.slotCount);
   const slots = streamsStore(s => s.slots);
@@ -306,7 +310,8 @@ export default function SettingsPanel() {
               {hardwareAcceleration !== appliedHardwareAcceleration ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
                   <Hint as="span">{t('settings_restartRequired')}</Hint>
-                  <Button variant="quiet" size="sm" onClick={() => window.electronAPI.restartApp()}>
+                  {/* With an update downloaded, the restart installs it: show the installing card. */}
+                  <Button variant="quiet" size="sm" onClick={() => { if (updateReady) void installUpdate(); else window.electronAPI.restartApp(); }}>
                     {t('settings_restartNow')}
                   </Button>
                 </div>
@@ -396,7 +401,10 @@ export default function SettingsPanel() {
             <Row label={t('settings_appVersion')}>
               <span style={styles.versionText}>{appVersion ? `v${appVersion}` : '…'}</span>
             </Row>
-            {updateInfo?.app && (
+            {updatedTo && updatedTo === appVersion && (
+              <Hint style={{ ...styles.hintBelow, color: color.successText }}>{t('settings_updatedTo').replace('{version}', updatedTo)}</Hint>
+            )}
+            {updateInfo?.app && !coversAppUpdate(updateView) && (
               <button style={styles.linkBtn} onClick={() => window.electronAPI.openExternal(updateInfo.app!.releaseUrl)}>
                 <ExternalLink size={12} />{t('settings_versionAvailable').replace('{version}', updateInfo.app.latestVersion)}
               </button>
@@ -414,6 +422,7 @@ export default function SettingsPanel() {
                 <ExternalLink size={12} />{t('settings_versionAvailable').replace('{version}', updateInfo.streamlink.latestVersion)}
               </button>
             )}
+            <UpdateCheck status={updateView} />
           </div>
         </section>
 

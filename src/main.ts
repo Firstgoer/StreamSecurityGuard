@@ -7,7 +7,8 @@ import { autoUpdater } from 'electron-updater';
 import { WebContentsManager } from './main/webcontents-manager';
 import { StreamlinkManager } from './main/streamlink-manager';
 import { StreamlinkResolver } from './main/streamlink-resolver';
-import { UpdateChecker, UPDATE_CHECK_INTERVAL_MS } from './main/update-checker';
+import { UpdateChecker } from './main/update-checker';
+import { AppUpdates, Updater } from './main/app-updates';
 import { ChatManager } from './main/chat-manager';
 import { SessionStore } from './main/session-store';
 import { TwitchClient } from './main/twitch-client';
@@ -65,6 +66,8 @@ function createWindow() {
   }
 
   const store = new SessionStore();
+  // "Updated to vX" in Settings > About on the first launch after an update (null otherwise).
+  const updatedTo = smokeTest ? null : store.recordRunVersion(app.getVersion());
   if (!store.getPreferences().locale) {
     // First launch: follow the OS language list. app.getLocale() is Chromium's UI locale,
     // which on macOS often reports en-US even when the system language is Russian.
@@ -107,15 +110,23 @@ function createWindow() {
   });
 
   const twitch = new TwitchClient(store, uiShell.webContents);
-  // Set once an update has downloaded: a restart the user asks for (hardware acceleration)
-  // then installs it and starts the new version instead of relaunching the old one while the
-  // installer runs on quit. Either way it is a normal quit, so bounds and session are saved.
-  let updateDownloaded = false;
+  // Set below once streamlink is resolved; the manual check reports `unknown` until then.
+  let streamlinkChecker: UpdateChecker | null = null;
+  // electron-updater runs only in the packaged Windows build (releases ship only the Windows
+  // installer). Elsewhere "Check for updates" compares with the latest GitHub release instead.
+  const appUpdates = new AppUpdates(uiShell.webContents, {
+    currentVersion: app.getVersion(),
+    updater: app.isPackaged && process.platform === 'win32' ? autoUpdater as unknown as Updater : null,
+    checkStreamlink: () => streamlinkChecker ? streamlinkChecker.check() : Promise.resolve('unknown'),
+    logger: log,
+  });
+  // Once an update has downloaded, a restart the user asks for (hardware acceleration) installs
+  // it and starts the new version instead of relaunching the old one while the installer runs
+  // on quit. Either way it is a normal quit, so bounds and session are saved.
   const restartApp = () => {
-    if (updateDownloaded) autoUpdater.quitAndInstall(true, true);
-    else { app.relaunch(); app.quit(); }
+    if (!appUpdates.install()) { app.relaunch(); app.quit(); }
   };
-  registerIpcHandlers(uiShell.webContents, wcm, slm, store, twitch, chat, restartApp, () => resolver.status);
+  registerIpcHandlers(uiShell.webContents, wcm, slm, store, twitch, chat, restartApp, () => resolver.status, () => updatedTo);
   if (!smokeTest) chat.init(); // installs 7TV from the Chrome Web Store (network)
 
   if (smokeTest) {
@@ -144,49 +155,8 @@ function createWindow() {
       // Validate stored token in background; refresh silently if expired.
       void twitch.validateAndRefresh();
     }
-    if (app.isPackaged) {
-      autoUpdater.logger = log;
-      // Updates download in the background; the app restarts only when the user clicks
-      // "Restart to update". If they just quit instead, the update installs silently on quit
-      // (the app is not reopened) and the next launch is the new version.
-      autoUpdater.autoDownload = true;
-      autoUpdater.autoInstallOnAppQuit = true;
-      // Set feed URL explicitly — `--prepackaged` skips the step that writes app-update.yml.
-      // Must match `publish` in electron-builder.yml. Builds up to 1.0.25 read the old
-      // StreamSecurityGuard-releases repo; its last release (1.0.26) moved them here.
-      autoUpdater.setFeedURL({
-        provider: 'github',
-        owner: 'Firstgoer',
-        repo: 'StreamSecurityGuard',
-      });
-      autoUpdater.on('update-available', (info) => {
-        try {
-          uiShell.webContents.send(IPC.UPDATE_AVAILABLE, {
-            app: {
-              latestVersion: info.version,
-              releaseUrl: `https://github.com/Firstgoer/StreamSecurityGuard/releases/tag/v${info.version}`,
-            },
-          });
-        } catch { /* renderer closed */ }
-      });
-      autoUpdater.on('download-progress', (p) => {
-        try { uiShell.webContents.send(IPC.UPDATE_PROGRESS, Math.round(p.percent)); } catch { /* renderer closed */ }
-      });
-      autoUpdater.on('update-downloaded', () => {
-        updateDownloaded = true;
-        try { uiShell.webContents.send(IPC.UPDATE_READY); } catch { /* renderer closed */ }
-      });
-      // Also fires for failed checks (offline); the UI only reacts once an update is known.
-      autoUpdater.on('error', () => {
-        try { uiShell.webContents.send(IPC.UPDATE_FAILED); } catch { /* renderer closed */ }
-      });
-      autoUpdater.checkForUpdates().catch(() => { /* network unavailable */ });
-      setInterval(() => {
-        autoUpdater.checkForUpdates().catch(() => { /* network unavailable */ });
-      }, UPDATE_CHECK_INTERVAL_MS);
-      // Silent install, then start the new version: no installer wizard to click through.
-      ipcMain.handle(IPC.INSTALL_UPDATE, () => { autoUpdater.quitAndInstall(true, true); });
-    }
+    appUpdates.start();
+    appUpdates.registerIpc();
 
     // "Check again" in the missing-streamlink banner, e.g. after `brew install streamlink`.
     ipcMain.handle(IPC.STREAMLINK_RECHECK, async () => {
@@ -203,8 +173,8 @@ function createWindow() {
       const autoUpdate = resolver.isManaged()
         ? () => { resolver.update().then(p => { if (p) slm.setBinaryPath(p); }); }
         : undefined;
-      const checker = new UpdateChecker(() => resolver.streamlinkVersion, uiShell.webContents, autoUpdate);
-      checker.start();
+      streamlinkChecker = new UpdateChecker(() => resolver.streamlinkVersion, uiShell.webContents, autoUpdate);
+      streamlinkChecker.start();
     }).catch((err: unknown) => {
       console.error('[resolver] streamlink resolution failed:', err);
       slm.setBinaryPath('streamlink'); // unblock queued stream starts

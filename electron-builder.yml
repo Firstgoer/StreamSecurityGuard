@@ -26,6 +26,11 @@ nsis:
   installerSidebar: assets/installer-sidebar.bmp
   uninstallerSidebar: assets/installer-sidebar.bmp
   deleteAppDataOnUninstall: false
+  # Updates run this (new) installer visibly but click-free: progress window only, then the app
+  # reopens (see the file's header). src/main/app-updates.ts relies on it: install() calls
+  # quitAndInstall(false, true), so without this include an update would stop at the
+  # install-mode and finish pages. Fresh installs are unchanged.
+  include: assets/installer.nsh
 
 # Must match the updater feed in src/main.ts and scripts/inject-app-update-yml.mjs.
 # (1.0.26 was the last release in StreamSecurityGuard-releases: a bridge that moved

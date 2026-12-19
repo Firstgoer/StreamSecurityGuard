@@ -63,4 +63,6 @@ export const zIndex = {
   editMode: 400,
   addStreams: 450,
   help: 600,
+  /** "Installing update…": over everything, until the app quits. */
+  installingUpdate: 700,
 } as const;

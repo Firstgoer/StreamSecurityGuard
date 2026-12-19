@@ -48,6 +48,8 @@ export function registerIpcHandlers(
   restartApp: () => void = () => { app.relaunch(); app.quit(); },
   // streamlink's last known status (StreamlinkResolver.status); null while it has reported nothing.
   streamlinkStatus: () => StreamlinkStatus | null = () => null,
+  // The app version when this is the first launch after an update (SessionStore.recordRunVersion).
+  updatedTo: () => string | null = () => null,
 ) {
   ipcMain.handle(IPC.UPDATE_BOUNDS, (_e, boundsMap: Record<number, SlotBounds>) => {
     wcm.updateAllBounds(boundsMap);
@@ -359,7 +361,7 @@ export function registerIpcHandlers(
 
   // Settings > About pulls this on mount; the PREFS_INIT / STREAMLINK_STATUS pushes may have
   // been sent before the UI subscribed (or before a renderer reload).
-  ipcMain.handle(IPC.APP_INFO_GET, (): AppInfo => ({ appVersion: app.getVersion(), streamlinkStatus: streamlinkStatus() }));
+  ipcMain.handle(IPC.APP_INFO_GET, (): AppInfo => ({ appVersion: app.getVersion(), streamlinkStatus: streamlinkStatus(), updatedTo: updatedTo() }));
 
   // Only the name and avatar: the tokens never leave the main process.
   ipcMain.handle(IPC.AUTH_GET, () => toPublicAuth(store.getAuth()));
