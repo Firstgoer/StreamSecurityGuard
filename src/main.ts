@@ -7,7 +7,7 @@ import { autoUpdater } from 'electron-updater';
 import { WebContentsManager } from './main/webcontents-manager';
 import { StreamlinkManager } from './main/streamlink-manager';
 import { StreamlinkResolver } from './main/streamlink-resolver';
-import { UpdateChecker } from './main/update-checker';
+import { UpdateChecker, UPDATE_CHECK_INTERVAL_MS } from './main/update-checker';
 import { ChatManager } from './main/chat-manager';
 import { SessionStore } from './main/session-store';
 import { TwitchClient } from './main/twitch-client';
@@ -183,7 +183,7 @@ function createWindow() {
       autoUpdater.checkForUpdates().catch(() => { /* network unavailable */ });
       setInterval(() => {
         autoUpdater.checkForUpdates().catch(() => { /* network unavailable */ });
-      }, 4 * 60 * 60 * 1000);
+      }, UPDATE_CHECK_INTERVAL_MS);
       // Silent install, then start the new version: no installer wizard to click through.
       ipcMain.handle(IPC.INSTALL_UPDATE, () => { autoUpdater.quitAndInstall(true, true); });
     }

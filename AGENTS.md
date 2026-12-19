@@ -44,7 +44,7 @@ The UI shell and each stream slot are separate `WebContentsView` instances insid
 | `ipc-handlers.ts` | All `ipcMain.handle` registrations. Single `startStream` function drives add/refresh/quality-change. |
 | `http.ts` | The one HTTPS GET helper (`getBuffer`/`getJson`): keep-alive agent, 15 s idle timeout, `AbortSignal`, `HttpError(status)` on >= 400. Use it instead of hand-rolling `https.get`. |
 | `chat-manager.ts` | The Twitch chat `WebContentsView` (partition `persist:chat`) with the 7TV extension. |
-| `update-checker.ts` | Periodic app/streamlink update checks. |
+| `update-checker.ts` | Periodic streamlink update checks; `UPDATE_CHECK_INTERVAL_MS` (30 min) is also the app updater's interval in `main.ts`. |
 | `smoke-test.ts` | `--smoke-test` self-check mode for the packaged app (see Tests). |
 
 ### Renderer (`src/renderer/`)

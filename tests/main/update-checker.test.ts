@@ -3,7 +3,7 @@ import * as https from 'https';
 
 jest.mock('https');
 
-import { UpdateChecker } from '../../src/main/update-checker';
+import { UpdateChecker, UPDATE_CHECK_INTERVAL_MS } from '../../src/main/update-checker';
 import { IPC } from '../../src/shared/ipc-channels';
 
 function mockJsonGet(data: unknown, statusCode = 200) {
@@ -63,6 +63,8 @@ describe('UpdateChecker', () => {
     checker.start();
 
     expect(setSpy).toHaveBeenCalledTimes(1);
+    expect(setSpy).toHaveBeenCalledWith(expect.any(Function), UPDATE_CHECK_INTERVAL_MS);
+    expect(UPDATE_CHECK_INTERVAL_MS).toBe(30 * 60 * 1000);
     expect(https.get).toHaveBeenCalled();
   });
 
