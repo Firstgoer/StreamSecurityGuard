@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import TopBar, { STREAMLINK_INSTALL_URL } from '../../../src/renderer/components/TopBar';
+import TopBar, { STREAMLINK_INSTALL_URL, UPDATED_NOTE_MS } from '../../../src/renderer/components/TopBar';
 import { EXTERNAL_HOSTS, isAllowedExternalUrl } from '../../../src/main/url-policy';
 import { mockElectronAPI } from '../../__mocks__/window-electron-api';
 import { uiStore } from '../../../src/renderer/store/ui-store';
@@ -28,6 +28,8 @@ beforeEach(() => {
     appVersion: null,
     alwaysOnTop: false,
     locale: 'en',
+    installingUpdate: null,
+    updatedTo: null,
   });
   streamsStore.setState({ slots: Array.from({ length: 4 }, (_, i) => emptySlot(i)) });
 });
@@ -277,6 +279,26 @@ describe('TopBar', () => {
     expect(mockElectronAPI.installUpdate).not.toHaveBeenCalled();
     fireEvent.click(restartBtn);
     expect(mockElectronAPI.installUpdate).toHaveBeenCalledTimes(1);
+    // The installing card (App) explains what happens next.
+    expect(uiStore.getState().installingUpdate).toBe('1.1.0');
+  });
+
+  it('says "Updated to v…" for the first minute after an update, then drops it', () => {
+    jest.useFakeTimers();
+    try {
+      uiStore.setState({ updatedTo: '1.2.3' });
+      render(<TopBar />);
+      expect(screen.getByText('Updated to v1.2.3')).toBeInTheDocument();
+      act(() => { jest.advanceTimersByTime(UPDATED_NOTE_MS); });
+      expect(screen.queryByText('Updated to v1.2.3')).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('shows no "Updated to" note on a normal launch', () => {
+    render(<TopBar />);
+    expect(screen.queryByText(/Updated to/)).not.toBeInTheDocument();
   });
 
   it('settings button click calls setSettingsOpen(true)', () => {

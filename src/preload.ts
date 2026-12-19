@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IPC } from './shared/ipc-channels';
 import type {
   SlotBounds, Quality, AudioMode, Session, Preset, Preferences, DeviceCodeInfo, PublicAuth,
-  StreamlinkStatus, AppInfo, FollowingResult, AvailableUpdates, StreamStats, StreamInfo, ChatUpdateArgs, StreamErrorReason,
+  StreamlinkStatus, AppInfo, FollowingResult, AvailableUpdates, UpdateCheckResult, StreamStats, StreamInfo, ChatUpdateArgs, StreamErrorReason,
 } from './shared/types';
 
 /** Unsubscribes a push-event listener added by one of the `on*` functions below. */
@@ -111,7 +111,10 @@ const electronApi = {
       subscribe(IPC.UPDATE_PROGRESS, (percent: number) => cb(percent)),
   onUpdateFailed:     (cb: () => void) =>
       subscribe(IPC.UPDATE_FAILED, () => cb()),
-  installUpdate: () => ipcRenderer.invoke(IPC.INSTALL_UPDATE),
+  /** Quit (after a short beat), install the downloaded update and reopen; false when none is downloaded. */
+  installUpdate: (): Promise<boolean> => ipcRenderer.invoke(IPC.INSTALL_UPDATE),
+  /** Manual "Check for updates" (app + streamlink); a check already running is shared. */
+  checkForUpdates: (): Promise<UpdateCheckResult> => ipcRenderer.invoke(IPC.CHECK_FOR_UPDATES),
 
   openExternal: (url: string) => ipcRenderer.invoke(IPC.OPEN_EXTERNAL, url),
   /** Look for streamlink again (after installing it); resolves true when it was found. */

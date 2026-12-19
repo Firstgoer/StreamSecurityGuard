@@ -120,7 +120,7 @@ describe('UpdateChecker', () => {
     (https.get as jest.Mock).mockImplementation(mockErrorGet());
 
     const checker = new UpdateChecker(() => '6.0.0', mockUi as never);
-    await expect((checker as any).check()).resolves.toBeUndefined();
+    await expect(checker.check()).resolves.toBe('failed');
 
     expect(mockUi.send).not.toHaveBeenCalled();
   });
@@ -239,7 +239,7 @@ describe('UpdateChecker', () => {
     const throwingUi = { send: jest.fn().mockImplementation(() => { throw new Error('Object has been destroyed'); }) };
     const checker = new UpdateChecker(() => '6.0.0', throwingUi as never);
 
-    await expect((checker as any).check()).resolves.toBeUndefined();
+    await expect(checker.check()).resolves.toBe('available');
   });
 
   it('calls autoUpdate instead of showing the release link when the app manages streamlink', async () => {
@@ -266,5 +266,46 @@ describe('UpdateChecker', () => {
     await (checker as any).check();
     await (checker as any).check();
     expect(autoUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  // ---- check() results (the manual "Check for updates" reads them) ----
+
+  it('check resolves upToDate, available, updating, failed or unknown', async () => {
+    (https.get as jest.Mock).mockImplementation(mockJsonGet({ tag_name: 'v6.0.0', html_url: 'u' }));
+    await expect(new UpdateChecker(() => '6.0.0', mockUi as never).check()).resolves.toBe('upToDate');
+    (https.get as jest.Mock).mockImplementation(mockJsonGet({ tag_name: 'v7.0.0', html_url: 'u' }));
+    await expect(new UpdateChecker(() => '6.0.0', mockUi as never).check()).resolves.toBe('available');
+    await expect(new UpdateChecker(() => '6.0.0', mockUi as never, jest.fn()).check()).resolves.toBe('updating');
+    await expect(new UpdateChecker(() => null, mockUi as never).check()).resolves.toBe('unknown');
+    (https.get as jest.Mock).mockImplementation(mockJsonGet({ message: 'rate limited' }, 403));
+    await expect(new UpdateChecker(() => '6.0.0', mockUi as never).check()).resolves.toBe('failed');
+  });
+
+  it('check treats a release without a tag as a failed check', async () => {
+    (https.get as jest.Mock).mockImplementation(mockJsonGet({ message: 'odd' }));
+    await expect(new UpdateChecker(() => '6.0.0', mockUi as never).check()).resolves.toBe('failed');
+    expect(mockUi.send).not.toHaveBeenCalled();
+  });
+
+  it('shares a check that is already running instead of starting a second one', async () => {
+    (https.get as jest.Mock).mockImplementation(mockJsonGet({ tag_name: 'v6.0.0', html_url: 'u' }));
+    const checker = new UpdateChecker(() => '6.0.0', mockUi as never);
+    const a = checker.check();
+    const b = checker.check();
+    expect(b).toBe(a);
+    await a;
+    expect(https.get).toHaveBeenCalledTimes(1);
+    // Once it is done, the next check is a new one.
+    await checker.check();
+    expect(https.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('the interval runs the check again', async () => {
+    (https.get as jest.Mock).mockImplementation(mockJsonGet({ tag_name: 'v6.0.0', html_url: 'u' }));
+    const checker = new UpdateChecker(() => '6.0.0', mockUi as never);
+    checker.start();
+    await checker.check(); // the first one (shared)
+    jest.advanceTimersByTime(UPDATE_CHECK_INTERVAL_MS);
+    expect(https.get).toHaveBeenCalledTimes(2);
   });
 });

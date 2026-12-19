@@ -47,7 +47,8 @@ export const IPC = {
   SET_STATS_ENABLED:   'stream:set-stats-enabled',
 
   // Renderer → Main (update)
-  INSTALL_UPDATE:     'update:install',
+  INSTALL_UPDATE:     'update:install',     // quit, install the downloaded update and reopen
+  CHECK_FOR_UPDATES:  'update:check',       // manual check (app + streamlink); UpdateCheckResult
   STREAMLINK_RECHECK: 'streamlink:recheck', // look for streamlink again; resolves true when found
   APP_INFO_GET:       'app:info-get',       // AppInfo: app version + streamlink's last status (or null)
 

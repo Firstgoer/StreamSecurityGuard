@@ -17,6 +17,7 @@ import TopBar from './components/TopBar';
 import EditMode from './components/EditMode';
 import SettingsPanel from './components/SettingsPanel';
 import HelpOverlay from './components/HelpOverlay';
+import InstallingUpdateCard from './components/InstallingUpdateCard';
 import AddStreamsDialog from './components/add-streams/AddStreamsDialog';
 import type {ElectronAPI} from "../preload";
 
@@ -43,7 +44,7 @@ function currentSession(): Session {
 export default function App() {
   const { slotCount, mainSlot, windowWidth, windowHeight, setWindowSize } = layoutStore();
   const { slots } = streamsStore();
-  const { chatOpen, editMode, settingsOpen, helpOpen, statsOpen, magnifiedSlot, savePauseState, addStreams } = uiStore();
+  const { chatOpen, editMode, settingsOpen, helpOpen, statsOpen, magnifiedSlot, savePauseState, addStreams, installingUpdate } = uiStore();
   const audioMode = audioStore(s => s.mode);
   const audioSlot = audioStore(s => s.audioSlot);
   const unmutedSlots = audioStore(s => s.unmutedSlots);
@@ -86,6 +87,7 @@ export default function App() {
     window.electronAPI.getAppInfo().then((info) => {
       if (info?.appVersion) uiStore.getState().setAppVersion(info.appVersion);
       if (info?.streamlinkStatus) uiStore.getState().setStreamlinkStatus(info.streamlinkStatus);
+      if (info?.updatedTo) uiStore.getState().setUpdatedTo(info.updatedTo);
     }).catch((err: unknown) => { console.error('[app-info] fetch failed:', err); });
 
     // Pull session instead of waiting for push event (avoids timing race)
@@ -239,9 +241,11 @@ export default function App() {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       const {
-        editMode, settingsOpen, helpOpen, addStreams,
+        editMode, settingsOpen, helpOpen, addStreams, installingUpdate,
         setHelpOpen, setEditMode, setChatOpen, setSettingsOpen, openAddStreams, closeAddStreams,
       } = uiStore.getState();
+      // The app is about to quit for the installer: no shortcuts under the installing card.
+      if (installingUpdate !== null) return;
       // The Add streams panel's fields have focus, so Esc is handled before the typing guard.
       // It closes only the panel: edit mode or Settings under it stay open.
       if (addStreams !== null) {
@@ -395,8 +399,8 @@ export default function App() {
   // chatOpen is included so that if a modal is already open when chat is toggled,
   // the correct z-order is applied immediately after the chat view is created.
   useEffect(() => {
-    window.electronAPI.setModalOpen(settingsOpen || helpOpen || editMode || addStreams !== null);
-  }, [settingsOpen, helpOpen, editMode, addStreams, chatOpen]);
+    window.electronAPI.setModalOpen(settingsOpen || helpOpen || editMode || addStreams !== null || installingUpdate !== null);
+  }, [settingsOpen, helpOpen, editMode, addStreams, chatOpen, installingUpdate]);
 
   // Enable stats on the current main slot; disable it on the slot that was main before.
   useEffect(() => {
@@ -445,6 +449,7 @@ export default function App() {
       {settingsOpen && <SettingsPanel />}
       {helpOpen && <HelpOverlay />}
       {addStreams !== null && <AddStreamsDialog />}
+      {installingUpdate !== null && <InstallingUpdateCard version={installingUpdate} />}
     </div>
   );
 }

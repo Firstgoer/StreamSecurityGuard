@@ -61,7 +61,7 @@ beforeEach(() => {
 
   // Default resolved values so effects don't throw
   mockElectronAPI.getAuth.mockResolvedValue(null);
-  mockElectronAPI.getAppInfo.mockResolvedValue({ appVersion: '', streamlinkStatus: null });
+  mockElectronAPI.getAppInfo.mockResolvedValue({ appVersion: '', streamlinkStatus: null, updatedTo: null });
   // Return a session with one stream so the first-run Add streams panel does NOT open;
   // keyboard shortcut tests rely on it being closed after render.
   mockElectronAPI.loadSession.mockResolvedValue({
@@ -115,6 +115,8 @@ beforeEach(() => {
     updateInfo: null,
     updateReady: false,
     dismissedUpdates: {},
+    installingUpdate: null,
+    updatedTo: null,
     appVersion: null,
     hardwareAcceleration: true,
     appliedHardwareAcceleration: true,
@@ -359,11 +361,28 @@ describe('App', () => {
   });
 
   it('pulls the app version and streamlink status on mount (Settings > About)', async () => {
-    mockElectronAPI.getAppInfo.mockResolvedValue({ appVersion: '1.2.1', streamlinkStatus: { available: true, version: '7.1.0' } });
+    mockElectronAPI.getAppInfo.mockResolvedValue({ appVersion: '1.2.1', streamlinkStatus: { available: true, version: '7.1.0' }, updatedTo: null });
     await act(async () => { render(<App />); });
     expect(mockElectronAPI.getAppInfo).toHaveBeenCalledTimes(1);
     expect(uiStore.getState().appVersion).toBe('1.2.1');
     expect(uiStore.getState().streamlinkStatus).toEqual({ available: true, version: '7.1.0' });
+  });
+
+  it('pulls the version the app was just updated to (Settings > About, top bar)', async () => {
+    mockElectronAPI.getAppInfo.mockResolvedValue({ appVersion: '1.2.3', streamlinkStatus: null, updatedTo: '1.2.3' });
+    await act(async () => { render(<App />); });
+    expect(uiStore.getState().updatedTo).toBe('1.2.3');
+  });
+
+  it('"Restart to update" shows the installing card over everything, chat below it, no shortcuts', async () => {
+    await act(async () => { render(<App />); });
+    expect(screen.queryByTestId('installing-update')).not.toBeInTheDocument();
+    act(() => { uiStore.setState({ installingUpdate: '1.3.0' }); });
+    expect(screen.getByTestId('installing-update')).toBeInTheDocument();
+    expect(screen.getByText('Installing update v1.3.0…')).toBeInTheDocument();
+    expect(mockElectronAPI.setModalOpen).toHaveBeenLastCalledWith(true);
+    act(() => { fireEvent.keyDown(window, { key: '?' }); });
+    expect(uiStore.getState().helpOpen).toBe(false);
   });
 
   it('an empty pull keeps what the pushes already set', async () => {

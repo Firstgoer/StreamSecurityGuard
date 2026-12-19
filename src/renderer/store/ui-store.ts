@@ -1,5 +1,8 @@
 import { create } from 'zustand';
-import { AvailableUpdates, DeviceCodeInfo, Preset, PublicAuth, Quality, StreamlinkStatus } from '../../shared/types';
+import { AvailableUpdates, DeviceCodeInfo, Preset, PublicAuth, Quality, StreamlinkStatus, UpdateCheckResult } from '../../shared/types';
+
+/** Settings > About's manual update check: running, or its last result. */
+export type ManualUpdateCheck = { status: 'checking' } | { status: 'done'; result: UpdateCheckResult };
 
 /** Tabs of the Add streams panel. */
 export type AddStreamsTab = 'channel' | 'following' | 'paste';
@@ -41,6 +44,12 @@ interface UiState {
   updateProgress:   number | null;
   updateFailed:     boolean;
   dismissedUpdates: { app?: string; streamlink?: string };
+  /** The manual "Check for updates" (null until the user runs one). */
+  manualUpdateCheck: ManualUpdateCheck | null;
+  /** Version being installed after "Restart to update": shows the installing card until the app quits. */
+  installingUpdate: string | null;
+  /** Set on the first launch after an update: Settings > About notes "Updated to v…". */
+  updatedTo:        string | null;
   appVersion:       string | null;
   hardwareAcceleration:        boolean;
   alwaysOnTop:                 boolean;
@@ -74,6 +83,9 @@ interface UiState {
   setUpdateProgress:      (percent: number | null) => void;
   setUpdateFailed:        (v: boolean) => void;
   dismissUpdate:          (kind: 'app' | 'streamlink', version: string) => void;
+  setManualUpdateCheck:   (check: ManualUpdateCheck | null) => void;
+  setInstallingUpdate:    (version: string | null) => void;
+  setUpdatedTo:           (version: string | null) => void;
   setAppVersion:          (v: string) => void;
   setHardwareAcceleration:        (v: boolean) => void;
   setAlwaysOnTop:                 (v: boolean) => void;
@@ -106,6 +118,9 @@ export const uiStore = create<UiState>((set, get) => ({
   updateProgress:   null,
   updateFailed:     false,
   dismissedUpdates: {},
+  manualUpdateCheck: null,
+  installingUpdate: null,
+  updatedTo:        null,
   appVersion:       null,
   hardwareAcceleration:        true,
   alwaysOnTop:                 false,
@@ -133,11 +148,16 @@ export const uiStore = create<UiState>((set, get) => ({
   setDefaultQuality:      (defaultQuality) => set({ defaultQuality }),
   setLocale:              (locale) => set({ locale }),
   setStreamlinkStatus:    (streamlinkStatus) => set({ streamlinkStatus }),
-  setUpdateInfo:          (updateInfo) => set({ updateInfo }),
+  // Merged: an app push and a streamlink push each carry only their own part.
+  setUpdateInfo:          (info) => set(s => ({ updateInfo: info ? { ...s.updateInfo, ...info } : null })),
   setUpdateReady:         (updateReady) => set({ updateReady, updateProgress: null, updateFailed: false }),
   setUpdateProgress:      (updateProgress) => set({ updateProgress, updateFailed: false }),
-  setUpdateFailed:        (updateFailed) => set({ updateFailed, updateProgress: null }),
+  // A failed install (quitAndInstall could not start the installer) also takes the installing card down.
+  setUpdateFailed:        (updateFailed) => set(updateFailed ? { updateFailed, updateProgress: null, installingUpdate: null } : { updateFailed, updateProgress: null }),
   dismissUpdate:          (kind, version) => set(s => ({ dismissedUpdates: { ...s.dismissedUpdates, [kind]: version } })),
+  setManualUpdateCheck:   (manualUpdateCheck) => set({ manualUpdateCheck }),
+  setInstallingUpdate:    (installingUpdate) => set({ installingUpdate }),
+  setUpdatedTo:           (updatedTo) => set({ updatedTo }),
   setAppVersion:          (appVersion) => set({ appVersion }),
   setHardwareAcceleration:        (hardwareAcceleration) => set({ hardwareAcceleration }),
   setAlwaysOnTop:                 (alwaysOnTop) => set({ alwaysOnTop }),

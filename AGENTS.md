@@ -44,7 +44,8 @@ The UI shell and each stream slot are separate `WebContentsView` instances insid
 | `ipc-handlers.ts` | All `ipcMain.handle` registrations. Single `startStream` function drives add/refresh/quality-change. |
 | `http.ts` | The one HTTPS GET helper (`getBuffer`/`getJson`): keep-alive agent, 15 s idle timeout, `AbortSignal`, `HttpError(status)` on >= 400. Use it instead of hand-rolling `https.get`. |
 | `chat-manager.ts` | The Twitch chat `WebContentsView` (partition `persist:chat`) with the 7TV extension. |
-| `update-checker.ts` | Periodic streamlink update checks; `UPDATE_CHECK_INTERVAL_MS` (30 min) is also the app updater's interval in `main.ts`. |
+| `update-checker.ts` | Periodic streamlink update check (`UpdateChecker.check()`, shared while running, resolves a `StreamlinkUpdateCheck`); `fetchLatestRelease`; `UPDATE_CHECK_INTERVAL_MS` (30 min), the app updater's interval too. |
+| `app-updates.ts` | `AppUpdates`: electron-updater (background download, `UPDATE_*` pushes), the manual check (`CHECK_FOR_UPDATES`) and "Restart to update" (`INSTALL_UPDATE`). See App updates. |
 | `smoke-test.ts` | `--smoke-test` self-check mode for the packaged app (see Tests). |
 
 ### Renderer (`src/renderer/`)
@@ -130,11 +131,20 @@ Touches up to 9 files in order:
 
 Window-level preferences are applied by main at startup in `createWindow` (e.g. `alwaysOnTop`, toggled by the top bar pin; its setter is the existing `SET_ALWAYS_ON_TOP` channel, which applies and persists).
 
-The top bar shows only stream counts and update states that need or report something (download progress, "Restart to update", streamlink updating, failure link). App/streamlink versions and release links live in Settings → About.
+The top bar shows only stream counts and update states that need or report something (download progress, "Restart to update", streamlink updating, failure link, "Updated to v…" for the first minute after an update). App/streamlink versions, release links and "Check for updates" live in Settings → About.
+
+### App updates
+
+Updates never interrupt viewing: they download in the background, nothing pops up over the streams, and the app restarts only when the user clicks "Restart to update" (top bar, Settings → About, or hardware acceleration's "Restart now" while an update is ready). `AppUpdates` (`src/main/app-updates.ts`) owns it.
+- electron-updater runs only in the packaged Windows build (`app.isPackaged && win32`; releases ship only the Windows installer). Elsewhere (macOS, Linux, dev) the app has no background app check.
+- **Check for updates** (Settings → About, `actions/updates.ts` `checkForUpdates` → `CHECK_FOR_UPDATES` → `UpdateCheckResult`) checks the app and streamlink at once. A check already running (manual or the 30-min one) is shared, never started twice, on both sides (`AppUpdates.check`, `UpdateChecker.check`). The app part: Windows packaged asks electron-updater (`upToDate`, `downloading`, `ready`, `failed`); elsewhere it compares `app.getVersion()` with the latest GitHub release (`available` + release link, no push, so the top bar stays out of it). `UpdateCheck.tsx`'s `updateStatus` turns the result plus the store's pushed state (`updateProgress`, `updateReady`, `updateFailed`) into one inline state: Checking… / You're up to date / Downloading v… n% / v… is ready + Restart to update / v… available (link) / Streamlink update found / Couldn't check for updates. A downloading or ready update shows there even without a manual check. Background failures stay quiet as before (`UPDATE_FAILED` matters only once an update is known); only a manual check shows "Couldn't check".
+- **Restart to update** (`actions/updates.ts` `installUpdate` → `INSTALL_UPDATE`): the UI shows `InstallingUpdateCard` (over everything, `zIndex.installingUpdate`, chat sent below, shortcuts off) and main calls `quitAndInstall(false, true)` after `INSTALL_DELAY_MS` (1.5 s). That is a normal quit, so window bounds and the session are saved as on any quit. A failure (`UPDATE_FAILED`) takes the card down and allows another try.
+- The installer runs **visibly but click-free**: `quitAndInstall(false, true)` starts it with `--updated --force-run` (no `/S`). `assets/installer.nsh` (`nsis.include` in `electron-builder.yml`) makes an update skip the install-mode page (`customInstallMode` keeps the existing mode) and the finish page (`customFinishPage`: same page for fresh installs, but its pre function starts the app and aborts when updating); the folder page is already skipped by electron-builder for updates, and MUI auto-advances past the progress page. So an update shows only a progress window and reopens the app; fresh installs are unchanged. The installer that runs is the **new** version's, so this applies to updates to releases built with the include (the first release containing it onward). Never drop the include while `install()` passes `isSilent: false`, or updates would stop on wizard pages. Quitting without clicking still installs silently on quit (`autoInstallOnAppQuit`, `/S`, no relaunch).
+- **Updated to v…**: `SessionStore.recordRunVersion` (top-level `lastRunVersion`) returns the version on the first launch after an update (null on the first launch ever and on downgrades); it reaches the UI as `AppInfo.updatedTo` (`APP_INFO_GET`) and shows in Settings → About for the session and in the top bar for a minute.
 
 Note: `PREFS_INIT` arrives before `loadSession` resolves in practice, so reading uiStore inside `loadSession.then()` for prefs set by `onPrefsInit` is safe.
 
-Settings → About's versions do not depend on a push: App also pulls `electronAPI.getAppInfo()` (`APP_INFO_GET` → `{ appVersion, streamlinkStatus }`, the status being `StreamlinkResolver.status`, the last one it pushed, or null before its first) on mount, so a renderer reload or a push sent before App subscribed never leaves "…". The `PREFS_INIT` and `STREAMLINK_STATUS` pushes stay.
+Settings → About's versions do not depend on a push: App also pulls `electronAPI.getAppInfo()` (`APP_INFO_GET` → `{ appVersion, streamlinkStatus, updatedTo }`, the status being `StreamlinkResolver.status`, the last one it pushed, or null before its first) on mount, so a renderer reload or a push sent before App subscribed never leaves "…". The `PREFS_INIT` and `STREAMLINK_STATUS` pushes stay.
 
 ### Changing slot count
 
@@ -171,7 +181,7 @@ Any place that renders a raw `Quality` value must go through `displayQuality(q, 
 ### UI primitives (`src/renderer/components/ui/`)
 
 Use these for new UI instead of new inline button/dialog styles; import from `'./ui'` (or `'../ui'`).
-- `tokens.ts`: colours (`color.bg`, `surface`, `border`, `textPrimary`/`Secondary`/`Tertiary`/`Muted`, `accent`, `danger`, `warning`, …), `space`, `radius`, `fontSize`, `fontMono`, and `zIndex` (top bar 100, popover 200, Settings drawer 300, edit mode 400, Add streams 450, Help 600). Take values from here rather than new hex codes.
+- `tokens.ts`: colours (`color.bg`, `surface`, `border`, `textPrimary`/`Secondary`/`Tertiary`/`Muted`, `accent`, `danger`, `warning`, …), `space`, `radius`, `fontSize`, `fontMono`, and `zIndex` (top bar 100, popover 200, Settings drawer 300, edit mode 400, Add streams 450, Help 600, installing update 700). Take values from here rather than new hex codes.
 - `Button` (`variant` primary / secondary / quiet / danger, `size` sm / md; disabled is dimmed). `style` is for layout; the Twitch login buttons are the one colour override.
 - `IconButton` (icon only; `label` required; `variant` ghost / solid, `tone`, `size` sm 26 px / md 32 px).
 - `Modal` + `ModalBody`: backdrop, centred box `min(width, calc(100vw - 32px))` with a max height, title + close button, `role="dialog"` labelled by the title. Esc is **not** handled by `Modal`: App's window keydown handler decides which layer closes (Add streams over edit mode, Help over everything); `onEscape` exists only for a dialog App does not know about. `closeOnBackdrop={false}` for edit mode. Tests check sizes with `modalBoxStyle(...)` (jsdom drops `min()`).

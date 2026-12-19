@@ -210,6 +210,17 @@ export const ru: LocaleTranslations = {
   topbar_updateFailed: 'Обновление не удалось: скачать v{version}',
   topbar_updatingStreamlink: 'Обновление Streamlink… {progress}%',
   topbar_streamlinkUpdatedNote: 'Streamlink обновлён',
+  settings_checkForUpdates: 'Проверить обновления',
+  settings_updateChecking: 'Проверка…',
+  settings_upToDate: 'Установлена последняя версия',
+  settings_updateDownloading: 'Загрузка v{version}… {progress}%',
+  settings_updateReady: 'v{version} готова к установке',
+  settings_updateCheckFailed: 'Не удалось проверить обновления',
+  settings_streamlinkUpdateFound: 'Найдено обновление Streamlink',
+  settings_updatedTo: 'Обновлено до v{version}',
+  update_installingTitle: 'Установка обновления v{version}…',
+  update_installingTitleNoVersion: 'Установка обновления…',
+  update_installingBody: 'StreamSecurityGuard закроется и сразу откроется снова.',
 
   // Плитки и клавиатура: не воспроизводится, добавление стрима с плитки, подсказки, новые клавиши.
   slot_error: 'Не воспроизводится',

@@ -55,9 +55,22 @@ describe('preload push events', () => {
 
 describe('preload invokes', () => {
   it('getAppInfo pulls the app version and streamlink status from main', async () => {
-    const info = { appVersion: '1.2.1', streamlinkStatus: null };
+    const info = { appVersion: '1.2.1', streamlinkStatus: null, updatedTo: null };
     (ipcRenderer.invoke as jest.Mock).mockResolvedValueOnce(info);
     await expect(api.getAppInfo()).resolves.toBe(info);
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.APP_INFO_GET);
+  });
+
+  it('checkForUpdates asks main for a manual check and resolves its result', async () => {
+    const result = { app: { state: 'upToDate' }, streamlink: 'upToDate' };
+    (ipcRenderer.invoke as jest.Mock).mockResolvedValueOnce(result);
+    await expect(api.checkForUpdates()).resolves.toBe(result);
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.CHECK_FOR_UPDATES);
+  });
+
+  it('installUpdate asks main to quit and install', async () => {
+    (ipcRenderer.invoke as jest.Mock).mockResolvedValueOnce(true);
+    await expect(api.installUpdate()).resolves.toBe(true);
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.INSTALL_UPDATE);
   });
 });

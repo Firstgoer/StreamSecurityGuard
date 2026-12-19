@@ -3,6 +3,7 @@ import { app, safeStorage } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as crypto from 'crypto';
+import { isNewerVersion } from './version';
 import { StoredData, Session, Preset, Preferences, Quality, AudioMode, WindowBounds } from '../shared/types';
 
 const DEFAULTS: StoredData = {
@@ -12,6 +13,7 @@ const DEFAULTS: StoredData = {
   preferences: { chatPanelOpen: false, defaultQuality: 'best', audioMode: 'multi', lowLatency: false, catchUp: true, savePauseState: true, saveQualityState: true, hardwareAcceleration: true, alwaysOnTop: false },
   streamQualities: {},
   windowBounds: null,
+  lastRunVersion: null,
 };
 
 type ElectronStoreFix = {
@@ -150,5 +152,16 @@ export class SessionStore {
   }
   saveWindowBounds(bounds: WindowBounds): void {
     this.store.set('windowBounds', bounds);
+  }
+
+  /**
+   * Records this launch's app version. Returns it when the previous launch ran an older
+   * version (the app was updated), else null: also on the first launch ever, when there is no
+   * previous version to compare with.
+   */
+  recordRunVersion(current: string): string | null {
+    const previous = (this.store.get('lastRunVersion') as string | null) ?? null;
+    if (previous !== current) this.store.set('lastRunVersion', current);
+    return previous && isNewerVersion(current, previous) ? current : null;
   }
 }

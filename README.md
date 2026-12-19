@@ -39,7 +39,7 @@ StreamSecurityGuard is a desktop app for people who follow lots of live channels
 2. Run it and follow the installer.
 3. Open StreamSecurityGuard. The first launch takes a moment while it sets up the free video helper (Streamlink).
 
-Updates download in the background, with progress shown in the top bar. When a new version is ready, click **Restart to update** there and the app restarts into it. The app never restarts on its own: if you just close it, the update installs while it's closed and you get the new version next time.
+Updates download in the background, with progress shown in the top bar and in Settings → About. To look for one right away, click **Check for updates** in Settings → About. When a new version is ready, click **Restart to update** (top bar or Settings → About). A short "Installing update" message appears, the app closes, a small installer window shows its progress without asking anything, and the new version opens by itself. Settings → About then says "Updated to v…". The app never restarts on its own: if you just close it, the update installs while it's closed and you get the new version next time.
 
 ### macOS and Linux
 
@@ -223,7 +223,7 @@ Click the gear icon in the top right corner.
 | **Save pause state** | Keep paused streams paused after you restart the app. |
 | **Twitch account** | Connect or disconnect your Twitch account (see below). |
 | **Language** | Switch between English (EN) and Russian (RU). |
-| **About** | The app and Streamlink versions, with links to their releases. |
+| **About** | The app and Streamlink versions, with links to their releases. **Check for updates** looks for a new app version and Streamlink right away and shows the result next to it (on macOS and Linux it links to the new release). |
 
 ### Connecting your Twitch account (optional)
 

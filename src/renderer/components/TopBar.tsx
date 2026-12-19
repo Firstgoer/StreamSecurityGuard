@@ -3,6 +3,7 @@ import { ArrowUp, Check, Copy, HelpCircle, Pin, Plus, RotateCw, Settings, X } fr
 import { uiStore } from '../store/ui-store';
 import { streamsStore } from '../store/streams-store';
 import { refreshTile } from '../actions/tiles';
+import { installUpdate } from '../actions/updates';
 import { SlotBounds } from '../../shared/types';
 import { useTranslation } from '../hooks/useTranslation';
 import { IconButton, color, zIndex } from './ui';
@@ -15,6 +16,8 @@ interface Props { mainBounds?: SlotBounds; }
 /** Where "How to install" in the missing-streamlink banner goes (allowed by url-policy's EXTERNAL_HOSTS). */
 export const STREAMLINK_INSTALL_URL = 'https://streamlink.github.io/install.html';
 const BREW_COMMAND = 'brew install streamlink';
+/** How long the top bar keeps "Updated to v…" after the first launch of a new version. */
+export const UPDATED_NOTE_MS = 60_000;
 const isMac = () => /Mac/i.test(navigator.platform);
 
 /** Look for streamlink again; once found, restart the tiles that could not play without it. */
@@ -33,7 +36,7 @@ function joinWithSeparators(items: React.ReactNode[]): React.ReactNode[] {
 
 export default function TopBar({ mainBounds }: Props) {
   const t = useTranslation();
-  const { setSettingsOpen, setHelpOpen, streamlinkStatus, updateInfo, updateReady, updateProgress, updateFailed, dismissedUpdates, dismissUpdate, alwaysOnTop, setAlwaysOnTop } = uiStore();
+  const { setSettingsOpen, setHelpOpen, streamlinkStatus, updateInfo, updateReady, updateProgress, updateFailed, dismissedUpdates, dismissUpdate, alwaysOnTop, setAlwaysOnTop, updatedTo } = uiStore();
   const slots = streamsStore(s => s.slots);
   const [visible, setVisible] = useState(true);
   // Tabbing into the auto-hidden bar (over a main stream) slides it in.
@@ -42,6 +45,15 @@ export default function TopBar({ mainBounds }: Props) {
   const [slUpdatedTo, setSlUpdatedTo] = useState<string | null>(null);
   const prevSlStatus = useRef(streamlinkStatus);
   const [brewCopied, setBrewCopied] = useState(false);
+  // "Updated to v…" for the first minute after an update, seen only if the bar is revealed.
+  const [appUpdatedNote, setAppUpdatedNote] = useState(false);
+
+  useEffect(() => {
+    if (!updatedTo) return;
+    setAppUpdatedNote(true);
+    const timer = setTimeout(() => setAppUpdatedNote(false), UPDATED_NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [updatedTo]);
 
   useEffect(() => {
     const prev = prevSlStatus.current;
@@ -124,7 +136,7 @@ export default function TopBar({ mainBounds }: Props) {
                   <button
                     style={styles.restartBtn}
                     title={t('topbar_restartToInstall').replace('{version}', updateInfo!.app!.latestVersion)}
-                    onClick={() => window.electronAPI.installUpdate()}
+                    onClick={() => { void installUpdate(); }}
                   ><RotateCw size={11} />{t('topbar_restartToUpdate')}</button>
                 ) : updateFailed ? (
                   // Background download failed: fall back to the release page.
@@ -147,6 +159,9 @@ export default function TopBar({ mainBounds }: Props) {
               <span key="sl" style={styles.slNote}>
                 {t('topbar_updatingStreamlink').replace('{progress}', String(streamlinkStatus.progress ?? 0))}
               </span>
+            ),
+            appUpdatedNote && updatedTo && (
+              <span key="app-done" style={{ ...styles.slNote, color: '#22c55e' }}>{t('settings_updatedTo').replace('{version}', updatedTo)}</span>
             ),
             !streamlinkStatus?.updating && slUpdatedTo && (
               <span key="sl-done" style={{ ...styles.slNote, color: '#22c55e' }}>{t('topbar_streamlinkUpdatedNote')}</span>
