@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import EditMode from '../../../src/renderer/components/EditMode';
+import EditMode, { styles as editStyles } from '../../../src/renderer/components/EditMode';
 import { mockElectronAPI } from '../../__mocks__/window-electron-api';
 import { uiStore } from '../../../src/renderer/store/ui-store';
 import { layoutStore } from '../../../src/renderer/store/layout-store';
@@ -41,12 +41,12 @@ describe('EditMode', () => {
     expect(screen.getByText('xqc')).toBeInTheDocument();
     expect(screen.getByText('shroud')).toBeInTheDocument();
     // empty slot gets a label
-    expect(screen.getByText('Slot 3')).toBeInTheDocument();
+    expect(screen.getByText('Tile 3')).toBeInTheDocument();
   });
 
   it('shows slot count', () => {
     render(<EditMode />);
-    expect(screen.getByText('3 slots')).toBeInTheDocument();
+    expect(screen.getByText('3 tiles')).toBeInTheDocument();
   });
 
   it('shows active stream count', () => {
@@ -196,5 +196,29 @@ describe('EditMode', () => {
     fireEvent.click(screen.getAllByRole('button')[2]);
     await new Promise(r => setTimeout(r, 0));
     expect(mockElectronAPI.setSlotCount).not.toHaveBeenCalled();
+  });
+});
+
+describe('EditMode text and size', () => {
+  it('agrees the Russian tile count with the number', () => {
+    uiStore.setState({ locale: 'ru' });
+    layoutStore.setState({ slotCount: 2 });
+    streamsStore.setState({ slots: [filledSlot(0, 'xqc'), emptySlot(1)] });
+    render(<EditMode />);
+    expect(screen.getByText('2 слота')).toBeInTheDocument();
+    expect(screen.getByText('Активных: 1 из 2')).toBeInTheDocument();
+  });
+
+  it('says "1 tile" in English', () => {
+    layoutStore.setState({ slotCount: 1 });
+    streamsStore.setState({ slots: [emptySlot(0)] });
+    render(<EditMode />);
+    expect(screen.getByText('1 tile')).toBeInTheDocument();
+  });
+
+  it('fits small windows and scrolls the tile list inside the panel', () => {
+    expect(editStyles.panel.width).toBe('min(480px, calc(100vw - 32px))');
+    expect(editStyles.panel.maxHeight).toBe('80vh');
+    expect(editStyles.grid).toMatchObject({ overflowY: 'auto', minHeight: 0 });
   });
 });

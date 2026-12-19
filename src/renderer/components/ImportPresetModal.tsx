@@ -4,7 +4,7 @@ import { uiStore } from '../store/ui-store';
 import { layoutStore } from '../store/layout-store';
 import { applySlotsAndStreams } from '../actions/apply-preset';
 import { Preset, MAX_SLOTS } from '../../shared/types';
-import { useTranslation } from '../hooks/useTranslation';
+import { usePlural, useTranslation } from '../hooks/useTranslation';
 
 import type { ElectronAPI } from '../../preload';
 declare const window: Window & { electronAPI: ElectronAPI };
@@ -20,6 +20,7 @@ function parseChannel(line: string): string {
 
 export default function ImportPresetModal({ onClose }: Props) {
   const t = useTranslation();
+  const plural = usePlural();
   const [name, setName] = useState('');
   const [text, setText] = useState('');
   const [trimExtra, setTrimExtra] = useState(false);
@@ -62,7 +63,7 @@ export default function ImportPresetModal({ onClose }: Props) {
 
   function countHint(): string {
     if (count === 0) return t('modal_noStreams');
-    const base = count === 1 ? t('modal_streamCountOne') : t('modal_streamCountMany').replace('{n}', String(count));
+    const base = plural('modal_streamCount', count).replace('{n}', String(count));
     return tooMany ? base + ' ' + t('modal_tooMany').replace('{max}', String(MAX_SLOTS)) : base;
   }
 
@@ -131,9 +132,9 @@ export default function ImportPresetModal({ onClose }: Props) {
   );
 }
 
-const styles: Record<string, React.CSSProperties> = {
+export const styles: Record<string, React.CSSProperties> = {
   backdrop: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 350, display: 'flex', alignItems: 'center', justifyContent: 'center' },
-  modal: { background: '#111827', borderRadius: 10, padding: 24, width: 420, display: 'flex', flexDirection: 'column', gap: 16, boxShadow: '0 20px 60px rgba(0,0,0,0.5)', border: '1px solid #1f2937' },
+  modal: { background: '#111827', borderRadius: 10, padding: 24, width: 'min(420px, calc(100vw - 32px))', maxHeight: '80vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16, boxShadow: '0 20px 60px rgba(0,0,0,0.5)', border: '1px solid #1f2937' },
   header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' },
   closeBtn: { background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', display: 'flex', alignItems: 'center' },
   field: { display: 'flex', flexDirection: 'column', gap: 6 },

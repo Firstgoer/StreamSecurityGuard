@@ -1,17 +1,18 @@
-import type { Translations } from './en';
+import type { LocaleTranslations } from './en';
 
-export const ru: Translations = {
+export const ru: LocaleTranslations = {
   // AddStreamPanel
   addStream_title: 'Добавить стрим',
   addStream_placeholder: 'Название канала...',
   addStream_button: 'Добавить',
   addStream_followingLive: 'Подписки (в эфире)',
   addStream_followingOffline: 'Подписки (не в эфире)',
-  addStream_freeSlots: '{free} из {total} слотов свободно',
+  addStream_freeSlots_one: 'Свободно слотов: {free} из {total}',
+  addStream_freeSlots_other: 'Свободно слотов: {free} из {total}',
   addStream_addSelected: 'Добавить выбранные ({n})',
 
   // StreamSlot
-  slot_offline: 'оффлайн',
+  slot_offline: 'офлайн',
   slot_network_error: 'ошибка сети',
   slot_retryIn: 'Повтор через {time}',
   slot_delay: '{n} с',
@@ -22,9 +23,12 @@ export const ru: Translations = {
 
   // EditMode
   edit_title: 'Редактировать стримы',
-  edit_slots: '{n} слотов',
+  edit_slots_one: '{n} слот',
+  edit_slots_few: '{n} слота',
+  edit_slots_many: '{n} слотов',
+  edit_slots_other: '{n} слота',
   edit_slotLabel: 'Слот {n}',
-  edit_activeStatus: '{active} активных / {total} настроено',
+  edit_activeStatus: 'Активных: {active} из {total}',
 
   // HelpOverlay - keyboard descriptions
   help_title: 'Управление',
@@ -37,27 +41,33 @@ export const ru: Translations = {
   help_keyMMulti: 'Выкл./вкл. звук (слот в фокусе, иначе главный)',
   help_keyMSingle: 'Выбрать источник звука (слот в фокусе, иначе главный)',
   help_keyR: 'Перезагрузить главный стрим',
-  help_keyD: 'Снять выбор главного - равная сетка',
+  help_keyD: 'Снять выбор главного — равная сетка',
 
   // HelpOverlay - mouse actions
   help_mouseClickSecondary: 'Клик по второстепенному',
   help_mouseDblMain: 'Двойной клик по главному',
   help_mouseRightHold: 'Удерживать ПКМ на второстепенном',
-  help_mouseMidClick: 'Средняя кнопка мыши',
+  help_mouseMidClick: 'Средняя кнопка мыши на второстепенном',
   help_mouseRightMain: 'ПКМ по главному',
   help_mouseHoverMain: 'Наведение на главный',
   help_mouseHoverSecondary: 'Наведение на второстепенный',
 
   // HelpOverlay - mouse descriptions
   help_mouseClickSecondaryDesc: 'Сделать главным',
-  help_mouseDblMainDesc: 'Снять выбор - равная сетка',
-  help_mouseRightHoldDesc: 'Увеличить для просмотра (отпустить для закрытия)',
+  help_mouseDblMainDesc: 'Снять выбор — равная сетка',
+  help_mouseRightHoldDesc: 'Увеличить для просмотра (отпустите, чтобы закрыть)',
   help_mouseHoverMainDesc: 'Показать: Сетка, Звук, Чат, Пауза, Обновить, Качество',
   help_mouseHoverSecondaryDesc: 'Показать: Звук, Пауза, Обновить, Качество',
 
   // HelpOverlay - mode-dependent
   help_muteMulti: 'Выкл./вкл. звук',
   help_muteSingle: 'Выбрать источник звука',
+
+  // HelpOverlay - empty tile and lists rows (mouse column)
+  help_mouseClickEmpty: 'Клик по пустому слоту',
+  help_mouseClickEmptyDesc: 'Добавить стрим',
+  help_lists: 'Настройки → Списки',
+  help_listsDesc: 'Сохранять и загружать наборы стримов',
 
   // SettingsPanel
   settings_title: 'Настройки',
@@ -67,24 +77,24 @@ export const ru: Translations = {
   settings_playback: 'Воспроизведение',
   settings_defaultQuality: 'Качество по умолчанию',
   settings_qualityMemory: 'Память качества',
-  settings_saved: '{n} сохранено',
+  settings_saved: 'Сохранено: {n}',
   settings_clearAll: 'Очистить всё',
   settings_audioMode: 'Режим звука',
   settings_audioMulti: 'Мульти',
-  settings_audioSingle: 'Один',
+  settings_audioSingle: 'Соло',
   settings_lowLatency: 'Низкая задержка',
-  settings_lowLatencyHint: 'Перезапустите стримы для применения',
+  settings_lowLatencyHint: 'Применится к стримам после перезагрузки',
   settings_hardwareAccel:     'Аппаратное ускорение',
-  settings_hardwareAccelHint: 'Требует перезапуска.',
+  settings_hardwareAccelHint: 'Требуется перезапуск.',
   settings_restartRequired:   'Для применения требуется перезапуск.',
   settings_restartNow:        'Перезапустить',
   settings_on: 'Вкл',
   settings_onRestart: 'При перезапуске',
-  settings_savePause: 'Запоминать паузы',
+  settings_savePause: 'Запоминать паузу',
   settings_saveQuality: 'Запоминать качество',
   settings_presets: 'Списки',
   settings_noPresets: 'Нет сохранённых списков',
-  settings_loadConfirm: 'Загрузить "{name}"?',
+  settings_loadConfirm: 'Загрузить «{name}»?',
   settings_load: 'Загрузить',
   settings_presetNamePlaceholder: 'Название списка...',
   settings_save: 'Сохранить',
@@ -107,16 +117,18 @@ export const ru: Translations = {
   modal_title: 'Добавить стримы',
   modal_presetName: 'Название списка',
   modal_presetNamePlaceholder: 'Мой список…',
-  modal_streamsLabel: 'Стримы - по одному на строку (имя канала или ссылка на Twitch)',
+  modal_streamsLabel: 'Стримы — по одному на строку (имя канала или ссылка на Twitch)',
   modal_noStreams: 'Стримы не введены',
-  modal_streamCountOne: '1 стрим',
-  modal_streamCountMany: '{n} стримов',
-  modal_tooMany: '- макс. {max}',
+  modal_streamCount_one: '{n} стрим',
+  modal_streamCount_few: '{n} стрима',
+  modal_streamCount_many: '{n} стримов',
+  modal_streamCount_other: '{n} стрима',
+  modal_tooMany: '— макс. {max}',
   modal_trimExtra: 'Удалить лишние слоты',
-  modal_trimExtraHint: 'Если слотов больше, чем импортируемых стримов, уменьшить их до совпадения',
+  modal_trimExtraHint: 'Если слотов больше, чем импортированных стримов, лишние слоты будут удалены',
   modal_cancel: 'Отмена',
   modal_importLoad: 'Импортировать и загрузить',
-  modal_errorName: 'Требуется название пресета',
+  modal_errorName: 'Укажите название списка',
   modal_errorMin: 'Добавьте хотя бы 1 стрим',
   modal_errorMax: 'Максимум {max} стримов',
 
@@ -125,15 +137,18 @@ export const ru: Translations = {
   quality_worst: 'Мин',
 
   // StreamInfo overlay
-  info_viewers: '{count} зрителей',
-  info_live: 'Онлайн {duration}',
+  info_viewers_one: '{count} зритель',
+  info_viewers_few: '{count} зрителя',
+  info_viewers_many: '{count} зрителей',
+  info_viewers_other: '{count} зрителя',
+  info_live: 'В эфире {duration}',
   info_loading: 'Загрузка…',
   info_unavailable: 'Информация недоступна',
   info_statsTitle: 'Статистика стрима',
 
   // Playback stats overlay
   stats_title: 'Статистика воспроизведения',
-  stats_buffer: 'Буфер: {n}с',
+  stats_buffer: 'Буфер: {n} с',
   stats_bandwidth: 'Скорость: {n} кбит/с',
 
   // TopBar notifications
