@@ -2,7 +2,7 @@ import '../shared/renderer-logger';
 // eslint-disable-next-line import/no-named-as-default
 import Hls, { type Loader, type LoaderContext, type LoaderCallbacks, type LoaderConfiguration, type LoaderStats } from 'hls.js';
 import { HlsRecoveryPolicy } from './hls-recovery';
-import { computeDelay } from './delay';
+import { computeDelay, playlistServerTimeMs, broadcasterLagMs, ClockOffset } from './delay';
 import { hlsConfig, catchUpRate, nextPlaybackRate } from './hls-config';
 import { computeFps, type FrameSample } from './fps';
 import type { PlayerLoadOptions, StreamStats } from '../shared/types';
@@ -38,6 +38,28 @@ let nextRequestId = 1;
 // avoid CORS restrictions in the Electron renderer. Main gives up on a stalled
 // request after 15 s of silence; on top of that the loader keeps hls.js's own
 // load timeout (calls onTimeout so hls.js retries) and passes abort() to main.
+// The computer clock's offset from Twitch's (from playlist server times) and, for streams that
+// carry the broadcaster's own time, the streamer-to-Twitch lag: both feed the delay (delay.ts).
+const clock = new ClockOffset();
+let lastBroadcasterLagMs: number | null = null;
+let lastServerTimeMs: number | null = null;
+
+/** Read the timing data Twitch puts in playlists and segments as they arrive. */
+function noteTimestamps(context: LoaderContext, buffer: ArrayBuffer, startedAt: number, endedAt: number) {
+  if (context.responseType === 'arraybuffer') {
+    const lag = broadcasterLagMs(buffer);
+    if (lag != null) lastBroadcasterLagMs = lag;
+    return;
+  }
+  // The server time is the playlist session's creation time and repeats on every refresh, so
+  // only the first response that carries a new one is a valid clock sample.
+  const serverMs = playlistServerTimeMs(new TextDecoder().decode(buffer));
+  if (serverMs != null && serverMs !== lastServerTimeMs) {
+    lastServerTimeMs = serverMs;
+    clock.add(serverMs, startedAt, endedAt);
+  }
+}
+
 class IpcLoader implements Loader<LoaderContext> {
   context: LoaderContext | null = null;
   stats: LoaderStats = {
@@ -67,9 +89,11 @@ class IpcLoader implements Loader<LoaderContext> {
       }, timeoutMs);
     }
 
+    const startedAt = Date.now();
     window.streamAPI.fetchHls(context.url, id).then((buffer: ArrayBuffer) => {
       if (!current()) return;
       this.finish();
+      noteTimestamps(context, buffer, startedAt, Date.now());
       const now = performance.now();
       this.stats.loading.first = now;
       this.stats.loading.end = now;
@@ -144,7 +168,7 @@ function sampleStats() {
 
 function sampleDelay() {
   if (!hls || !video) return;
-  const delay = computeDelay(Date.now(), hls.playingDate, hls.liveSyncPosition, video.currentTime);
+  const delay = computeDelay(Date.now() + clock.ms, hls.playingDate, hls.liveSyncPosition, video.currentTime, lastBroadcasterLagMs);
   if (delay != null) window.streamAPI.reportDelay(delay);
   applyCatchUp();
 }
@@ -167,6 +191,7 @@ function stopHls() {
   if (statsInterval) { clearInterval(statsInterval); statsInterval = null; }
   if (hls) { hls.destroy(); hls = null; }
   lastFrames = null;
+  lastBroadcasterLagMs = null;
   video.src = '';
   document.body.classList.remove('offline');
 }
