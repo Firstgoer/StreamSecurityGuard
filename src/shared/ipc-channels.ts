@@ -10,6 +10,7 @@ export const IPC = {
   MAGNIFY_SLOT:        'stream:magnify',
   DEMAGNIFY_SLOT:      'stream:demagnify',
   SET_SLOT_COUNT:      'slot:set-count',
+  SWAP_STREAMS:        'slot:swap',   // (a, b): two tiles trade streams without restarting them
   UPDATE_BOUNDS:       'layout:update-bounds',
   ENTER_EDIT_MODE:     'edit:enter',
   EXIT_EDIT_MODE:      'edit:exit',

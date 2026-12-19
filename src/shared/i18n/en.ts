@@ -25,6 +25,12 @@ export const en = {
   edit_slots_other: '{n} tiles',
   edit_slotLabel: 'Tile {n}',
   edit_activeStatus: '{active} active / {total} configured',
+  edit_changeChannel: 'Change channel: {channel}',
+  edit_channelInput: 'Channel in tile {n}',
+  edit_dragToReorder: 'Drag to reorder',
+  edit_confirmRemove: 'Stop {channel} and remove its tile?',
+  edit_yes: 'Yes',
+  edit_no: 'No',
 
   // HelpOverlay - keyboard descriptions
   help_title: 'Controls',
@@ -183,6 +189,8 @@ export const en = {
   a11y_removeSlot: 'Remove tile',
   a11y_addStream: 'Add stream to tile {n}',
   a11y_removeStream: 'Remove {channel}',
+  a11y_moveTileUp: 'Move tile {n} up',
+  a11y_moveTileDown: 'Move tile {n} down',
   a11y_renameList: 'Rename list',
   a11y_saveName: 'Save name',
   a11y_updateList: 'Replace list with current streams',

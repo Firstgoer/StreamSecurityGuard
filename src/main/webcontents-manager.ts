@@ -67,6 +67,25 @@ export class WebContentsManager {
     }
   }
 
+  /**
+   * Move the views of slots `a` and `b` into each other's place (edit mode reorder). The views
+   * and their players keep running; each just takes the other slot's known bounds.
+   * Bounds belong to the position, so `knownBounds` stays as it is.
+   */
+  swapViews(a: number, b: number): void {
+    const va = this.views.get(a);
+    const vb = this.views.get(b);
+    this.views.delete(a);
+    this.views.delete(b);
+    if (vb) this.views.set(a, vb);
+    if (va) this.views.set(b, va);
+    for (const idx of [a, b]) {
+      const view = this.views.get(idx);
+      const known = this.knownBounds.get(idx);
+      if (view && known) view.setBounds(known);
+    }
+  }
+
   sendToView(slotIndex: number, channel: string, ...args: unknown[]): void {
     const view = this.views.get(slotIndex);
     if (view && !view.webContents.isDestroyed()) {

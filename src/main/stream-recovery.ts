@@ -75,6 +75,14 @@ interface PausedCheck {
   timer: unknown;
 }
 
+/** A slot's schedule while it moves to another slot (swap). `attempts` null: no retry entry. */
+interface MovedSchedule {
+  attempts: number | null;
+  dueAt: number | null;
+  stable: boolean;
+  pausedCheck: boolean;
+}
+
 export class StreamRecovery {
   private slots = new Map<number, SlotRetry>();
   private dueAt = new Map<number, number>();
@@ -135,6 +143,19 @@ export class StreamRecovery {
   /** When the slot's next retry is due (epoch ms), or null. */
   nextRetryAt(slotIndex: number): number | null {
     return this.dueAt.get(slotIndex) ?? null;
+  }
+
+  /**
+   * Slots `a` and `b` traded streams (edit mode reorder): each slot's schedule moves with its
+   * stream. A pending retry keeps its due time and backoff; a pending backoff reset restarts its
+   * STABLE_PLAYING_MS; a paused check restarts its PAUSED_CHECK_MS (a check in flight is dropped).
+   * The UI is not notified: it moves each tile's retry time itself.
+   */
+  swap(a: number, b: number): void {
+    const fromA = this.take(a);
+    const fromB = this.take(b);
+    this.put(b, fromA);
+    this.put(a, fromB);
   }
 
   dispose(): void {
@@ -212,6 +233,38 @@ export class StreamRecovery {
       return;
     }
     this.armPausedCheck(slotIndex, check);
+  }
+
+  /** Remove the slot's schedule without notifying anyone, and say what it was (for swap). */
+  private take(slotIndex: number): MovedSchedule {
+    const entry = this.slots.get(slotIndex);
+    const moved: MovedSchedule = {
+      attempts: entry?.attempts ?? null,
+      dueAt: this.dueAt.get(slotIndex) ?? null,
+      stable: entry?.stableTimer !== undefined,
+      pausedCheck: this.pausedChecks.has(slotIndex),
+    };
+    if (entry?.timer !== undefined) this.timers.clearTimeout(entry.timer);
+    if (entry?.stableTimer !== undefined) this.timers.clearTimeout(entry.stableTimer);
+    this.slots.delete(slotIndex);
+    this.dueAt.delete(slotIndex);
+    this.stopPausedCheck(slotIndex);
+    return moved;
+  }
+
+  private put(slotIndex: number, moved: MovedSchedule): void {
+    if (moved.attempts !== null) {
+      const entry: SlotRetry = { timer: undefined, attempts: moved.attempts };
+      this.slots.set(slotIndex, entry);
+      if (moved.dueAt !== null) {
+        entry.timer = this.timers.setTimeout(() => this.fire(slotIndex), Math.max(0, moved.dueAt - this.timers.now()));
+        this.dueAt.set(slotIndex, moved.dueAt);
+      }
+      if (moved.stable) {
+        entry.stableTimer = this.timers.setTimeout(() => this.slots.delete(slotIndex), STABLE_PLAYING_MS);
+      }
+    }
+    if (moved.pausedCheck) this.startPausedCheck(slotIndex);
   }
 
   private clearStableTimer(slotIndex: number): void {

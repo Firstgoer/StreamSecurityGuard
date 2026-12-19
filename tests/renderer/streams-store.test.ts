@@ -120,3 +120,19 @@ describe('streamsStore', () => {
     expect(store.getState().slots[1].channel).toBeNull();
   });
 });
+
+describe('streamsStore.swapSlots', () => {
+  it('swaps two slots whole and ignores a swap with itself or out of range', () => {
+    const store = createStreamsStore(3);
+    store.getState().setChannel(0, 'a', '720p60');
+    store.getState().setVolume(0, 0.3);
+    store.getState().swapSlots(0, 2);
+    expect(store.getState().slots.map(s => s.channel)).toEqual([null, null, 'a']);
+    expect(store.getState().slots[2]).toMatchObject({ quality: '720p60', volume: 0.3, status: 'loading' });
+    const before = store.getState().slots;
+    store.getState().swapSlots(1, 1);
+    store.getState().swapSlots(-1, 0);
+    store.getState().swapSlots(0, 3);
+    expect(store.getState().slots).toBe(before);
+  });
+});

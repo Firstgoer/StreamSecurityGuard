@@ -378,4 +378,72 @@ describe('StreamRecovery: user-paused slots', () => {
     clock.advance(NETWORK_RETRY_BASE_MS);
     expect(retry).toHaveBeenCalledWith(0);
   });
+
+  describe('swap', () => {
+    test('a pending retry moves with its stream, keeping its due time and backoff', () => {
+      const { clock, retry, notify, rec } = setup();
+      rec.onStatus(0, 'network_error');
+      clock.advance(10_000); // retry 1 fires
+      rec.onStatus(0, 'network_error'); // next due in 20 s
+      const due = rec.nextRetryAt(0);
+      clock.advance(5_000);
+      retry.mockClear();
+      notify.mockClear();
+      rec.swap(0, 3);
+      expect(notify).not.toHaveBeenCalled();
+      expect(rec.nextRetryAt(0)).toBeNull();
+      expect(rec.nextRetryAt(3)).toBe(due);
+      clock.advance(15_000);
+      expect(retry).toHaveBeenCalledWith(3);
+      expect(retry).not.toHaveBeenCalledWith(0);
+      // Backoff carried over: the next step is 40 s.
+      rec.onStatus(3, 'network_error');
+      expect(rec.nextRetryAt(3)).toBe(clock.timers.now() + 40_000);
+    });
+
+    test('a pending backoff reset restarts at the new slot', () => {
+      const { clock, rec } = setup();
+      rec.onStatus(1, 'network_error');
+      clock.advance(10_000);
+      rec.onStatus(1, 'playing');
+      rec.swap(1, 2);
+      clock.advance(STABLE_PLAYING_MS);
+      // The reset ran for slot 2: its next error starts again at 10 s.
+      rec.onStatus(2, 'network_error');
+      expect(rec.nextRetryAt(2)).toBe(clock.timers.now() + NETWORK_RETRY_BASE_MS);
+    });
+
+    test('an entry without a pending retry moves without arming one', () => {
+      const { clock, rec } = setup();
+      rec.onStatus(0, 'network_error');
+      rec.onStatus(0, 'loading'); // retry under way: timer cleared, backoff kept
+      rec.swap(0, 1);
+      expect(rec.nextRetryAt(1)).toBeNull();
+      expect(clock.pendingCount()).toBe(0);
+      rec.onStatus(1, 'network_error');
+      expect(rec.nextRetryAt(1)).toBe(clock.timers.now() + 20_000);
+    });
+
+    test('a paused check moves with its stream; one in flight is dropped', async () => {
+      let resolve: (v: boolean) => void = () => undefined;
+      const checkLive = jest.fn(() => new Promise<boolean | null>(r => { resolve = r; }));
+      const markOffline = jest.fn();
+      const paused = new Set([0]);
+      const { clock, rec } = setup({ paused, extra: { checkLive, markOffline, releasePause: (i) => paused.delete(i) } });
+      rec.startPausedCheck(0);
+      clock.advance(PAUSED_CHECK_MS);
+      expect(checkLive).toHaveBeenCalledWith(0);
+      paused.delete(0);
+      paused.add(2);
+      rec.swap(0, 2);
+      resolve(false);
+      await flush();
+      expect(markOffline).not.toHaveBeenCalled();
+      clock.advance(PAUSED_CHECK_MS);
+      expect(checkLive).toHaveBeenLastCalledWith(2);
+      resolve(false);
+      await flush();
+      expect(markOffline).toHaveBeenCalledWith(2);
+    });
+  });
 });

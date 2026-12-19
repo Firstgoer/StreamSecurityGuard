@@ -29,6 +29,12 @@ export const ru: LocaleTranslations = {
   edit_slots_other: '{n} слота',
   edit_slotLabel: 'Слот {n}',
   edit_activeStatus: 'Активных: {active} из {total}',
+  edit_changeChannel: 'Сменить канал: {channel}',
+  edit_channelInput: 'Канал в слоте {n}',
+  edit_dragToReorder: 'Перетащите, чтобы изменить порядок',
+  edit_confirmRemove: 'Остановить {channel} и убрать его слот?',
+  edit_yes: 'Да',
+  edit_no: 'Нет',
 
   // HelpOverlay - keyboard descriptions
   help_title: 'Управление',
@@ -191,6 +197,8 @@ export const ru: LocaleTranslations = {
   a11y_removeSlot: 'Убрать слот',
   a11y_addStream: 'Добавить стрим в слот {n}',
   a11y_removeStream: 'Удалить {channel}',
+  a11y_moveTileUp: 'Переместить слот {n} выше',
+  a11y_moveTileDown: 'Переместить слот {n} ниже',
   a11y_renameList: 'Переименовать список',
   a11y_saveName: 'Сохранить название',
   a11y_updateList: 'Заменить список текущими стримами',

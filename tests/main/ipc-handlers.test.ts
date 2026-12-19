@@ -22,6 +22,7 @@ const mockWcm = {
   getSlotByWebContentsId: jest.fn(),
   magnify: jest.fn(),
   demagnify: jest.fn(),
+  swapViews: jest.fn(),
 };
 const mockSlm = {
   killSlot: jest.fn(),
@@ -298,6 +299,115 @@ describe('registerIpcHandlers', () => {
       await handlers[IPC.SET_SLOT_COUNT](ev, {}, [2]);
       await handlers[IPC.EXIT_EDIT_MODE](ev);
       expect(skipped()).toEqual([1]);
+    });
+  });
+
+  describe('SWAP_STREAMS (edit mode reorder)', () => {
+    const flush = () => new Promise(r => setImmediate(r));
+    const reportDelay = (slot: number, delay: number) => {
+      mockWcm.getSlotByWebContentsId.mockReturnValueOnce(slot);
+      listeners[IPC.PLAYER_DELAY_REPORT]({ sender: { id: 100 + slot } }, delay);
+    };
+    const restarts = () => mockWcm.createView.mock.calls.length + mockWcm.destroyView.mock.calls.length
+      + mockSlm.getHlsUrl.mock.calls.length + mockSlm.killSlot.mock.calls.length;
+
+    async function playing(...slots: [number, string][]) {
+      for (const [i, ch] of slots) await handlers[IPC.ADD_STREAM](ev, i, ch, 'best');
+      jest.clearAllMocks();
+      mockSlm.getHlsUrl.mockResolvedValue('https://example.com/stream.m3u8');
+      mockWcm.createView.mockReturnValue(fakeView);
+    }
+
+    test('moves playing views without restarting either stream or telling the UI', async () => {
+      await playing([0, 'a'], [1, 'b'], [2, 'c']);
+      await handlers[IPC.SWAP_STREAMS](ev, 0, 2);
+      expect(mockWcm.swapViews).toHaveBeenCalledWith(0, 2);
+      expect(restarts()).toBe(0);
+      expect(mockUi.send).not.toHaveBeenCalled();
+      expect(mockWcm.sendToView).not.toHaveBeenCalled();
+    });
+
+    test('ignores a swap with itself or with a bad index', async () => {
+      await handlers[IPC.SWAP_STREAMS](ev, 1, 1);
+      await handlers[IPC.SWAP_STREAMS](ev, -1, 2);
+      await handlers[IPC.SWAP_STREAMS](ev, 0.5, 2);
+      await handlers[IPC.SWAP_STREAMS](ev, 0, '1');
+      expect(mockWcm.swapViews).not.toHaveBeenCalled();
+    });
+
+    test('the user\'s pause moves with the stream (edit mode exit keeps it paused there)', async () => {
+      await playing([0, 'a'], [1, 'b']);
+      await handlers[IPC.SET_PAUSED](ev, 0, true);
+      await handlers[IPC.ENTER_EDIT_MODE](ev);
+      await handlers[IPC.SWAP_STREAMS](ev, 0, 1);
+      await handlers[IPC.EXIT_EDIT_MODE](ev);
+      expect([...(mockWcm.resumeAll.mock.calls[0][0] as Set<number>)]).toEqual([1]);
+    });
+
+    test('the delay behind live moves too: a stale resume reloads the moved stream at its new slot', async () => {
+      await playing([0, 'a'], [2, 'c']);
+      reportDelay(0, STALE_RESUME_DELAY_S + 5);
+      await handlers[IPC.SET_PAUSED](ev, 0, true);
+      await handlers[IPC.SWAP_STREAMS](ev, 0, 2);
+      await handlers[IPC.SET_PAUSED](ev, 0, false); // stream c: fresh, just resumes
+      expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_RESUME);
+      expect(mockSlm.getHlsUrl).not.toHaveBeenCalled();
+      await handlers[IPC.SET_PAUSED](ev, 2, false); // stream a: far behind, reloads
+      await flush();
+      expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('a', 'best', false, 2);
+    });
+
+    test('a start still resolving restarts quietly at its new slot; the playing one is untouched', async () => {
+      await playing([1, 'b']);
+      let resolveOld: (url: string) => void = () => undefined;
+      mockSlm.getHlsUrl.mockImplementationOnce(() => new Promise(r => { resolveOld = r; }));
+      const pending = handlers[IPC.ADD_STREAM](ev, 0, 'a', '720p60');
+      jest.clearAllMocks();
+      mockWcm.createView.mockReturnValue(fakeView);
+      await handlers[IPC.SWAP_STREAMS](ev, 0, 1);
+      // 0: the old run ends; 1: the restart there (which replaces only the moved, still-loading view).
+      expect(mockSlm.killSlot.mock.calls).toEqual([[0], [1]]);
+      expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('a', '720p60', false, 1);
+      expect(mockWcm.destroyView.mock.calls).toEqual([[1]]);
+      expect(mockWcm.createView.mock.calls).toEqual([[1]]);
+      // Nothing is sent before the renderer has swapped its stores.
+      expect(mockUi.send).not.toHaveBeenCalled();
+      resolveOld('https://example.com/old.m3u8');
+      await pending;
+      await flush();
+      expect(mockWcm.sendToView).not.toHaveBeenCalledWith(expect.anything(), IPC.PLAYER_LOAD, 'https://example.com/old.m3u8');
+      expect(mockWcm.sendToView).toHaveBeenCalledWith(1, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8');
+    });
+
+    test('a player page still loading is restarted too; its old load never goes out', async () => {
+      fakeView.webContents.isLoading.mockReturnValueOnce(true);
+      await handlers[IPC.ADD_STREAM](ev, 0, 'a', 'best');
+      const onLoaded = fakeView.webContents.once.mock.calls[0][1] as () => void;
+      mockWcm.sendToView.mockClear();
+      await handlers[IPC.SWAP_STREAMS](ev, 0, 3);
+      await flush();
+      onLoaded();
+      expect(mockWcm.sendToView).not.toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, expect.anything());
+      expect(mockWcm.sendToView).toHaveBeenCalledWith(3, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8');
+    });
+
+    describe('with timers', () => {
+      beforeEach(() => {
+        jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+        jest.setSystemTime(1_000_000);
+      });
+      afterEach(() => jest.useRealTimers());
+
+      test('a pending background retry moves with the dead stream', async () => {
+        mockSlm.getHlsUrl.mockRejectedValueOnce(new Error('NETWORK_ERROR'));
+        await handlers[IPC.ADD_STREAM](ev, 0, 'a', 'best');
+        await handlers[IPC.ADD_STREAM](ev, 3, 'd', 'best');
+        mockSlm.getHlsUrl.mockClear();
+        await handlers[IPC.SWAP_STREAMS](ev, 0, 3);
+        jest.advanceTimersByTime(10_000);
+        await flush();
+        expect(mockSlm.getHlsUrl.mock.calls).toEqual([['a', 'best', false, 3]]);
+      });
     });
   });
 

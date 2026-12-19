@@ -17,6 +17,24 @@ import { toPublicAuth } from '../shared/auth';
 /** A resumed stream this far behind live (seconds) is reloaded instead of played from where it stopped. */
 export const STALE_RESUME_DELAY_S = 60;
 
+const isSlotIndex = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+
+function swapEntries<T>(map: Map<number, T>, a: number, b: number): void {
+  const va = map.get(a);
+  const vb = map.get(b);
+  map.delete(a);
+  map.delete(b);
+  if (vb !== undefined) map.set(a, vb);
+  if (va !== undefined) map.set(b, va);
+}
+
+function swapMembers(set: Set<number>, a: number, b: number): void {
+  const hasA = set.delete(a);
+  const hasB = set.delete(b);
+  if (hasB) set.add(a);
+  if (hasA) set.add(b);
+}
+
 export function registerIpcHandlers(
   ui: WebContents,
   wcm: WebContentsManager,
@@ -47,6 +65,9 @@ export function registerIpcHandlers(
   // Background retries for dead tiles (offline / network_error); see stream-recovery.ts.
   // A background check starts quietly: the tile keeps showing "offline" instead of flashing "loading".
   const quietStart = new Set<number>();
+  // Slots whose start has not yet sent PLAYER_LOAD (URL still resolving, or the player page still
+  // loading). A swap cannot carry such a start along, so it restarts these (see SWAP_STREAMS).
+  const starting = new Set<number>();
   const recovery = new StreamRecovery({
     retry: (slotIndex) => {
       const stream = slotStreams.get(slotIndex);
@@ -96,6 +117,7 @@ export function registerIpcHandlers(
   }
 
   function forgetSlot(slotIndex: number) {
+    starting.delete(slotIndex);
     recovery.stopPausedCheck(slotIndex);
     userPaused.delete(slotIndex);
     lastDelay.delete(slotIndex);
@@ -138,6 +160,7 @@ export function registerIpcHandlers(
     streamGeneration.set(slotIndex, gen);
     forgetSlot(slotIndex);
     slotStreams.set(slotIndex, { channel, quality });
+    starting.add(slotIndex);
 
     slm.killSlot(slotIndex);
     wcm.destroyView(slotIndex);
@@ -147,7 +170,12 @@ export function registerIpcHandlers(
       const { lowLatency } = store.getPreferences();
       const url = await slm.getHlsUrl(channel, quality, lowLatency, slotIndex);
       if (streamGeneration.get(slotIndex) !== gen) return;
-      const send = () => wcm.sendToView(slotIndex, IPC.PLAYER_LOAD, url);
+      const send = () => {
+        // A swap, removal or newer start since: this view is no longer the slot's.
+        if (streamGeneration.get(slotIndex) !== gen) return;
+        starting.delete(slotIndex);
+        wcm.sendToView(slotIndex, IPC.PLAYER_LOAD, url);
+      };
       if (view.webContents.isLoading()) {
         view.webContents.once('did-finish-load', send);
       } else {
@@ -158,6 +186,7 @@ export function registerIpcHandlers(
       // A newer start, a removal or a slot-count cut replaced this one (its streamlink run was
       // killed): say nothing, and leave recovery to whatever runs the slot now.
       if (msg === 'CANCELLED' || streamGeneration.get(slotIndex) !== gen) return;
+      starting.delete(slotIndex);
       if (msg === 'UNAUTHORIZED') {
         // Our token never goes to streamlink, so a refresh cannot help: an error for this slot only.
         console.warn(`[stream:${slotIndex}] Twitch refused ${channel} (unauthorized)`);
@@ -241,6 +270,33 @@ export function registerIpcHandlers(
       if (!userPaused.has(idx) && resumeSlot(idx, false)) skip.add(idx);
     }
     wcm.resumeAll(skip);
+  });
+
+  // Edit mode reorder: slots `a` and `b` trade streams. Running players are not restarted: their
+  // views, and everything main tracks per slot, move with them. Only a start still under way
+  // (no PLAYER_LOAD sent yet) is restarted at its new slot, quietly: the renderer swaps its own
+  // stores after this returns, so nothing may be sent for these slots meanwhile.
+  ipcMain.handle(IPC.SWAP_STREAMS, (_e, a: number, b: number) => {
+    if (!isSlotIndex(a) || !isSlotIndex(b) || a === b) return;
+    const restart = [a, b].filter(i => starting.has(i)).map(i => (i === a ? b : a));
+    for (const idx of [a, b]) {
+      // Ends a start under way here (its result is dropped) and its streamlink run.
+      streamGeneration.set(idx, (streamGeneration.get(idx) ?? 0) + 1);
+      if (starting.has(idx)) slm.killSlot(idx);
+      starting.delete(idx);
+    }
+    swapEntries(slotStreams, a, b);
+    swapEntries(lastDelay, a, b);
+    swapEntries(pausedAt, a, b);
+    swapMembers(userPaused, a, b);
+    swapMembers(quietStart, a, b);
+    recovery.swap(a, b);
+    wcm.swapViews(a, b);
+    for (const idx of restart) {
+      const stream = slotStreams.get(idx) as { channel: string; quality: Quality };
+      quietStart.add(idx);
+      void startStream(idx, stream.channel, stream.quality);
+    }
   });
 
   ipcMain.handle(IPC.SET_SLOT_COUNT, (_e, boundsMap: Record<number, SlotBounds>, removedSlots: number[]) => {

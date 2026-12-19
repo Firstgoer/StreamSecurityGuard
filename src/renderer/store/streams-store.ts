@@ -29,6 +29,8 @@ interface StreamsState {
   setRetryAt:          (idx: number, at: number | null) => void;
   setVolume:           (idx: number, volume: number) => void;
   removeSlot:          (idx: number) => void;
+  /** Slots `a` and `b` trade places (edit mode reorder); out-of-range indices are ignored. */
+  swapSlots:           (a: number, b: number) => void;
   setSlotCount:        (count: number) => void;
 }
 
@@ -59,6 +61,13 @@ export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT) {
       set(s => {
         if (idx < 0 || idx >= s.slots.length) return s;
         const slots = [...s.slots]; slots[idx] = emptySlot(); return { slots };
+      }),
+    swapSlots: (a, b) =>
+      set(s => {
+        if (a === b || a < 0 || b < 0 || a >= s.slots.length || b >= s.slots.length) return s;
+        const slots = [...s.slots];
+        [slots[a], slots[b]] = [slots[b], slots[a]];
+        return { slots };
       }),
     setSlotCount: (count) =>
       set(s => {
