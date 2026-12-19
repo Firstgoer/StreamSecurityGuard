@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import ImportPresetModal from '../../../src/renderer/components/ImportPresetModal';
+import ImportPresetModal, { styles as modalStyles } from '../../../src/renderer/components/ImportPresetModal';
 import { mockElectronAPI } from '../../__mocks__/window-electron-api';
 import { uiStore } from '../../../src/renderer/store/ui-store';
 import { layoutStore } from '../../../src/renderer/store/layout-store';
@@ -95,7 +95,7 @@ describe('ImportPresetModal — countHint', () => {
     const ta = screen.getByPlaceholderText(/nuke73/i);
     const tooManyChannels = Array.from({ length: 21 }, (_, i) => `channel${i}`).join('\n');
     fireEvent.change(ta, { target: { value: tooManyChannels } });
-    expect(screen.getByText(/- max 20/)).toBeInTheDocument();
+    expect(screen.getByText(/— max 20/)).toBeInTheDocument();
   });
 });
 
@@ -304,9 +304,9 @@ describe('ImportPresetModal — trimExtra checkbox', () => {
     expect(checkbox.checked).toBe(false);
   });
 
-  it('shows "Remove extra slots" label', () => {
+  it('shows "Remove extra tiles" label', () => {
     render(<ImportPresetModal onClose={jest.fn()} />);
-    expect(screen.getByText('Remove extra slots')).toBeInTheDocument();
+    expect(screen.getByText('Remove extra tiles')).toBeInTheDocument();
   });
 });
 
@@ -384,5 +384,19 @@ describe('ImportPresetModal — close behaviour', () => {
     fireEvent.click(screen.getByRole('button', { name: /import/i }));
 
     await waitFor(() => expect(mockElectronAPI.addStream).toHaveBeenCalledWith(0, 'xqc', '480p'));
+  });
+});
+
+describe('ImportPresetModal — plural and size', () => {
+  it.each([[2, '2 стрима'], [5, '5 стримов'], [21, '21 стрим']])('Russian count %i → %s', (n, text) => {
+    uiStore.setState({ locale: 'ru' });
+    render(<ImportPresetModal onClose={jest.fn()} />);
+    const lines = Array.from({ length: n }, (_, i) => `ch${i}`).join('\n');
+    fireEvent.change(screen.getByPlaceholderText(/nuke73/i), { target: { value: lines } });
+    expect(screen.getByText(new RegExp(`^${text}`))).toBeInTheDocument();
+  });
+
+  it('fits small windows and scrolls inside', () => {
+    expect(modalStyles.modal).toMatchObject({ width: 'min(420px, calc(100vw - 32px))', maxHeight: '80vh', overflowY: 'auto' });
   });
 });

@@ -1,11 +1,12 @@
 export const en = {
   // AddStreamPanel
-  addStream_title: 'Add Stream',
+  addStream_title: 'Add stream',
   addStream_placeholder: 'Channel name...',
   addStream_button: 'Add',
   addStream_followingLive: 'Following (live)',
   addStream_followingOffline: 'Following (offline)',
-  addStream_freeSlots: '{free} of {total} slots free',
+  addStream_freeSlots_one: '{free} of {total} tile free',
+  addStream_freeSlots_other: '{free} of {total} tiles free',
   addStream_addSelected: 'Add selected ({n})',
 
   // StreamSlot
@@ -19,9 +20,10 @@ export const en = {
   slot_viewersMillions: '{n}M',
 
   // EditMode
-  edit_title: 'Edit Streams',
-  edit_slots: '{n} slots',
-  edit_slotLabel: 'Slot {n}',
+  edit_title: 'Edit streams',
+  edit_slots_one: '{n} tile',
+  edit_slots_other: '{n} tiles',
+  edit_slotLabel: 'Tile {n}',
   edit_activeStatus: '{active} active / {total} configured',
 
   // HelpOverlay - keyboard descriptions
@@ -35,20 +37,20 @@ export const en = {
   help_keyMMulti: 'Toggle mute (focused tile, else main)',
   help_keyMSingle: 'Set audio source (focused tile, else main)',
   help_keyR: 'Refresh main stream',
-  help_keyD: 'Deselect main - return to equal grid',
+  help_keyD: 'Deselect main — return to equal grid',
 
   // HelpOverlay - mouse actions (first column)
-  help_mouseClickSecondary: 'Click secondary',
-  help_mouseDblMain: 'Double-click main',
-  help_mouseRightHold: 'Right-hold secondary',
-  help_mouseMidClick: 'Middle-click secondary',
-  help_mouseRightMain: 'Right-click main',
-  help_mouseHoverMain: 'Hover main',
-  help_mouseHoverSecondary: 'Hover secondary',
+  help_mouseClickSecondary: 'Click secondary tile',
+  help_mouseDblMain: 'Double-click main tile',
+  help_mouseRightHold: 'Right-hold secondary tile',
+  help_mouseMidClick: 'Middle-click secondary tile',
+  help_mouseRightMain: 'Right-click main tile',
+  help_mouseHoverMain: 'Hover main tile',
+  help_mouseHoverSecondary: 'Hover secondary tile',
 
   // HelpOverlay - mouse descriptions (second column)
-  help_mouseClickSecondaryDesc: 'Swap to main slot',
-  help_mouseDblMainDesc: 'Deselect main - equal grid',
+  help_mouseClickSecondaryDesc: 'Make it the main tile',
+  help_mouseDblMainDesc: 'Deselect main — equal grid',
   help_mouseRightHoldDesc: 'Magnify for quick look (release to dismiss)',
   help_mouseHoverMainDesc: 'Show: Grid, Audio, Chat, Pause, Refresh, Quality',
   help_mouseHoverSecondaryDesc: 'Show: Audio, Pause, Refresh, Quality',
@@ -57,11 +59,17 @@ export const en = {
   help_muteMulti: 'Toggle mute',
   help_muteSingle: 'Set audio source',
 
+  // HelpOverlay - empty tile and lists rows (mouse column)
+  help_mouseClickEmpty: 'Click empty tile',
+  help_mouseClickEmptyDesc: 'Add a stream',
+  help_lists: 'Settings → Lists',
+  help_listsDesc: 'Save and load sets of streams',
+
   // SettingsPanel
   settings_title: 'Settings',
   settings_language: 'Language',
   settings_streams: 'Streams',
-  settings_editStreams: 'Edit Streams',
+  settings_editStreams: 'Edit streams',
   settings_playback: 'Playback',
   settings_defaultQuality: 'Default quality',
   settings_qualityMemory: 'Quality memory',
@@ -72,12 +80,12 @@ export const en = {
   settings_audioSingle: 'Single',
   settings_lowLatency: 'Low latency',
   settings_lowLatencyHint: 'Restart streams to apply',
-  settings_hardwareAccel:     'Hardware Acceleration',
+  settings_hardwareAccel:     'Hardware acceleration',
   settings_hardwareAccelHint: 'Requires restart to apply.',
   settings_restartRequired:   'Restart required to apply.',
-  settings_restartNow:        'Restart Now',
+  settings_restartNow:        'Restart now',
   settings_on: 'On',
-  settings_onRestart: 'On Restart',
+  settings_onRestart: 'On restart',
   settings_savePause: 'Save pause state',
   settings_saveQuality: 'Save quality state',
   settings_presets: 'Lists',
@@ -87,7 +95,7 @@ export const en = {
   settings_presetNamePlaceholder: 'List name...',
   settings_save: 'Save',
   settings_import: 'Import',
-  settings_account: 'Twitch Account',
+  settings_account: 'Twitch account',
   settings_logout: 'Logout',
   settings_connectTwitch: 'Connect Twitch',
   settings_connectTwitchDesc: 'Enables: following list, live channel info, stream suggestions.',
@@ -99,21 +107,21 @@ export const en = {
   settings_deviceCodeCopyLink: 'Copy link',
   settings_copied: 'Copied',
   settings_loginFailed: 'Login failed or the code expired. Try again.',
-  settings_addPresets: 'Add List',
+  settings_addPresets: 'Add list',
 
   // ImportPresetModal
   modal_title: 'Add streams',
   modal_presetName: 'List name',
   modal_presetNamePlaceholder: 'My list…',
-  modal_streamsLabel: 'Streams - one per line (channel name or Twitch URL)',
+  modal_streamsLabel: 'Streams — one per line (channel name or Twitch URL)',
   modal_noStreams: 'No streams entered',
-  modal_streamCountOne: '1 stream',
-  modal_streamCountMany: '{n} streams',
-  modal_tooMany: '- max {max}',
-  modal_trimExtra: 'Remove extra slots',
-  modal_trimExtraHint: 'If you have more slots configured than streams imported, shrink the count to match',
+  modal_streamCount_one: '{n} stream',
+  modal_streamCount_other: '{n} streams',
+  modal_tooMany: '— max {max}',
+  modal_trimExtra: 'Remove extra tiles',
+  modal_trimExtraHint: 'If there are more tiles than imported streams, remove the extra tiles',
   modal_cancel: 'Cancel',
-  modal_importLoad: 'Import & Load',
+  modal_importLoad: 'Import & load',
   modal_errorName: 'List name is required',
   modal_errorMin: 'Add at least 1 stream',
   modal_errorMax: 'Maximum {max} streams allowed',
@@ -123,7 +131,8 @@ export const en = {
   quality_worst: 'Worst',
 
   // StreamInfo overlay
-  info_viewers: '{count} viewers',
+  info_viewers_one: '{count} viewer',
+  info_viewers_other: '{count} viewers',
   info_live: 'Live {duration}',
   info_loading: 'Loading…',
   info_unavailable: 'Info unavailable',
@@ -173,9 +182,9 @@ export const en = {
   a11y_resume: 'Resume',
   a11y_refresh: 'Refresh stream',
   a11y_quality: 'Quality',
-  a11y_addSlot: 'Add slot',
-  a11y_removeSlot: 'Remove slot',
-  a11y_addStream: 'Add stream to slot {n}',
+  a11y_addSlot: 'Add tile',
+  a11y_removeSlot: 'Remove tile',
+  a11y_addStream: 'Add stream to tile {n}',
   a11y_removeStream: 'Remove {channel}',
   a11y_renameList: 'Rename list',
   a11y_saveName: 'Save name',
@@ -185,6 +194,13 @@ export const en = {
 
 } as const;
 
-export type Translations = {
-  [key in keyof typeof en]: string;
-};
+type EnKey = keyof typeof en;
+
+/** Counted strings: `<base>_one` and `<base>_other` in every locale; see `plural.ts`. */
+type BaseOf<K> = K extends `${infer B}_other` ? B : never;
+export type PluralBase = BaseOf<EnKey>;
+
+export type Translations = { [key in EnKey]: string };
+
+/** A locale's strings: every English key, plus `_few` / `_many` forms of counted strings where the language has them (Russian). */
+export type LocaleTranslations = Translations & { [key in `${PluralBase}_${'few' | 'many'}`]?: string };

@@ -223,3 +223,22 @@ describe('AddStreamPanel', () => {
     });
   });
 });
+
+describe('AddStreamPanel free tile count', () => {
+  const live = { live: [{ login: 'xqc', title: 'Gaming' }], offline: [] };
+
+  it('counts free tiles in English', async () => {
+    uiStore.setState({ locale: 'en' });
+    mockElectronAPI.getFollowing.mockResolvedValueOnce(live);
+    render(<AddStreamPanel slotIndex={0} onClose={jest.fn()} />);
+    await waitFor(() => expect(screen.getByText('4 of 4 tiles free')).toBeInTheDocument());
+  });
+
+  it('uses a number-neutral phrase in Russian', async () => {
+    uiStore.setState({ locale: 'ru' });
+    mockElectronAPI.getFollowing.mockResolvedValueOnce(live);
+    render(<AddStreamPanel slotIndex={0} onClose={jest.fn()} />);
+    await waitFor(() => expect(screen.getByText('Свободно слотов: 4 из 4')).toBeInTheDocument());
+    uiStore.setState({ locale: 'en' });
+  });
+});

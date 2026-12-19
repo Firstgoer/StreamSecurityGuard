@@ -180,7 +180,7 @@ describe('TopBar accessibility', () => {
 describe('EditMode accessibility', () => {
   it('names the close, slot-count, add and remove buttons', () => {
     render(<EditMode />);
-    for (const name of ['Close', 'Add slot', 'Remove slot', 'Remove xqc', 'Remove shroud', 'Add stream to slot 3']) {
+    for (const name of ['Close', 'Add tile', 'Remove tile', 'Remove xqc', 'Remove shroud', 'Add stream to tile 3']) {
       expect(screen.getByRole('button', { name })).toHaveAttribute('title', name);
     }
   });

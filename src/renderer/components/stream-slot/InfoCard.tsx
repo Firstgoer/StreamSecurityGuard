@@ -2,6 +2,7 @@ import React from 'react';
 import { Gauge } from 'lucide-react';
 import type { StreamInfo } from '../../../shared/types';
 import { formatDelay, formatDuration, formatViewers, T } from './format';
+import { pluralKey } from '../../../shared/i18n/plural';
 
 interface Props {
   loading: boolean;
@@ -21,7 +22,7 @@ export default function InfoCard({ loading, info, delay, t, locale }: Props) {
         <span style={styles.infoMuted}>{t('info_loading')}</span>
       ) : info ? (
         <>
-          <div style={styles.infoViewers}>{t('info_viewers').replace('{count}', formatViewers(info.viewerCount, t, locale))}</div>
+          <div style={styles.infoViewers}>{t(pluralKey('info_viewers', Math.min(info.viewerCount, 1000), locale)).replace('{count}', formatViewers(info.viewerCount, t, locale))}</div>
           <div style={styles.infoMuted}>{t('info_live').replace('{duration}', formatDuration(info.startedAt, t))}</div>
         </>
       ) : (

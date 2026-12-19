@@ -4,7 +4,7 @@ import { streamsStore } from '../store/streams-store';
 import { audioStore } from '../store/audio-store';
 import { layoutStore } from '../store/layout-store';
 import { uiStore } from '../store/ui-store';
-import { useTranslation } from '../hooks/useTranslation';
+import { usePlural, useTranslation } from '../hooks/useTranslation';
 
 import type { ElectronAPI } from '../../preload';
 declare const window: Window & { electronAPI: ElectronAPI };
@@ -13,6 +13,7 @@ interface Props { slotIndex: number; onClose: () => void; }
 
 export default function AddStreamPanel({ slotIndex, onClose }: Props) {
   const t = useTranslation();
+  const plural = usePlural();
   const [input, setInput] = useState('');
   const [liveFollowing, setLiveFollowing] = useState<string[]>([]);
   const [offlineFollowing, setOfflineFollowing] = useState<string[]>([]);
@@ -96,7 +97,7 @@ export default function AddStreamPanel({ slotIndex, onClose }: Props) {
         <>
           <div style={styles.label}>{t('addStream_followingLive')}</div>
           <div style={styles.slotInfo}>
-            {t('addStream_freeSlots').replace('{free}', String(freeCount)).replace('{total}', String(slotCount))}
+            {plural('addStream_freeSlots', slotCount).replace('{free}', String(freeCount)).replace('{total}', String(slotCount))}
           </div>
           <div style={styles.list}>
             {liveFollowing.map(ch => (

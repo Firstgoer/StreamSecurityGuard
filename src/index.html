@@ -7,6 +7,9 @@
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body, #root { width: 100%; height: 100%; background: transparent; overflow: hidden; }
+    /* One UI font everywhere: without this, panel text falls back to the serif default. */
+    html, body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    button, input, select, textarea { font-family: inherit; }
     /* Keyboard focus ring, in the app's indigo accent. Mouse clicks don't show it. */
     :focus { outline: none; }
     button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [tabindex]:focus-visible {

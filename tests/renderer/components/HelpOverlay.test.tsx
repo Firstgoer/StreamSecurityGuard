@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import HelpOverlay from '../../../src/renderer/components/HelpOverlay';
+import HelpOverlay, { styles as helpStyles } from '../../../src/renderer/components/HelpOverlay';
 import { uiStore } from '../../../src/renderer/store/ui-store';
 import { audioStore } from '../../../src/renderer/store/audio-store';
 
@@ -106,7 +106,41 @@ describe('HelpOverlay', () => {
 
   it('renders mouse action rows', () => {
     render(<HelpOverlay />);
-    expect(screen.getByText('Click secondary')).toBeInTheDocument();
-    expect(screen.getByText('Double-click main')).toBeInTheDocument();
+    expect(screen.getByText('Click secondary tile')).toBeInTheDocument();
+    expect(screen.getByText('Double-click main tile')).toBeInTheDocument();
+  });
+});
+
+describe('HelpOverlay layout', () => {
+  it('scrolls the rows inside the modal instead of past it', () => {
+    render(<HelpOverlay />);
+    const scroll = screen.getByTestId('help-scroll');
+    expect(scroll.style.overflowY).toBe('auto');
+    expect(scroll.style.minHeight).toMatch(/^0(px)?$/);
+    // The scroll area takes the space left in the modal; it no longer allows 100vh.
+    expect(scroll.style.maxHeight).toBe('');
+    expect(helpStyles.modal).toMatchObject({ maxHeight: '80vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' });
+    expect(helpStyles.modal.width).toBe('min(700px, calc(100vw - 32px))');
+  });
+
+  it('puts the mouse action chip before its description, like the keyboard column', () => {
+    render(<HelpOverlay />);
+    const chip = screen.getByText('Click secondary tile');
+    expect(chip.nextElementSibling).toHaveTextContent('Make it the main tile');
+    expect(chip.previousElementSibling).toBeNull();
+  });
+
+  it('lists the empty-tile and lists rows', () => {
+    render(<HelpOverlay />);
+    expect(screen.getByText('Click empty tile')).toBeInTheDocument();
+    expect(screen.getByText('Add a stream')).toBeInTheDocument();
+    expect(screen.getByText('Settings → Lists')).toBeInTheDocument();
+    expect(screen.getByText('Save and load sets of streams')).toBeInTheDocument();
+  });
+
+  it('names the secondary tile in the Russian middle-click row', () => {
+    uiStore.setState({ locale: 'ru' });
+    render(<HelpOverlay />);
+    expect(screen.getByText('Средняя кнопка мыши на второстепенном')).toBeInTheDocument();
   });
 });

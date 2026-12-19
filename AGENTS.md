@@ -140,6 +140,8 @@ Translation files live in `src/shared/i18n/` (`en.ts` defines `Translations` typ
 
 To translate a component: `import { useTranslation } from '../hooks/useTranslation'` → `const t = useTranslation()` → `{t('key')}`. Interpolation: `t('key').replace('{n}', String(value))`.
 
+Counted strings use plural keys: `<base>_one` and `<base>_other` in every locale, plus `<base>_few` / `<base>_many` in `ru.ts` (typed by `LocaleTranslations`). Render them with `const plural = usePlural()` → `plural('edit_slots', n).replace('{n}', String(n))`, or `t(pluralKey(base, n, locale))` where only `t` and `locale` are at hand (`src/shared/i18n/plural.ts`, built on `Intl.PluralRules`). English UI text is sentence case and calls a video cell a "tile" (Russian: «слот»).
+
 Any place that renders a raw `Quality` value must go through `displayQuality(q, t)` (`src/renderer/display-quality.ts`): it translates `'best'` / `'worst'`; other quality strings (e.g. `'720p60'`) pass through unchanged.
 
 ## Security
