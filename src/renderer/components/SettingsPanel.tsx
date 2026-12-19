@@ -162,9 +162,10 @@ export default function SettingsPanel() {
         {/* Streams */}
         <section style={styles.section}>
           <SectionTitle>{t('settings_streams')}</SectionTitle>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <Button style={{ flex: 1 }} onClick={handleEnterEdit}>{t('settings_editStreams')}</Button>
-            <Button style={{ flex: 1 }} onClick={() => uiStore.getState().openAddStreams(null, 'paste')}>{t('settings_importList')}</Button>
+          {/* Wraps onto two lines when the labels don't fit side by side (long translations). */}
+          <div style={styles.buttonRow}>
+            <Button style={styles.rowButton} onClick={handleEnterEdit}>{t('settings_editStreams')}</Button>
+            <Button style={styles.rowButton} onClick={() => uiStore.getState().openAddStreams(null, 'paste')}>{t('settings_importList')}</Button>
           </div>
         </section>
 
@@ -440,6 +441,8 @@ const styles: Record<string, React.CSSProperties> = {
   desc: { color: color.textMuted, fontSize: fontSize.sm, margin: '0 0 10px', lineHeight: '1.5' },
   // Same box as an IconButton, so the row does not shift when the checkmark replaces Save.
   statusIcon: { width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  buttonRow: { display: 'flex', flexWrap: 'wrap', gap: 8 },
+  rowButton: { flex: '1 1 auto' },
   confirmText: { flex: 1, color: color.textSecondary, fontSize: fontSize.md, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   versionText: { color: color.textTertiary, fontSize: fontSize.sm, fontFamily: fontMono },
   linkBtn: { background: 'none', border: 'none', color: color.warning, cursor: 'pointer', padding: 0, fontSize: fontSize.sm, display: 'flex', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
