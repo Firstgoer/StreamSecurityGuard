@@ -10,6 +10,7 @@ import { applySlotsAndStreams } from '../actions/apply-preset';
 import { syncAllMutes } from '../actions/audio';
 import { displayQuality } from '../display-quality';
 import { installUpdate } from '../actions/updates';
+import { forgetChannelVolumes } from '../actions/channel-volume';
 import UpdateCheck, { coversAppUpdate, updateStatus } from './UpdateCheck';
 import { Button, Hint, IconButton, SectionTitle, Segmented, Switch, color, fontMono, fontSize, radius, zIndex } from './ui';
 
@@ -30,7 +31,7 @@ export default function SettingsPanel() {
   const plural = usePlural();
   const { setSettingsOpen, auth, setAuth, presets, setPresets, lowLatency, setLowLatency, catchUp, setCatchUp,
           savePauseState, setSavePauseState, saveQualityState, setSaveQualityState,
-          streamQualities, clearStreamQualities: clearLocalQualities,
+          streamQualities, clearStreamQualities: clearLocalQualities, channelVolumes,
           defaultQuality, setDefaultQuality,
           hardwareAcceleration, setHardwareAcceleration, appliedHardwareAcceleration,
           statsOpen, setStatsOpen, deviceLogin, setDeviceLogin, loginFailed, setLoginFailed,
@@ -152,6 +153,7 @@ export default function SettingsPanel() {
 
   const currentLocale = uiStore.getState().locale;
   const qualityCount = Object.keys(streamQualities).length;
+  const volumeCount = Object.keys(channelVolumes).length;
 
   return (
     <>
@@ -275,6 +277,15 @@ export default function SettingsPanel() {
             onChange={handleSetAudioMode}
           />
           <Hint style={{ marginTop: 6 }}>{t(mode === 'multi' ? 'settings_audioMultiHint' : 'settings_audioSingleHint')}</Hint>
+          <div style={{ marginTop: 12 }}>
+            {/* Forgets the saved volumes only: playing streams keep theirs. */}
+            <Row label={t('settings_volumeMemory')}>
+              <Hint as="span" style={styles.noWrap}>{plural('settings_saved', volumeCount).replace('{n}', String(volumeCount))}</Hint>
+              <Button variant="quiet" size="sm" style={styles.noWrap} aria-label={t('settings_clearVolumes')} title={t('settings_clearVolumes')}
+                onClick={() => { void forgetChannelVolumes(); }} disabled={volumeCount === 0}>{t('settings_clearAll')}</Button>
+            </Row>
+            <Hint style={styles.hintBelow}>{t('settings_clearQualitiesHint')}</Hint>
+          </div>
         </section>
 
         {/* Playback */}

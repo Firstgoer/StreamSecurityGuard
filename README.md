@@ -122,6 +122,8 @@ There are two sound modes, which you choose in Settings:
   <img src="docs/screenshots/volume.jpg" alt="The volume slider above a stream's speaker button" width="440">
 - **Single:** only one stream plays sound at a time. Choosing a stream's sound switches every other stream off.
 
+The app remembers the volume you set for each channel, even after a restart: the channel starts at that volume in any tile, next time too. Only the volume is remembered; new streams still start muted.
+
 ### When a stream stops
 
 - **offline:** the channel isn't live. The app checks it again every 5 minutes and starts it as soon as it's back.
@@ -216,7 +218,7 @@ Click the gear icon in the top right corner.
 | **Lists** | Type a name and click **Save** to store the streams on screen as a list. Click a list to load it, use the pencil to rename it, or the bin to delete it. The green dot shows which list is open. |
 | **Default quality** | The quality new streams start at. |
 | **Remember quality per channel** | Remember the quality you picked for each channel. **Saved quality → Clear all** forgets them; streams already open keep playing as they are. |
-| **Audio** | **Multi** (many streams with sound) or **Single** (one stream with sound at a time). |
+| **Audio** | **Multi** (many streams with sound) or **Single** (one stream with sound at a time). **Saved volume → Clear all** forgets the volume remembered for each channel; streams already open keep their volume. |
 | **Low latency** | Get closer to real time, with less delay behind the streamer. Reload the streams afterwards for it to apply. |
 | **Playback stats** | Show technical details on each stream: buffer and internet speed. |
 | **Hardware acceleration** | Let your graphics card help play video. Turn it off if streams flicker or show black. The app needs a restart to apply it. |

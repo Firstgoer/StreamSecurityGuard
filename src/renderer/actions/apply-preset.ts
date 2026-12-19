@@ -10,7 +10,7 @@ declare const window: Window & { electronAPI: ElectronAPI };
 /**
  * Switch to `slotCount` slots playing `streams` (a loaded or imported preset), in the
  * documented order: main-side bounds + view teardown, then layoutStore, then streamsStore.
- * No slot is main afterwards. Each new stream starts muted, so loading a preset never makes
+ * No slot is main afterwards. Each new stream starts muted at its channel's remembered volume, so loading a preset never makes
  * several streams audible; slots the preset leaves empty stop whatever was playing there.
  */
 export async function applySlotsAndStreams(slotCount: number, streams: readonly (string | null)[]): Promise<void> {
@@ -30,7 +30,7 @@ export async function applySlotsAndStreams(slotCount: number, streams: readonly 
     const ch = streams[i] ?? null;
     if (ch) {
       const q = uiStore.getState().getSavedQuality(ch);
-      streamsStore.getState().setChannel(i, ch, q);
+      streamsStore.getState().setChannel(i, ch, q, uiStore.getState().getSavedVolume(ch));
       audioStore.getState().muteSlot(i);
       window.electronAPI.addStream(i, ch, q);
     } else if (streamsStore.getState().slots[i]?.channel) {

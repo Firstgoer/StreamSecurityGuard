@@ -326,6 +326,8 @@ export function registerIpcHandlers(
   });
   ipcMain.handle(IPC.SET_STREAM_QUALITY, (_e, channel: string, quality: Quality) => store.setStreamQuality(channel, quality));
   ipcMain.handle(IPC.CLEAR_STREAM_QUALITIES, () => store.clearStreamQualities());
+  ipcMain.handle(IPC.SET_CHANNEL_VOLUME, (_e, channel: string, volume: number) => store.setChannelVolume(channel, volume));
+  ipcMain.handle(IPC.CLEAR_CHANNEL_VOLUMES, () => store.clearChannelVolumes());
   ipcMain.handle(IPC.SET_SAVE_PAUSE_STATE, (_e, enabled: boolean) => store.setSavePauseState(enabled));
   ipcMain.handle(IPC.SET_SAVE_QUALITY_STATE, (_e, enabled: boolean) => store.setSaveQualityState(enabled));
   ipcMain.handle(IPC.SET_CHAT_PANEL_OPEN, (_e, v: boolean) => store.setChatPanelOpen(v));

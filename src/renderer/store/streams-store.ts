@@ -19,7 +19,8 @@ function patch(s: StreamsState, idx: number, changes: Partial<StreamSlotState>):
 
 interface StreamsState {
   slots: StreamSlotState[];
-  setChannel:          (idx: number, channel: string, quality: Quality) => void;
+  /** `volume` is the new channel's starting volume (default 1); the same channel keeps its current one. */
+  setChannel:          (idx: number, channel: string, quality: Quality, volume?: number) => void;
   setQuality:          (idx: number, quality: Quality) => void;
   setAvailableQualities:   (idx: number, qualities: Quality[]) => void;
   clearAvailableQualities: (idx: number) => void;
@@ -37,7 +38,7 @@ interface StreamsState {
 export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT) {
   return create<StreamsState>((set) => ({
     slots: Array.from({ length: slotCount }, () => emptySlot()),
-    setChannel: (idx, channel, quality) =>
+    setChannel: (idx, channel, quality, volume = 1) =>
       set(s => {
         if (idx < 0 || idx >= s.slots.length) return s;
         const slots = [...s.slots];
@@ -46,7 +47,7 @@ export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT) {
         // Preserve cached qualities and volume when channel hasn't changed (quality switch = same streamer)
         slots[idx] = { ...prev, channel, quality, status: 'loading', delay: null, retryAt: null, errorReason: null,
           availableQualities: channelChanged ? null : prev.availableQualities,
-          volume: channelChanged ? 1 : prev.volume };
+          volume: channelChanged ? volume : prev.volume };
         return { slots };
       }),
     setQuality: (idx, quality) => set(s => patch(s, idx, { quality })),

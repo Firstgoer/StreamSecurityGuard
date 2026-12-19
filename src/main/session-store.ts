@@ -12,6 +12,7 @@ const DEFAULTS: StoredData = {
   presets: [],
   preferences: { chatPanelOpen: false, defaultQuality: 'best', audioMode: 'multi', lowLatency: false, catchUp: true, savePauseState: true, saveQualityState: true, hardwareAcceleration: true, alwaysOnTop: false },
   streamQualities: {},
+  channelVolumes: {},
   windowBounds: null,
   lastRunVersion: null,
 };
@@ -145,6 +146,19 @@ export class SessionStore {
   }
   clearStreamQualities(): void {
     this.store.set('streamQualities', {});
+  }
+
+  getChannelVolumes(): Record<string, number> {
+    return (this.store.get('channelVolumes') as Record<string, number>) ?? {};
+  }
+  /** Remember `channel`'s volume (clamped to 0–1). An empty name or a non-number is ignored. */
+  setChannelVolume(channel: string, volume: number): void {
+    if (typeof channel !== 'string' || !channel || typeof volume !== 'number' || !Number.isFinite(volume)) return;
+    const v = Math.min(1, Math.max(0, volume));
+    this.store.set('channelVolumes', { ...this.getChannelVolumes(), [channel.toLowerCase()]: v });
+  }
+  clearChannelVolumes(): void {
+    this.store.set('channelVolumes', {});
   }
 
   getWindowBounds(): WindowBounds | null {

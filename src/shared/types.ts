@@ -191,6 +191,8 @@ export interface StoredData {
   presets: Preset[];
   preferences: Preferences;
   streamQualities: Record<string, Quality>;
+  /** Remembered volume (0–1) per channel, keyed by lowercased Twitch login. */
+  channelVolumes: Record<string, number>;
   windowBounds: WindowBounds | null;
   /** The app version of the last launch; a different one at start means the app was updated. */
   lastRunVersion: string | null;

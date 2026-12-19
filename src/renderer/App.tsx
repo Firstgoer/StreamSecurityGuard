@@ -7,6 +7,7 @@ import { QUALITIES, Quality, Session, StreamStatus, CHAT_PANEL_WIDTH } from '../
 import { computeLayout, isChatShown, magnifierRect, toBoundsMap } from './layout/compute-layout';
 import { statsStore } from './store/stats-store';
 import { toggleMute } from './actions/audio';
+import { flushChannelVolumes } from './actions/channel-volume';
 import {
   addTarget, changeVolume, chatTarget, endQuickLook, focusedTile, makeMain, quickLook, refreshTile,
   tileElement, togglePause, VOLUME_STEP,
@@ -102,18 +103,16 @@ export default function App() {
         // Keep the audio store's main/audio slot in step with the restored layout,
         // otherwise single mode plays slot 0 and multi mode leaves two streams audible.
         audioStore.getState().restoreSlots(session.mainSlot, session.audioSlot);
-        if (Array.isArray(session.volumes)) {
-          session.volumes.forEach((v: number, i: number) => {
-            streamsStore.getState().setVolume(i, v);
-          });
-        }
         if (Array.isArray(session.pausedSlots) && uiStore.getState().savePauseState) {
           session.pausedSlots.forEach((i: number) => pausedOnRestoreRef.current.add(i));
         }
         session.streams.forEach((ch: string | null, i: number) => {
           if (ch) {
             const q = uiStore.getState().getSavedQuality(ch);
-            streamsStore.getState().setChannel(i, ch, q);
+            // The channel's remembered volume wins; the session's per-tile one is the fallback (older data).
+            const saved = Array.isArray(session.volumes) ? session.volumes[i] : undefined;
+            const v = uiStore.getState().getSavedVolume(ch, typeof saved === 'number' ? saved : 1);
+            streamsStore.getState().setChannel(i, ch, q, v);
             window.electronAPI.addStream(i, ch, q);
           }
         });
@@ -196,7 +195,7 @@ export default function App() {
         uiStore.getState().setUpdateFailed(true);
       }),
 
-      api.onPrefsInit((prefs, presets, streamQualities, appVersion: string, appliedHardwareAcceleration: boolean) => {
+      api.onPrefsInit((prefs, presets, streamQualities, appVersion: string, appliedHardwareAcceleration: boolean, channelVolumes) => {
         if (appVersion) uiStore.getState().setAppVersion(appVersion);
         audioStore.getState().setMode(prefs.audioMode);
         uiStore.getState().setChatOpen(prefs.chatPanelOpen);
@@ -206,6 +205,7 @@ export default function App() {
         uiStore.getState().setSaveQualityState(prefs.saveQualityState ?? true);
         uiStore.getState().setPresets(presets ?? []);
         uiStore.getState().setStreamQualities(streamQualities ?? {});
+        uiStore.getState().setChannelVolumes(channelVolumes ?? {});
         uiStore.getState().setDefaultQuality(prefs.defaultQuality ?? 'best');
         uiStore.getState().setLocale(prefs.locale ?? 'en');
         uiStore.getState().setHardwareAcceleration(prefs.hardwareAcceleration ?? true);
@@ -349,7 +349,10 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown);
 
     // Save session on unload
-    const handleBeforeUnload = () => { window.electronAPI.saveSession(currentSession()); };
+    const handleBeforeUnload = () => {
+      window.electronAPI.saveSession(currentSession());
+      flushChannelVolumes();
+    };
     window.addEventListener('beforeunload', handleBeforeUnload);
 
     return () => {

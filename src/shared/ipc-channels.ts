@@ -29,6 +29,8 @@ export const IPC = {
   SET_CATCH_UP:           'prefs:set-catch-up',
   SET_STREAM_QUALITY:     'prefs:set-stream-quality',
   CLEAR_STREAM_QUALITIES: 'prefs:clear-stream-qualities',
+  SET_CHANNEL_VOLUME:     'prefs:set-channel-volume',
+  CLEAR_CHANNEL_VOLUMES:  'prefs:clear-channel-volumes',
   SET_SAVE_PAUSE_STATE:   'prefs:set-save-pause-state',
   SET_SAVE_QUALITY_STATE:     'prefs:set-save-quality-state',
   SET_CHAT_PANEL_OPEN:        'prefs:set-chat-panel-open',
@@ -64,7 +66,7 @@ export const IPC = {
   STREAM_RETRY:        'stream:retry',   // (slotIndex, nextRetryAt epoch ms | null)
   AUTH_CHANGED:        'auth:changed',
   AUTH_LOGIN_FAILED:   'auth:login-failed',
-  PREFS_INIT:          'prefs:init',        // (prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration)
+  PREFS_INIT:          'prefs:init',        // (prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration, channelVolumes)
 
   // Main → Stream view WebContentsView
   PLAYER_LOAD:         'player:load',

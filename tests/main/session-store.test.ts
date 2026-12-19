@@ -147,6 +147,38 @@ describe('SessionStore', () => {
     expect(store.getStreamQualities()).toEqual({});
   });
 
+  it('getChannelVolumes returns empty object by default', () => {
+    expect(setupStore().getChannelVolumes()).toEqual({});
+  });
+
+  it('setChannelVolume persists one channel, lowercased, clamped to 0–1', () => {
+    const store = setupStore();
+    store.setChannelVolume('xQc', 0.4);
+    store.setChannelVolume('shroud', 1.7);
+    store.setChannelVolume('pokimane', -2);
+    expect(store.getChannelVolumes()).toEqual({ xqc: 0.4, shroud: 1, pokimane: 0 });
+    store.setChannelVolume('xqc', 0.9);
+    expect(store.getChannelVolumes().xqc).toBe(0.9);
+  });
+
+  it('setChannelVolume ignores an empty name or a non-number', () => {
+    const store = setupStore();
+    store.setChannelVolume('', 0.5);
+    store.setChannelVolume('xqc', NaN);
+    store.setChannelVolume('xqc', '0.5' as unknown as number);
+    store.setChannelVolume(42 as unknown as string, 0.5);
+    expect(store.getChannelVolumes()).toEqual({});
+  });
+
+  it('clearChannelVolumes empties the volume map and leaves qualities', () => {
+    const store = setupStore();
+    store.setStreamQuality('xqc', '720p60');
+    store.setChannelVolume('xqc', 0.3);
+    store.clearChannelVolumes();
+    expect(store.getChannelVolumes()).toEqual({});
+    expect(store.getStreamQualities()).toEqual({ xqc: '720p60' });
+  });
+
   it('getWindowBounds returns null by default', () => {
     const store = setupStore();
     expect(store.getWindowBounds()).toBeNull();
@@ -227,6 +259,14 @@ describe('SessionStore', () => {
     })) as any);
     const store = new SessionStore();
     expect(store.getStreamQualities()).toEqual({});
+  });
+
+  it('getChannelVolumes returns empty object when store.get returns null', () => {
+    MockStore.mockImplementation((() => ({
+      get: jest.fn().mockReturnValue(null),
+      set: jest.fn(),
+    })) as any);
+    expect(new SessionStore().getChannelVolumes()).toEqual({});
   });
 });
 

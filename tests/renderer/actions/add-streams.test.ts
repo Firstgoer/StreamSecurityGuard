@@ -47,6 +47,17 @@ describe('addChannels', () => {
   });
 });
 
+describe('addChannels volume', () => {
+  it('starts each channel at its remembered volume (1 without one), still muted', () => {
+    uiStore.setState({ channelVolumes: { x: 0.3 } });
+    addChannels(['X', 'y'], 0);
+    const s = streamsStore.getState().slots;
+    expect(s[0]).toMatchObject({ channel: 'X', volume: 0.3 });
+    expect(s[2]).toMatchObject({ channel: 'y', volume: 1 });
+    expect(audioStore.getState().unmutedSlots).toEqual(new Set([1]));
+  });
+});
+
 describe('addTiles', () => {
   it('grows the tile count in the documented order and keeps main and streams', async () => {
     let storesAtIpc: [number, number] | null = null;

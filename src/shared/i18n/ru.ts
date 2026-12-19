@@ -81,6 +81,8 @@ export const ru: LocaleTranslations = {
   settings_saved_many: '{n} стримов',
   settings_saved_other: '{n} стрима',
   settings_clearAll: 'Очистить всё',
+  settings_volumeMemory: 'Сохранённая громкость',
+  settings_clearVolumes: 'Очистить всю сохранённую громкость',
   settings_audioMulti: 'Мульти',
   settings_audioSingle: 'Соло',
   settings_lowLatency: 'Низкая задержка',

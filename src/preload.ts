@@ -61,6 +61,8 @@ const electronApi = {
   setCatchUp:           (enabled: boolean) => ipcRenderer.invoke(IPC.SET_CATCH_UP, enabled),
   setStreamQuality:     (channel: string, quality: Quality) => ipcRenderer.invoke(IPC.SET_STREAM_QUALITY, channel, quality),
   clearStreamQualities: () => ipcRenderer.invoke(IPC.CLEAR_STREAM_QUALITIES),
+  setChannelVolume:     (channel: string, volume: number) => ipcRenderer.invoke(IPC.SET_CHANNEL_VOLUME, channel, volume),
+  clearChannelVolumes:  () => ipcRenderer.invoke(IPC.CLEAR_CHANNEL_VOLUMES),
   setSavePauseState:    (enabled: boolean) => ipcRenderer.invoke(IPC.SET_SAVE_PAUSE_STATE, enabled),
   setSaveQualityState:      (enabled: boolean) => ipcRenderer.invoke(IPC.SET_SAVE_QUALITY_STATE, enabled),
   setChatPanelOpen:         (v: boolean) => ipcRenderer.invoke(IPC.SET_CHAT_PANEL_OPEN, v),
@@ -98,9 +100,9 @@ const electronApi = {
       subscribe(IPC.AUTH_CHANGED, (auth: PublicAuth | null) => cb(auth)),
   onLoginFailed:      (cb: () => void) =>
       subscribe(IPC.AUTH_LOGIN_FAILED, () => cb()),
-  onPrefsInit:        (cb: (prefs: Preferences, presets: Preset[], streamQualities: Record<string, Quality>, appVersion: string, appliedHardwareAcceleration: boolean) => void) =>
-      subscribe(IPC.PREFS_INIT, (prefs: Preferences, presets: Preset[], streamQualities: Record<string, Quality>, appVersion: string, appliedHardwareAcceleration: boolean) =>
-        cb(prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration)),
+  onPrefsInit:        (cb: (prefs: Preferences, presets: Preset[], streamQualities: Record<string, Quality>, appVersion: string, appliedHardwareAcceleration: boolean, channelVolumes: Record<string, number>) => void) =>
+      subscribe(IPC.PREFS_INIT, (prefs: Preferences, presets: Preset[], streamQualities: Record<string, Quality>, appVersion: string, appliedHardwareAcceleration: boolean, channelVolumes: Record<string, number>) =>
+        cb(prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration, channelVolumes)),
   onStreamlinkStatus: (cb: (status: StreamlinkStatus) => void) =>
       subscribe(IPC.STREAMLINK_STATUS, (status: StreamlinkStatus) => cb(status)),
   onUpdateAvailable:  (cb: (info: AvailableUpdates) => void) =>

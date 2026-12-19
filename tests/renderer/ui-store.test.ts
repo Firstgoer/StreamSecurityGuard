@@ -5,6 +5,7 @@ beforeEach(() => {
     locale: 'en',
     saveQualityState: true,
     streamQualities:  {},
+    channelVolumes:   {},
     defaultQuality:   'best',
     dismissedUpdates: {},
     presets:          [],
@@ -232,5 +233,27 @@ describe('app update state', () => {
     uiStore.getState().setUpdateProgress(99);
     uiStore.getState().setUpdateReady(true);
     expect(uiStore.getState()).toMatchObject({ updateReady: true, updateProgress: null, updateFailed: false });
+  });
+});
+
+describe('uiStore channel volumes', () => {
+  it('saveChannelVolume stores by lowercased channel; getSavedVolume reads it case-insensitively', () => {
+    uiStore.getState().saveChannelVolume('xQc', 0.4);
+    expect(uiStore.getState().channelVolumes).toEqual({ xqc: 0.4 });
+    expect(uiStore.getState().getSavedVolume('XQC')).toBe(0.4);
+  });
+
+  it('getSavedVolume falls back to 1, or to the given fallback', () => {
+    expect(uiStore.getState().getSavedVolume('nobody')).toBe(1);
+    expect(uiStore.getState().getSavedVolume('nobody', 0.25)).toBe(0.25);
+    uiStore.getState().saveChannelVolume('xqc', 0);
+    expect(uiStore.getState().getSavedVolume('xqc', 0.25)).toBe(0); // 0 is a saved value, not missing
+  });
+
+  it('setChannelVolumes replaces the map; clearChannelVolumes empties it', () => {
+    uiStore.getState().setChannelVolumes({ a: 0.1, b: 0.2 });
+    expect(uiStore.getState().channelVolumes).toEqual({ a: 0.1, b: 0.2 });
+    uiStore.getState().clearChannelVolumes();
+    expect(uiStore.getState().channelVolumes).toEqual({});
   });
 });
