@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUp, HelpCircle, Pin, RotateCw, Settings, X } from 'lucide-react';
+import { ArrowUp, Check, Copy, HelpCircle, Pin, Plus, RotateCw, Settings, X } from 'lucide-react';
 import { uiStore } from '../store/ui-store';
 import { streamsStore } from '../store/streams-store';
+import { refreshTile } from '../actions/tiles';
 import { SlotBounds } from '../../shared/types';
 import { useTranslation } from '../hooks/useTranslation';
 
@@ -9,6 +10,19 @@ import type { ElectronAPI } from '../../preload';
 declare const window: Window & { electronAPI: ElectronAPI };
 
 interface Props { mainBounds?: SlotBounds; }
+
+/** Where "How to install" in the missing-streamlink banner goes (allowed by url-policy's EXTERNAL_HOSTS). */
+export const STREAMLINK_INSTALL_URL = 'https://streamlink.github.io/install.html';
+const BREW_COMMAND = 'brew install streamlink';
+const isMac = () => /Mac/i.test(navigator.platform);
+
+/** Look for streamlink again; once found, restart the tiles that could not play without it. */
+async function checkStreamlinkAgain(): Promise<void> {
+  if (!(await window.electronAPI.recheckStreamlink())) return;
+  streamsStore.getState().slots.forEach((s, i) => {
+    if (s.status === 'error' && s.errorReason === 'streamlink_missing') refreshTile(i);
+  });
+}
 
 /** Puts a dot between the items that are shown (falsy items are skipped). */
 function joinWithSeparators(items: React.ReactNode[]): React.ReactNode[] {
@@ -26,6 +40,7 @@ export default function TopBar({ mainBounds }: Props) {
   // Shown for a few seconds after a background streamlink update finishes.
   const [slUpdatedTo, setSlUpdatedTo] = useState<string | null>(null);
   const prevSlStatus = useRef(streamlinkStatus);
+  const [brewCopied, setBrewCopied] = useState(false);
 
   useEffect(() => {
     const prev = prevSlStatus.current;
@@ -139,6 +154,12 @@ export default function TopBar({ mainBounds }: Props) {
         </div>
         <div style={styles.right}>
           <button
+            style={styles.btn}
+            aria-label={t('a11y_addStreams')}
+            title={t('a11y_addStreams')}
+            onClick={() => uiStore.getState().openAddStreams(null)}
+          ><Plus size={18} /></button>
+          <button
             style={{ ...styles.btn, color: alwaysOnTop ? '#818cf8' : '#9ca3af' }}
             onClick={() => {
               const next = !alwaysOnTop;
@@ -161,6 +182,25 @@ export default function TopBar({ mainBounds }: Props) {
       {showMissing && (
         <div style={{ ...styles.banner, background: '#7f1d1d', borderTop: '1px solid #991b1b' }}>
           <span style={styles.bannerText}>{t('topbar_streamlinkMissing')}</span>
+          <button style={styles.bannerBtn} onClick={() => window.electronAPI.openExternal(STREAMLINK_INSTALL_URL)}>
+            {t('topbar_howToInstall')}
+          </button>
+          {isMac() && (
+            <span style={styles.brewHint}>
+              {t('topbar_brewHint')} <code style={styles.code}>{BREW_COMMAND}</code>
+              <button
+                style={styles.copyBtn}
+                aria-label={brewCopied ? t('settings_copied') : t('topbar_copyCommand')}
+                title={brewCopied ? t('settings_copied') : t('topbar_copyCommand')}
+                onClick={() => {
+                  window.electronAPI.copyText(BREW_COMMAND);
+                  setBrewCopied(true);
+                  setTimeout(() => setBrewCopied(false), 2000);
+                }}
+              >{brewCopied ? <Check size={12} /> : <Copy size={12} />}</button>
+            </span>
+          )}
+          <button style={styles.bannerBtn} onClick={() => { void checkStreamlinkAgain(); }}>{t('topbar_checkAgain')}</button>
         </div>
       )}
       {showChecking && (
@@ -223,4 +263,11 @@ const styles: Record<string, React.CSSProperties> = {
   bannerText: {
     color: '#f3f4f6', fontSize: 13, flex: 1, fontFamily: 'system-ui',
   },
+  bannerBtn: {
+    background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.25)', borderRadius: 4,
+    color: '#f9fafb', cursor: 'pointer', padding: '2px 8px', fontSize: 12, fontFamily: 'system-ui', whiteSpace: 'nowrap',
+  },
+  brewHint: { display: 'flex', alignItems: 'center', gap: 4, color: '#fecaca', fontSize: 12, fontFamily: 'system-ui', whiteSpace: 'nowrap' },
+  code: { fontFamily: 'ui-monospace, Menlo, monospace', background: 'rgba(0,0,0,0.3)', borderRadius: 3, padding: '1px 5px', color: '#f9fafb' },
+  copyBtn: { background: 'none', border: 'none', color: '#fecaca', cursor: 'pointer', padding: '0 2px', display: 'flex', alignItems: 'center' },
 };

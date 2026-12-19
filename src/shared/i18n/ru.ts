@@ -1,15 +1,8 @@
 import type { LocaleTranslations } from './en';
 
 export const ru: LocaleTranslations = {
-  // AddStreamPanel
-  addStream_title: 'Добавить стрим',
-  addStream_placeholder: 'Название канала...',
+  // Add streams panel: Channel tab
   addStream_button: 'Добавить',
-  addStream_followingLive: 'Подписки (в эфире)',
-  addStream_followingOffline: 'Подписки (не в эфире)',
-  addStream_freeSlots_one: 'Свободно слотов: {free} из {total}',
-  addStream_freeSlots_other: 'Свободно слотов: {free} из {total}',
-  addStream_addSelected: 'Добавить выбранные ({n})',
 
   // StreamSlot
   slot_offline: 'офлайн',
@@ -118,9 +111,8 @@ export const ru: LocaleTranslations = {
   settings_loginFailed: 'Вход не удался или код истёк. Попробуйте снова.',
   settings_addPresets: 'Добавить список',
 
-  // ImportPresetModal
+  // Add streams panel: Paste list tab
   modal_title: 'Добавить стримы',
-  modal_presetName: 'Название списка',
   modal_presetNamePlaceholder: 'Мой список…',
   modal_streamsLabel: 'Стримы — по одному на строку (имя канала или ссылка на Twitch)',
   modal_noStreams: 'Стримы не введены',
@@ -131,11 +123,6 @@ export const ru: LocaleTranslations = {
   modal_tooMany: '— макс. {max}',
   modal_trimExtra: 'Удалить лишние слоты',
   modal_trimExtraHint: 'Если слотов больше, чем импортированных стримов, лишние слоты будут удалены',
-  modal_cancel: 'Отмена',
-  modal_importLoad: 'Импортировать и загрузить',
-  modal_errorName: 'Укажите название списка',
-  modal_errorMin: 'Добавьте хотя бы 1 стрим',
-  modal_errorMax: 'Максимум {max} стримов',
 
   // QualityPicker
   quality_best: 'Макс',
@@ -244,4 +231,41 @@ export const ru: LocaleTranslations = {
   help_keyA: 'Добавить стрим (пустой слот в фокусе или первый пустой)',
   help_keyZ: 'Удерживать: быстрый просмотр (слот в фокусе, иначе главный)',
 
+  // Панель «Добавить стримы» (одна точка входа: слоты, A, «+» в верхней панели, редактирование, настройки, первый запуск).
+  addStreams_tablist: 'Способ добавления',
+  addStreams_tabChannel: 'Канал',
+  addStreams_tabFollowing: 'Подписки в эфире',
+  addStreams_tabPaste: 'Вставить список',
+  addStreams_channelLabel: 'Имя канала или ссылка на Twitch',
+  addStreams_channelPlaceholder: 'например, shroud или twitch.tv/shroud',
+  addStreams_errorEmpty: 'Введите имя канала или вставьте ссылку на Twitch',
+  addStreams_errorInvalid: 'Это не похоже на имя канала Twitch',
+  addStreams_errorOnScreen: '{channel} уже на экране',
+  addStreams_onScreen: 'на экране',
+  addStreams_loading: 'Загрузка…',
+  addStreams_noneLive: 'Никто из ваших подписок сейчас не в эфире',
+  addStreams_connectHint: 'Подключите Twitch в настройках, чтобы видеть подписки',
+  addStreams_loggedOutHint: 'Есть подписки? Подключите Twitch в настройках, чтобы выбирать каналы в эфире',
+  addStreams_onlyFree_one: 'Свободно только {n} место.',
+  addStreams_onlyFree_few: 'Свободно только {n} места.',
+  addStreams_onlyFree_many: 'Свободно только {n} мест.',
+  addStreams_onlyFree_other: 'Свободно только {n} места.',
+  addStreams_noFree: 'Свободных мест нет.',
+  addStreams_growTiles_one: 'Добавить ещё {n} место',
+  addStreams_growTiles_few: 'Добавить ещё {n} места',
+  addStreams_growTiles_many: 'Добавить ещё {n} мест',
+  addStreams_growTiles_other: 'Добавить ещё {n} места',
+  addStreams_allTilesUsed: 'Заняты все {max} мест.',
+  addStreams_addCount_one: 'Добавить: {n}',
+  addStreams_addCount_other: 'Добавить: {n}',
+  addStreams_listName: 'Название списка (необязательно)',
+  addStreams_load: 'Загрузить',
+  addStreams_saveLoad: 'Сохранить и загрузить',
+  addStreams_errorLines_one: 'Не имя канала: {lines}',
+  addStreams_errorLines_other: 'Не имена каналов: {lines}',
+  a11y_addStreams: 'Добавить стримы (A)',
+  topbar_howToInstall: 'Как установить',
+  topbar_checkAgain: 'Проверить снова',
+  topbar_brewHint: 'или выполните',
+  topbar_copyCommand: 'Скопировать команду',
 };

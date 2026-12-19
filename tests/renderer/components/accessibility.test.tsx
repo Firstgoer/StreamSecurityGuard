@@ -9,8 +9,7 @@ import TopBar from '../../../src/renderer/components/TopBar';
 import EditMode from '../../../src/renderer/components/EditMode';
 import SettingsPanel from '../../../src/renderer/components/SettingsPanel';
 import QualityPicker from '../../../src/renderer/components/QualityPicker';
-import AddStreamPanel from '../../../src/renderer/components/AddStreamPanel';
-import ImportPresetModal from '../../../src/renderer/components/ImportPresetModal';
+import AddStreamsDialog from '../../../src/renderer/components/add-streams/AddStreamsDialog';
 import { mockElectronAPI } from '../../__mocks__/window-electron-api';
 import { streamsStore } from '../../../src/renderer/store/streams-store';
 import { audioStore } from '../../../src/renderer/store/audio-store';
@@ -227,17 +226,17 @@ describe('SettingsPanel accessibility', () => {
 });
 
 describe('dialog close buttons', () => {
-  it('AddStreamPanel has a labelled close button', async () => {
-    render(<AddStreamPanel slotIndex={0} onClose={jest.fn()} />);
+  it('Add streams has a labelled close button', async () => {
+    uiStore.setState({ addStreams: { slot: 0, tab: 'channel' } });
+    render(<AddStreamsDialog />);
     expect(screen.getByRole('button', { name: 'Close' })).toHaveAttribute('title', 'Close');
     await act(async () => { await Promise.resolve(); });
   });
 
-  it('ImportPresetModal close button is labelled in Russian', () => {
-    uiStore.setState({ locale: 'ru' });
-    const onClose = jest.fn();
-    render(<ImportPresetModal onClose={onClose} />);
+  it('Add streams close button is labelled in Russian and closes it', () => {
+    uiStore.setState({ locale: 'ru', addStreams: { slot: null, tab: 'paste' } });
+    render(<AddStreamsDialog />);
     fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
-    expect(onClose).toHaveBeenCalled();
+    expect(uiStore.getState().addStreams).toBeNull();
   });
 });

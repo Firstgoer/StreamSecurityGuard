@@ -166,16 +166,14 @@ describe('EditMode', () => {
     expect(streamsStore.getState().slots[0].channel).toBeNull();
   });
 
-  it('+ on an empty tile opens AddStreamPanel; its close button closes it', () => {
+  it('+ on an empty tile opens the Add streams panel for that tile', () => {
+    uiStore.setState({ addStreams: null });
     render(<EditMode />);
     const add = btn('Add stream to tile 3');
     expect(add).toHaveClass('ssg-quiet-btn');
     expect(add).not.toHaveClass('ssg-quiet-remove');
     fireEvent.click(add);
-    expect(screen.getByPlaceholderText(/channel name/i)).toBeInTheDocument();
-    const closes = screen.getAllByRole('button', { name: 'Close' });
-    fireEvent.click(closes[closes.length - 1]);
-    expect(screen.queryByPlaceholderText(/channel name/i)).not.toBeInTheDocument();
+    expect(uiStore.getState().addStreams).toEqual({ slot: 2, tab: 'channel' });
   });
 
   it('- button clears mainSlot when mainSlot would be out of bounds', async () => {

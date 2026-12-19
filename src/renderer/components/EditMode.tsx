@@ -5,7 +5,6 @@ import { layoutStore } from '../store/layout-store';
 import { streamsStore } from '../store/streams-store';
 import { MAX_SLOTS } from '../../shared/types';
 import { emptyTileToRemove, moveTile, removeOneTile, replaceTileChannel, setTileCount } from '../actions/edit';
-import AddStreamPanel from './AddStreamPanel';
 import { usePlural, useTranslation } from '../hooks/useTranslation';
 
 import type { ElectronAPI } from '../../preload';
@@ -20,7 +19,6 @@ export default function EditMode() {
   const { setEditMode } = uiStore();
   const { slotCount } = layoutStore();
   const { slots } = streamsStore();
-  const [addingSlot, setAddingSlot] = useState<number | null>(null);
   const [editingSlot, setEditingSlot] = useState<number | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -82,9 +80,9 @@ export default function EditMode() {
     streamsStore.getState().removeSlot(idx);
   }
 
-  // Kept as one small function: the add entry point may open a different panel later.
+  // The shared Add streams panel, for this tile; Esc there closes only the panel.
   function handleAdd(idx: number) {
-    setAddingSlot(idx);
+    uiStore.getState().openAddStreams(idx);
   }
 
   function startEditing(idx: number) {
@@ -235,9 +233,6 @@ export default function EditMode() {
         </div>
       </div>
 
-      {addingSlot !== null && (
-        <AddStreamPanel slotIndex={addingSlot} onClose={() => setAddingSlot(null)} />
-      )}
     </div>
   );
 }

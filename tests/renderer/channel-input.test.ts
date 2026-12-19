@@ -1,4 +1,4 @@
-import { channelFromInput } from '../../src/renderer/channel-input';
+import { channelFromInput, isValidChannel } from '../../src/renderer/channel-input';
 
 describe('channelFromInput', () => {
   it.each([
@@ -9,5 +9,16 @@ describe('channelFromInput', () => {
     ['   ', ''],
   ])('%j → %j', (input, expected) => {
     expect(channelFromInput(input)).toBe(expected);
+  });
+});
+
+describe('isValidChannel', () => {
+  it('accepts Twitch login names only', () => {
+    expect(isValidChannel('knjazevdesu')).toBe(true);
+    expect(isValidChannel('a_b_1')).toBe(true);
+    expect(isValidChannel('')).toBe(false);
+    expect(isValidChannel('two words')).toBe(false);
+    expect(isValidChannel('bad-name')).toBe(false);
+    expect(isValidChannel('a'.repeat(26))).toBe(false);
   });
 });

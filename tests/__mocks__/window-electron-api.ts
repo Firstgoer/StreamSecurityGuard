@@ -55,6 +55,7 @@ export const mockElectronAPI: jest.Mocked<ElectronAPI> = {
   onUpdateFailed:          jest.fn().mockImplementation(subscription),
   installUpdate:           jest.fn(),
   openExternal:            jest.fn(),
+  recheckStreamlink:       jest.fn().mockResolvedValue(false),
   copyText:                jest.fn(),
   chatUpdate:              jest.fn(),
   setModalOpen:            jest.fn(),

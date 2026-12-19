@@ -319,17 +319,14 @@ describe('SettingsPanel', () => {
     expect(mockElectronAPI.enterEditMode).toHaveBeenCalledTimes(1);
   });
 
-  it('clicking Import button shows ImportPresetModal', async () => {
+  it('Import list opens the Add streams panel on its Paste list tab; Settings stays open under it', async () => {
     const user = userEvent.setup();
+    uiStore.setState({ addStreams: null });
     render(<SettingsPanel />);
 
-    await user.click(screen.getByRole('button', { name: /import/i }));
+    await user.click(screen.getByRole('button', { name: /import list/i }));
 
-    // ImportPresetModal is rendered inside SettingsPanel
-    await waitFor(() => {
-      // The modal renders an input for URL
-      expect(screen.getByPlaceholderText(/https?:\/\//i)).toBeInTheDocument();
-    });
+    expect(uiStore.getState().addStreams).toEqual({ slot: null, tab: 'paste' });
   });
 
   it('clicking Single audio mode button calls setAudioMode', async () => {
@@ -550,20 +547,6 @@ describe('SettingsPanel', () => {
 
     expect(screen.queryByDisplayValue('Alpha')).not.toBeInTheDocument();
     expect(mockElectronAPI.savePreset).not.toHaveBeenCalled();
-  });
-
-  it('ImportPresetModal Cancel button triggers onClose (covers line 339 setImportOpen(false))', async () => {
-    const user = userEvent.setup();
-    render(<SettingsPanel />);
-
-    await user.click(screen.getByRole('button', { name: /import/i }));
-    // Modal is open — Cancel button calls onClose
-    const cancelBtn = await screen.findByRole('button', { name: /^cancel$/i });
-    await user.click(cancelBtn);
-
-    await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /^cancel$/i })).not.toBeInTheDocument();
-    });
   });
 
   it('update preset with 2 presets keeps the non-updated one (covers line 94 map false branch)', async () => {

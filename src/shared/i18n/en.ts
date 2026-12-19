@@ -1,13 +1,6 @@
 export const en = {
-  // AddStreamPanel
-  addStream_title: 'Add stream',
-  addStream_placeholder: 'Channel name...',
+  // Add streams panel: Channel tab
   addStream_button: 'Add',
-  addStream_followingLive: 'Following (live)',
-  addStream_followingOffline: 'Following (offline)',
-  addStream_freeSlots_one: '{free} of {total} tile free',
-  addStream_freeSlots_other: '{free} of {total} tiles free',
-  addStream_addSelected: 'Add selected ({n})',
 
   // StreamSlot
   slot_offline: 'offline',
@@ -114,9 +107,8 @@ export const en = {
   settings_loginFailed: 'Login failed or the code expired. Try again.',
   settings_addPresets: 'Add list',
 
-  // ImportPresetModal
+  // Add streams panel: Paste list tab
   modal_title: 'Add streams',
-  modal_presetName: 'List name',
   modal_presetNamePlaceholder: 'My list…',
   modal_streamsLabel: 'Streams — one per line (channel name or Twitch URL)',
   modal_noStreams: 'No streams entered',
@@ -125,11 +117,6 @@ export const en = {
   modal_tooMany: '— max {max}',
   modal_trimExtra: 'Remove extra tiles',
   modal_trimExtraHint: 'If there are more tiles than imported streams, remove the extra tiles',
-  modal_cancel: 'Cancel',
-  modal_importLoad: 'Import & load',
-  modal_errorName: 'List name is required',
-  modal_errorMin: 'Add at least 1 stream',
-  modal_errorMax: 'Maximum {max} streams allowed',
 
   // QualityPicker
   quality_best: 'Best',
@@ -236,6 +223,39 @@ export const en = {
   help_keyA: 'Add stream (focused or first empty tile)',
   help_keyZ: 'Hold: quick look (focused tile, else main)',
 
+  // Add streams panel (one entry point: tiles, A, top bar +, edit mode, Settings, first run).
+  addStreams_tablist: 'How to add',
+  addStreams_tabChannel: 'Channel',
+  addStreams_tabFollowing: 'Following live',
+  addStreams_tabPaste: 'Paste list',
+  addStreams_channelLabel: 'Channel name or Twitch link',
+  addStreams_channelPlaceholder: 'e.g. shroud or twitch.tv/shroud',
+  addStreams_errorEmpty: 'Enter a channel name or paste a Twitch link',
+  addStreams_errorInvalid: "That doesn't look like a Twitch channel name",
+  addStreams_errorOnScreen: '{channel} is already on screen',
+  addStreams_onScreen: 'on screen',
+  addStreams_loading: 'Loading…',
+  addStreams_noneLive: 'None of the channels you follow are live',
+  addStreams_connectHint: 'Connect Twitch in Settings to see followed channels',
+  addStreams_loggedOutHint: 'Following someone? Connect Twitch in Settings to pick live channels',
+  addStreams_onlyFree_one: 'Only {n} free tile.',
+  addStreams_onlyFree_other: 'Only {n} free tiles.',
+  addStreams_noFree: 'No free tiles.',
+  addStreams_growTiles_one: 'Add {n} more tile',
+  addStreams_growTiles_other: 'Add {n} more tiles',
+  addStreams_allTilesUsed: 'All {max} tiles are in use.',
+  addStreams_addCount_one: 'Add {n} stream',
+  addStreams_addCount_other: 'Add {n} streams',
+  addStreams_listName: 'List name (optional)',
+  addStreams_load: 'Load',
+  addStreams_saveLoad: 'Save & load',
+  addStreams_errorLines_one: 'Not a channel name: {lines}',
+  addStreams_errorLines_other: 'Not channel names: {lines}',
+  a11y_addStreams: 'Add streams (A)',
+  topbar_howToInstall: 'How to install',
+  topbar_checkAgain: 'Check again',
+  topbar_brewHint: 'or run',
+  topbar_copyCommand: 'Copy command',
 } as const;
 
 type EnKey = keyof typeof en;

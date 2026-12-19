@@ -3,7 +3,8 @@
  */
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import TopBar from '../../../src/renderer/components/TopBar';
+import TopBar, { STREAMLINK_INSTALL_URL } from '../../../src/renderer/components/TopBar';
+import { EXTERNAL_HOSTS, isAllowedExternalUrl } from '../../../src/main/url-policy';
 import { mockElectronAPI } from '../../__mocks__/window-electron-api';
 import { uiStore } from '../../../src/renderer/store/ui-store';
 import { streamsStore } from '../../../src/renderer/store/streams-store';
@@ -98,6 +99,66 @@ describe('TopBar', () => {
     uiStore.setState({ streamlinkStatus: { available: false, checking: false, downloading: false, extracting: false } });
     render(<TopBar />);
     expect(screen.getByText('Streamlink not found — streams will not play')).toBeInTheDocument();
+  });
+
+  it('missing banner: "How to install" opens the streamlink install page', () => {
+    uiStore.setState({ streamlinkStatus: { available: false } });
+    render(<TopBar />);
+    fireEvent.click(screen.getByRole('button', { name: 'How to install' }));
+    expect(mockElectronAPI.openExternal).toHaveBeenCalledWith(STREAMLINK_INSTALL_URL);
+    expect(isAllowedExternalUrl(STREAMLINK_INSTALL_URL, EXTERNAL_HOSTS)).toBe(true);
+  });
+
+  it('missing banner on macOS shows the brew command with a copy button', () => {
+    jest.useFakeTimers();
+    const platform = jest.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    uiStore.setState({ streamlinkStatus: { available: false } });
+    render(<TopBar />);
+    expect(screen.getByText('brew install streamlink')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy command' }));
+    expect(mockElectronAPI.copyText).toHaveBeenCalledWith('brew install streamlink');
+    expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    act(() => { jest.advanceTimersByTime(2000); });
+    expect(screen.getByRole('button', { name: 'Copy command' })).toBeInTheDocument();
+    platform.mockRestore();
+    jest.useRealTimers();
+  });
+
+  it('missing banner elsewhere has no brew hint', () => {
+    const platform = jest.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    uiStore.setState({ streamlinkStatus: { available: false } });
+    render(<TopBar />);
+    expect(screen.queryByText('brew install streamlink')).toBeNull();
+    platform.mockRestore();
+  });
+
+  it('"Check again" looks for streamlink again and, once found, restarts tiles that failed without it', async () => {
+    uiStore.setState({ streamlinkStatus: { available: false } });
+    streamsStore.setState({ slots: [
+      { ...emptySlot(0), channel: 'a', status: 'error' as const, errorReason: 'streamlink_missing' as const },
+      { ...emptySlot(1), channel: 'b', status: 'error' as const, errorReason: 'not_found' as const },
+      { ...emptySlot(2), channel: 'c', status: 'playing' as const },
+      emptySlot(3),
+    ] });
+    render(<TopBar />);
+    mockElectronAPI.recheckStreamlink.mockResolvedValueOnce(false);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Check again' })); });
+    expect(mockElectronAPI.recheckStreamlink).toHaveBeenCalledTimes(1);
+    expect(mockElectronAPI.refreshStream).not.toHaveBeenCalled();
+
+    mockElectronAPI.recheckStreamlink.mockResolvedValueOnce(true);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Check again' })); });
+    expect(mockElectronAPI.refreshStream).toHaveBeenCalledTimes(1);
+    expect(mockElectronAPI.refreshStream).toHaveBeenCalledWith(0, 'a', 'best');
+  });
+
+  it('the + button opens the Add streams panel (for no particular tile)', () => {
+    uiStore.setState({ addStreams: null });
+    render(<TopBar />);
+    const plus = screen.getByRole('button', { name: 'Add streams (A)' });
+    expect(plus).toHaveAttribute('title', 'Add streams (A)');
+    fireEvent.click(plus);
+    expect(uiStore.getState().addStreams).toEqual({ slot: null, tab: 'channel' });
   });
 
   it('does not show missing banner when checking=true', () => {

@@ -264,7 +264,10 @@ describe('TwitchClient', () => {
       { broadcaster_id: '1', broadcaster_login: 'streamer1' },
       { broadcaster_id: '2', broadcaster_login: 'streamer2' },
     ] };
-    const live = { data: [{ user_login: 'streamer1', title: 'Playing', viewer_count: 100, started_at: '2024' }] };
+    const live = { data: [
+      { user_login: 'streamer1', title: 'Playing', viewer_count: 100, started_at: '2024', game_name: 'Chess' },
+      { user_login: 'streamer3', title: 'Hi', viewer_count: 5, started_at: '2024' },
+    ] };
 
     (https.get as jest.Mock)
       .mockImplementationOnce(mockJsonGet(user))
@@ -273,8 +276,11 @@ describe('TwitchClient', () => {
 
     const result = await client.getFollowingAll();
 
-    expect(result.live).toHaveLength(1);
-    expect(result.live[0].login).toBe('streamer1');
+    // Viewer count and category come along; no category is ''.
+    expect(result.live).toEqual([
+      { login: 'streamer1', title: 'Playing', viewers: 100, game: 'Chess' },
+      { login: 'streamer3', title: 'Hi', viewers: 5, game: '' },
+    ]);
     expect(result.offline).toContain('streamer2');
   });
 

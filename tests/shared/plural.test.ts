@@ -44,7 +44,7 @@ describe('pluralKey', () => {
   });
 
   it('uses _other when the locale lacks the form', () => {
-    // Russian free-slot text needs no agreement, so it defines only _one / _other.
-    expect(pluralKey('addStream_freeSlots', 5, 'ru')).toBe('addStream_freeSlots_other');
+    // "Добавить: {n}" needs no agreement, so Russian defines only _one / _other.
+    expect(pluralKey('addStreams_addCount', 5, 'ru')).toBe('addStreams_addCount_other');
   });
 });

@@ -188,6 +188,13 @@ function createWindow() {
       ipcMain.handle(IPC.INSTALL_UPDATE, () => { autoUpdater.quitAndInstall(true, true); });
     }
 
+    // "Check again" in the missing-streamlink banner, e.g. after `brew install streamlink`.
+    ipcMain.handle(IPC.STREAMLINK_RECHECK, async () => {
+      const binaryPath = await resolver.resolve();
+      slm.setBinaryPath(binaryPath);
+      return resolver.streamlinkVersion !== null;
+    });
+
     // Resolve streamlink binary in background; update checker starts after resolution.
     resolver.resolve().then(binaryPath => {
       slm.setBinaryPath(binaryPath);
