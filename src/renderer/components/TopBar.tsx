@@ -5,6 +5,7 @@ import { streamsStore } from '../store/streams-store';
 import { refreshTile } from '../actions/tiles';
 import { SlotBounds } from '../../shared/types';
 import { useTranslation } from '../hooks/useTranslation';
+import { IconButton, color, zIndex } from './ui';
 
 import type { ElectronAPI } from '../../preload';
 declare const window: Window & { electronAPI: ElectronAPI };
@@ -85,7 +86,7 @@ export default function TopBar({ mainBounds }: Props) {
         width: mainBounds.width,
         display: 'flex', flexDirection: 'column',
         background: 'rgba(10,10,18,0.92)',
-        borderBottom: '1px solid #1f2937', zIndex: 100,
+        borderBottom: `1px solid ${color.divider}`, zIndex: zIndex.topBar,
         transition: 'transform 0.18s ease',
         transform: visible || keyboardFocus ? 'translateY(0)' : 'translateY(-100%)',
       }
@@ -94,7 +95,7 @@ export default function TopBar({ mainBounds }: Props) {
         top: 0, left: 0, right: 0,
         display: 'flex', flexDirection: 'column',
         background: 'rgba(10,10,18,0.92)',
-        borderBottom: '1px solid #1f2937', zIndex: 100,
+        borderBottom: `1px solid ${color.divider}`, zIndex: zIndex.topBar,
       };
 
   return (
@@ -153,28 +154,27 @@ export default function TopBar({ mainBounds }: Props) {
           ])}
         </div>
         <div style={styles.right}>
-          <button
-            style={styles.btn}
-            aria-label={t('a11y_addStreams')}
-            title={t('a11y_addStreams')}
+          <IconButton
+            size="md"
+            label={t('a11y_addStreams')}
+            icon={<Plus size={18} />}
             onClick={() => uiStore.getState().openAddStreams(null)}
-          ><Plus size={18} /></button>
-          <button
-            style={{ ...styles.btn, color: alwaysOnTop ? '#818cf8' : '#9ca3af' }}
+          />
+          <IconButton
+            size="md"
+            tone={alwaysOnTop ? 'accent' : 'default'}
+            label={t('topbar_alwaysOnTop')}
+            icon={<Pin size={18} />}
+            aria-pressed={alwaysOnTop}
             onClick={() => {
               const next = !alwaysOnTop;
               setAlwaysOnTop(next);
               // Main applies it and saves it, so the next launch starts pinned too.
               window.electronAPI.setAlwaysOnTop(next);
             }}
-            title={t('topbar_alwaysOnTop')}
-            aria-label={t('topbar_alwaysOnTop')}
-            aria-pressed={alwaysOnTop}
-          >
-            <Pin size={18} />
-          </button>
-          <button style={styles.btn} aria-label={t('a11y_help')} title={t('a11y_help')} onClick={() => setHelpOpen(true)}><HelpCircle size={18} /></button>
-          <button style={styles.btn} aria-label={t('a11y_settings')} title={t('a11y_settings')} onClick={() => setSettingsOpen(true)}><Settings size={18} /></button>
+          />
+          <IconButton size="md" label={t('a11y_help')} icon={<HelpCircle size={18} />} onClick={() => setHelpOpen(true)} />
+          <IconButton size="md" label={t('a11y_settings')} icon={<Settings size={18} />} onClick={() => setSettingsOpen(true)} />
         </div>
       </div>
 
@@ -232,7 +232,7 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'space-between', padding: '0 8px',
   },
   left: { display: 'flex', alignItems: 'center', gap: 8 },
-  right: { display: 'flex', alignItems: 'center', gap: 4 },
+  right: { display: 'flex', alignItems: 'center', gap: 2 },
   versionGroup: { display: 'flex', alignItems: 'center', gap: 3 },
   versionText: { color: '#4b5563', fontSize: 15, fontFamily: 'system-ui' },
   slNote: { color: '#60a5fa', fontSize: 13, fontFamily: 'system-ui', marginLeft: 4 },
@@ -250,11 +250,6 @@ const styles: Record<string, React.CSSProperties> = {
   dismissUpdateBtn: {
     background: 'none', border: 'none', color: '#4b5563',
     cursor: 'pointer', padding: '0 1px', display: 'flex', alignItems: 'center',
-  },
-  btn: {
-    background: 'none', border: 'none', color: '#9ca3af',
-    cursor: 'pointer', padding: '0 4px',
-    display: 'flex', alignItems: 'center',
   },
   banner: {
     height: 34, display: 'flex', alignItems: 'center',

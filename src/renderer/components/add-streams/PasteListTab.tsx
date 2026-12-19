@@ -6,6 +6,7 @@ import { channelFromInput, isValidChannel } from '../../channel-input';
 import { Preset, MAX_SLOTS } from '../../../shared/types';
 import { usePlural, useTranslation } from '../../hooks/useTranslation';
 import { styles } from './styles';
+import { Button, Hint } from '../ui';
 
 import type { ElectronAPI } from '../../../preload';
 declare const window: Window & { electronAPI: ElectronAPI };
@@ -68,7 +69,7 @@ export default function PasteListTab({ onDone }: Props) {
           onChange={e => setText(e.target.value)}
           rows={8}
         />
-        <span id="add-streams-list-hint" style={{ ...styles.hint, ...(tooMany ? styles.error : {}) }}>{countHint()}</span>
+        <Hint as="span" id="add-streams-list-hint" style={tooMany ? styles.error : undefined}>{countHint()}</Hint>
         {invalid.length > 0 && (
           <span role="alert" style={styles.error}>
             {plural('addStreams_errorLines', invalid.length).replace('{lines}', invalid.join(', '))}
@@ -91,18 +92,14 @@ export default function PasteListTab({ onDone }: Props) {
         <input type="checkbox" checked={trimExtra} onChange={e => setTrimExtra(e.target.checked)} style={styles.checkbox} />
         <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span style={styles.checkLabel}>{t('modal_trimExtra')}</span>
-          <span style={styles.hint}>{t('modal_trimExtraHint')}</span>
+          <Hint as="span">{t('modal_trimExtraHint')}</Hint>
         </span>
       </label>
 
       <div style={styles.actions}>
-        <button
-          style={{ ...styles.primaryBtn, ...(canLoad ? {} : styles.disabled) }}
-          disabled={!canLoad}
-          onClick={load}
-        >
+        <Button variant="primary" disabled={!canLoad} onClick={load}>
           {trimmedName ? t('addStreams_saveLoad') : t('addStreams_load')}
-        </button>
+        </Button>
       </div>
     </>
   );

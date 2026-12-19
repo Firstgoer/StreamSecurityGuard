@@ -3,7 +3,8 @@
  */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import HelpOverlay, { styles as helpStyles } from '../../../src/renderer/components/HelpOverlay';
+import HelpOverlay, { HELP_SIZE } from '../../../src/renderer/components/HelpOverlay';
+import { modalBoxStyle } from '../../../src/renderer/components/ui';
 import { uiStore } from '../../../src/renderer/store/ui-store';
 import { audioStore } from '../../../src/renderer/store/audio-store';
 
@@ -119,8 +120,8 @@ describe('HelpOverlay layout', () => {
     expect(scroll.style.minHeight).toMatch(/^0(px)?$/);
     // The scroll area takes the space left in the modal; it no longer allows 100vh.
     expect(scroll.style.maxHeight).toBe('');
-    expect(helpStyles.modal).toMatchObject({ maxHeight: '80vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' });
-    expect(helpStyles.modal.width).toBe('min(700px, calc(100vw - 32px))');
+    expect(modalBoxStyle(HELP_SIZE)).toMatchObject({ maxHeight: '80vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' });
+    expect(modalBoxStyle(HELP_SIZE).width).toBe('min(700px, calc(100vw - 32px))');
   });
 
   it('puts the mouse action chip before its description, like the keyboard column', () => {

@@ -1,9 +1,12 @@
 import React from 'react';
-import { X } from 'lucide-react';
 import { uiStore } from '../store/ui-store';
 import { audioStore } from '../store/audio-store';
 import { useTranslation } from '../hooks/useTranslation';
 import appLogo from '../assets/app-logo.png';
+import { Modal, ModalBody, SectionTitle, color, fontMono, fontSize, radius, zIndex } from './ui';
+
+/** Fits small windows: never wider than the window, and the rows scroll inside it. */
+export const HELP_SIZE = { width: 700, maxHeight: '80vh' };
 
 export default function HelpOverlay() {
   const { setHelpOpen } = uiStore();
@@ -45,17 +48,17 @@ export default function HelpOverlay() {
   ];
 
   return (
-    <div style={styles.backdrop} onClick={() => setHelpOpen(false)}>
-      <div style={styles.modal} onClick={e => e.stopPropagation()}>
-        <img src={appLogo} style={styles.modalBg} alt="" />
-        <div style={styles.header}>
-          <span style={{ color: '#f9fafb', fontWeight: 600 }}>{t('help_title')}</span>
-          <button style={styles.closeBtn} aria-label={t('a11y_close')} title={t('a11y_close')} onClick={() => setHelpOpen(false)}><X size={16} /></button>
-        </div>
-        <div style={styles.content} data-testid="help-scroll">
+    <Modal
+      title={t('help_title')}
+      onClose={() => setHelpOpen(false)}
+      zIndex={zIndex.help}
+      {...HELP_SIZE}
+      decoration={<img src={appLogo} style={styles.modalBg} alt="" />}
+    >
+      <ModalBody data-testid="help-scroll">
         <div style={styles.cols}>
           <div style={styles.col}>
-            <div style={styles.colHeader}>{t('help_colKeyboard')}</div>
+            <SectionTitle style={styles.colHeader}>{t('help_colKeyboard')}</SectionTitle>
             {KEYBOARD.map(([key, desc]) => (
               <div key={key} style={styles.row}>
                 <kbd style={styles.kbd}>{key}</kbd>
@@ -64,7 +67,7 @@ export default function HelpOverlay() {
             ))}
           </div>
           <div style={styles.col}>
-            <div style={styles.colHeader}>{t('help_colMouse')}</div>
+            <SectionTitle style={styles.colHeader}>{t('help_colMouse')}</SectionTitle>
             {MOUSE.map(([action, desc]) => (
               <div key={action} style={styles.row}>
                 <span style={styles.action}>{action}</span>
@@ -73,25 +76,23 @@ export default function HelpOverlay() {
             ))}
           </div>
         </div>
-        </div>
-      </div>
-    </div>
+      </ModalBody>
+    </Modal>
   );
 }
 
-export const styles: Record<string, React.CSSProperties> = {
-  backdrop: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 600, display: 'flex', alignItems: 'center', justifyContent: 'center' },
-  // Fits small windows: the modal never exceeds the window, and the rows scroll inside it.
-  modal: { position: 'relative', background: '#111827', borderRadius: 10, width: 'min(700px, calc(100vw - 32px))', maxHeight: '80vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' },
+const chip: React.CSSProperties = {
+  background: color.surface, border: `1px solid ${color.border}`, borderRadius: radius.sm,
+  color: '#e5e7eb', padding: '2px 6px', fontSize: fontSize.sm, flexShrink: 0,
+};
+
+const styles: Record<string, React.CSSProperties> = {
   modalBg: { position: 'absolute', width: 'auto', height: '100%', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', opacity: 0.1, pointerEvents: 'none', userSelect: 'none', zIndex: 0 },
-  header: { position: 'relative', zIndex: 1, display: 'flex', justifyContent: 'space-between', padding: '28px 28px 20px' },
-  content: { position: 'relative', zIndex: 1, padding: '0 28px 28px', flex: '1 1 auto', minHeight: 0, overflowY: 'auto' },
-  closeBtn: { background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', display: 'flex', alignItems: 'center' },
   cols: { display: 'flex', flexWrap: 'wrap', gap: 32 },
   col: { flex: '1 1 280px', minWidth: 0 },
-  colHeader: { color: '#6b7280', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 12 },
+  colHeader: { marginBottom: 12 },
   row: { display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 8 },
-  kbd: { background: '#1f2937', border: '1px solid #374151', borderRadius: 4, color: '#e5e7eb', padding: '2px 6px', fontSize: 12, fontFamily: 'monospace', minWidth: 60, textAlign: 'center' as const, flexShrink: 0 },
-  action: { background: '#1f2937', border: '1px solid #374151', borderRadius: 4, color: '#e5e7eb', padding: '2px 6px', fontSize: 12, width: 150, flexShrink: 0 },
-  desc: { color: '#9ca3af', fontSize: 13 },
+  kbd: { ...chip, fontFamily: fontMono, minWidth: 60, textAlign: 'center' },
+  action: { ...chip, width: 150 },
+  desc: { color: color.textTertiary, fontSize: fontSize.md },
 };

@@ -3,7 +3,8 @@
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import EditMode, { styles as editStyles } from '../../../src/renderer/components/EditMode';
+import EditMode, { EDIT_SIZE, styles as editStyles } from '../../../src/renderer/components/EditMode';
+import { modalBoxStyle } from '../../../src/renderer/components/ui';
 import { mockElectronAPI } from '../../__mocks__/window-electron-api';
 import { uiStore } from '../../../src/renderer/store/ui-store';
 import { layoutStore } from '../../../src/renderer/store/layout-store';
@@ -366,8 +367,8 @@ describe('EditMode text and size', () => {
   });
 
   it('fits small windows and scrolls the tile list inside the panel', () => {
-    expect(editStyles.panel.width).toBe('min(480px, calc(100vw - 32px))');
-    expect(editStyles.panel.maxHeight).toBe('80vh');
+    expect(modalBoxStyle(EDIT_SIZE).width).toBe('min(480px, calc(100vw - 32px))');
+    expect(modalBoxStyle(EDIT_SIZE).maxHeight).toBe('80vh');
     expect(editStyles.grid).toMatchObject({ overflowY: 'auto', minHeight: 0 });
   });
 });
