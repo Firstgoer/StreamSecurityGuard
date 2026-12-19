@@ -57,6 +57,8 @@ export class StreamlinkManager {
     await this.binaryReady;
     if (slotIndex !== undefined && this.slotGeneration.get(slotIndex) !== gen) throw cancelled();
     const args: string[] = [];
+    // Only affects streamlink's own HLS client, which --stream-url does not use: the player's
+    // hls.js config does the real work (stream-view/hls-config.ts). Kept as it costs nothing.
     if (lowLatency) args.push('--twitch-low-latency');
     // Append ',best' so if the exact quality isn't found streamlink falls back gracefully
     const qualityArg = (quality === 'best' || quality === 'worst') ? quality : `${quality},best`;

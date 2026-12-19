@@ -273,6 +273,11 @@ describe('StreamSlot', () => {
     act(() => { statsStore.getState().setStats(0, { width: 1920, height: 1080, bufferLength: 3, bandwidth: 5000 }); });
     expect(container.textContent).toContain('1920');
     expect(container.textContent).toContain('1080');
+    // No fps yet (first sample after a start): no FPS row.
+    expect(container.textContent).not.toContain('FPS');
+
+    act(() => { statsStore.getState().setStats(0, { width: 1920, height: 1080, bufferLength: 3, bandwidth: 5000, fps: 60 }); });
+    expect(container.textContent).toContain('FPS: 60');
   });
 
   it('does not subscribe to push events itself (App fans stats out)', () => {

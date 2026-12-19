@@ -54,6 +54,8 @@ export interface Preferences {
   defaultQuality: Quality;
   audioMode: AudioMode;
   lowLatency: boolean;
+  /** Play slightly faster after a stall until back near live. Optional: older saved data has none (on). */
+  catchUp?: boolean;
   savePauseState: boolean;
   saveQualityState: boolean;
   locale?: 'en' | 'ru';
@@ -82,6 +84,16 @@ export interface StreamStats {
   bufferLength: number;
   /** Estimated bandwidth, kbps. */
   bandwidth: number;
+  /** Frames rendered per second since the previous sample; absent on the first sample after a start. */
+  fps?: number;
+}
+
+/** Sent with PLAYER_LOAD: how the player should play this stream. */
+export interface PlayerLoadOptions {
+  /** Stay close to the live edge (Settings > Low latency), read when the stream starts. */
+  lowLatency: boolean;
+  /** Catch up to live by playing slightly faster (Settings > Catch up to live); PLAYER_CATCH_UP changes it later. */
+  catchUp: boolean;
 }
 
 /** A live channel the user follows (Helix /streams/followed). `game` is '' when Twitch has no category. */

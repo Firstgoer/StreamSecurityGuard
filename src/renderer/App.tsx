@@ -199,6 +199,7 @@ export default function App() {
         audioStore.getState().setMode(prefs.audioMode);
         uiStore.getState().setChatOpen(prefs.chatPanelOpen);
         uiStore.getState().setLowLatency(prefs.lowLatency ?? false);
+        uiStore.getState().setCatchUp(prefs.catchUp ?? true);
         uiStore.getState().setSavePauseState(prefs.savePauseState ?? true);
         uiStore.getState().setSaveQualityState(prefs.saveQualityState ?? true);
         uiStore.getState().setPresets(presets ?? []);

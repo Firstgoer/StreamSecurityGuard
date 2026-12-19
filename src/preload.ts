@@ -58,6 +58,7 @@ const electronApi = {
   setDefaultQuality:    (q: Quality) => ipcRenderer.invoke(IPC.SET_DEFAULT_QUALITY, q),
   setAudioMode:         (mode: AudioMode) => ipcRenderer.invoke(IPC.SET_AUDIO_MODE, mode),
   setLowLatency:        (enabled: boolean) => ipcRenderer.invoke(IPC.SET_LOW_LATENCY, enabled),
+  setCatchUp:           (enabled: boolean) => ipcRenderer.invoke(IPC.SET_CATCH_UP, enabled),
   setStreamQuality:     (channel: string, quality: Quality) => ipcRenderer.invoke(IPC.SET_STREAM_QUALITY, channel, quality),
   clearStreamQualities: () => ipcRenderer.invoke(IPC.CLEAR_STREAM_QUALITIES),
   setSavePauseState:    (enabled: boolean) => ipcRenderer.invoke(IPC.SET_SAVE_PAUSE_STATE, enabled),

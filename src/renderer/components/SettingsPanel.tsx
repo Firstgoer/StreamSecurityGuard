@@ -26,7 +26,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export default function SettingsPanel() {
   const t = useTranslation();
   const plural = usePlural();
-  const { setSettingsOpen, auth, setAuth, presets, setPresets, lowLatency, setLowLatency,
+  const { setSettingsOpen, auth, setAuth, presets, setPresets, lowLatency, setLowLatency, catchUp, setCatchUp,
           savePauseState, setSavePauseState, saveQualityState, setSaveQualityState,
           streamQualities, clearStreamQualities: clearLocalQualities,
           defaultQuality, setDefaultQuality,
@@ -282,6 +282,12 @@ export default function SettingsPanel() {
                 <Switch label={t('settings_lowLatency')} checked={lowLatency} onChange={async () => { const next = !lowLatency; setLowLatency(next); await window.electronAPI.setLowLatency(next); }} />
               </Row>
               {lowLatency && <Hint style={styles.hintBelow}>{t('settings_lowLatencyHint')}</Hint>}
+            </div>
+            <div>
+              <Row label={t('settings_catchUp')}>
+                <Switch label={t('settings_catchUp')} checked={catchUp} onChange={async () => { const next = !catchUp; setCatchUp(next); await window.electronAPI.setCatchUp(next); }} />
+              </Row>
+              <Hint style={styles.hintBelow}>{t('settings_catchUpHint')}</Hint>
             </div>
             <Row label={t('stats_title')}>
               <Switch label={t('stats_title')} checked={statsOpen} onChange={() => setStatsOpen(!statsOpen)} />

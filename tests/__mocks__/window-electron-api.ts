@@ -22,6 +22,7 @@ export const mockElectronAPI: jest.Mocked<ElectronAPI> = {
   setDefaultQuality:       jest.fn(),
   setAudioMode:            jest.fn(),
   setLowLatency:           jest.fn(),
+  setCatchUp:              jest.fn(),
   setStreamQuality:        jest.fn(),
   clearStreamQualities:    jest.fn(),
   setSavePauseState:       jest.fn(),

@@ -128,6 +128,12 @@ describe('uiStore remaining setters', () => {
     expect(uiStore.getState().statsOpen).toBe(true);
   });
 
+  it('catchUp is on by default and setCatchUp changes it', () => {
+    expect(uiStore.getInitialState().catchUp).toBe(true);
+    uiStore.getState().setCatchUp(false);
+    expect(uiStore.getState().catchUp).toBe(false);
+  });
+
   it('setLowLatency updates lowLatency', () => {
     uiStore.setState({ lowLatency: false });
     uiStore.getState().setLowLatency(true);

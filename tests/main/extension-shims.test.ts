@@ -71,3 +71,119 @@ describe('shim source', () => {
     expect((ctx.chrome as { permissions?: unknown }).permissions).toBeUndefined();
   });
 });
+
+// A chrome.scripting that, like Chromium, remembers registrations and rejects a duplicate id.
+function fakeScripting(opts: { update?: boolean; unregister?: boolean; getFails?: boolean } = {}) {
+  const registered = new Map<string, Record<string, unknown>>();
+  type Script = { id: string; [k: string]: unknown };
+  const scripting: Record<string, unknown> = {
+    registered,
+    registerContentScripts: jest.fn(async (scripts: Script[]) => {
+      for (const s of scripts) if (registered.has(s.id)) throw new Error(`Duplicate script ID '${s.id}'`);
+      for (const s of scripts) registered.set(s.id, s);
+    }),
+    getRegisteredContentScripts: jest.fn(async ({ ids }: { ids: string[] }) => {
+      if (opts.getFails) throw new Error('nope');
+      return ids.filter(id => registered.has(id)).map(id => registered.get(id));
+    }),
+  };
+  if (opts.update !== false) {
+    scripting.updateContentScripts = jest.fn(async (scripts: Script[]) => {
+      for (const s of scripts) registered.set(s.id, { ...registered.get(s.id), ...s });
+    });
+  }
+  if (opts.unregister) {
+    scripting.unregisterContentScripts = jest.fn(async ({ ids }: { ids: string[] }) => { for (const id of ids) registered.delete(id); });
+  }
+  return scripting as Record<string, jest.Mock> & { registered: Map<string, Record<string, unknown>>; registerContentScripts: (s: unknown, ...r: unknown[]) => Promise<void> };
+}
+
+const yt = { id: 'seventv-youtube', matches: ['*://*.youtube.com/*'], js: ['a.js'] };
+
+describe('shim source: scripting.registerContentScripts', () => {
+  const ext = { protocol: 'chrome-extension:' };
+
+  test('a second start updates the already-registered script instead of throwing', async () => {
+    const scripting = fakeScripting();
+    runShim({ location: ext, chrome: { scripting } });
+    await scripting.registerContentScripts([yt]);
+    await expect(scripting.registerContentScripts([{ ...yt, js: ['b.js'] }])).resolves.toBeUndefined();
+    expect(scripting.updateContentScripts).toHaveBeenCalledWith([{ ...yt, js: ['b.js'] }]);
+    expect(scripting.registered.get('seventv-youtube')).toEqual({ ...yt, js: ['b.js'] });
+  });
+
+  test('registers new ids and updates known ones in one call', async () => {
+    const scripting = fakeScripting();
+    runShim({ location: ext, chrome: { scripting } });
+    await scripting.registerContentScripts([yt]);
+    const other = { id: 'other', matches: ['*://x.com/*'] };
+    await scripting.registerContentScripts([yt, other]);
+    expect(scripting.updateContentScripts).toHaveBeenCalledWith([yt]);
+    expect([...scripting.registered.keys()]).toEqual(['seventv-youtube', 'other']);
+  });
+
+  test('without updateContentScripts it unregisters and registers again', async () => {
+    const scripting = fakeScripting({ update: false, unregister: true });
+    runShim({ location: ext, browser: { scripting } });
+    await scripting.registerContentScripts([yt]);
+    await expect(scripting.registerContentScripts([yt])).resolves.toBeUndefined();
+    expect(scripting.unregisterContentScripts).toHaveBeenCalledWith({ ids: ['seventv-youtube'] });
+    expect(scripting.registered.has('seventv-youtube')).toBe(true);
+  });
+
+  test('other errors still reject', async () => {
+    const scripting = fakeScripting();
+    (scripting.registerContentScripts as jest.Mock).mockRejectedValueOnce(new Error('Invalid match pattern'));
+    runShim({ location: ext, chrome: { scripting } });
+    await expect(scripting.registerContentScripts([yt])).rejects.toThrow('Invalid match pattern');
+  });
+
+  test('a failing lookup falls back to a plain register', async () => {
+    const scripting = fakeScripting({ getFails: true });
+    const original = scripting.registerContentScripts as jest.Mock;
+    runShim({ location: ext, chrome: { scripting } });
+    await scripting.registerContentScripts([yt]);
+    expect(original).toHaveBeenCalledWith([yt]);
+    await expect(scripting.registerContentScripts([yt])).rejects.toThrow('Duplicate script ID');
+  });
+
+  test('callback-style and odd calls go straight to the original', async () => {
+    const scripting = fakeScripting();
+    const original = scripting.registerContentScripts as jest.Mock;
+    runShim({ location: ext, chrome: { scripting } });
+    const cb = () => {};
+    await scripting.registerContentScripts([yt], cb);
+    expect(original).toHaveBeenLastCalledWith([yt], cb);
+    await scripting.registerContentScripts([{ matches: [] }]);
+    expect(original).toHaveBeenLastCalledWith([{ matches: [] }]);
+    expect(scripting.getRegisteredContentScripts).not.toHaveBeenCalled();
+    original.mockResolvedValueOnce(undefined);
+    await scripting.registerContentScripts('bad');
+    expect(original).toHaveBeenLastCalledWith('bad');
+  });
+
+  test('wraps a scripting object shared by chrome and browser only once', async () => {
+    const scripting = fakeScripting();
+    runShim({ location: ext, chrome: { scripting }, browser: { scripting } });
+    await scripting.registerContentScripts([yt]);
+    await scripting.registerContentScripts([yt]);
+    expect(scripting.getRegisteredContentScripts).toHaveBeenCalledTimes(2);
+  });
+
+  test('leaves scripting alone when the APIs it needs are missing', () => {
+    const noLookup = { registerContentScripts: jest.fn() };
+    const noUpdate = { registerContentScripts: jest.fn(), getRegisteredContentScripts: jest.fn() };
+    runShim({ location: ext, chrome: { scripting: noLookup }, browser: { scripting: noUpdate } });
+    expect(noLookup.registerContentScripts).toEqual(expect.any(Function));
+    expect(jest.isMockFunction(noLookup.registerContentScripts)).toBe(true);
+    expect(jest.isMockFunction(noUpdate.registerContentScripts)).toBe(true);
+    expect(() => runShim({ location: ext, chrome: {} })).not.toThrow();
+  });
+
+  test('does nothing in non-extension workers', () => {
+    const scripting = fakeScripting();
+    const original = scripting.registerContentScripts;
+    runShim({ location: { protocol: 'https:' }, chrome: { scripting } });
+    expect(scripting.registerContentScripts).toBe(original);
+  });
+});

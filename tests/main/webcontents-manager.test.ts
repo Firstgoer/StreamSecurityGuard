@@ -143,6 +143,14 @@ describe('WebContentsManager', () => {
     expect(view.setBounds).toHaveBeenLastCalledWith({ x: 50, y: 50, width: 400, height: 225 });
   });
 
+  test('sendToAll sends to every view', () => {
+    const v0 = wcm.createView(0);
+    const v1 = wcm.createView(1);
+    wcm.sendToAll(IPC.PLAYER_CATCH_UP, false);
+    expect(v0.webContents.send).toHaveBeenCalledWith(IPC.PLAYER_CATCH_UP, false);
+    expect(v1.webContents.send).toHaveBeenCalledWith(IPC.PLAYER_CATCH_UP, false);
+  });
+
   test('pauseAll sends PLAYER_PAUSE to all active views', () => {
     const v0 = wcm.createView(0);
     const v1 = wcm.createView(1);

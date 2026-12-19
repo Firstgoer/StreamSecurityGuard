@@ -1,11 +1,14 @@
 import 'electron-log/preload';
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/ipc-channels';
-import type { StreamStats } from '../shared/types';
+import type { PlayerLoadOptions, StreamStats } from '../shared/types';
 
 contextBridge.exposeInMainWorld('streamAPI', {
-  onLoad:   (cb: (url: string) => void) => {
-    ipcRenderer.on(IPC.PLAYER_LOAD,   (_e, url: string) => cb(url));
+  onLoad:   (cb: (url: string, options: PlayerLoadOptions) => void) => {
+    ipcRenderer.on(IPC.PLAYER_LOAD,   (_e, url: string, options?: PlayerLoadOptions) => cb(url, options ?? { lowLatency: false, catchUp: true }));
+  },
+  onCatchUp: (cb: (enabled: boolean) => void) => {
+    ipcRenderer.on(IPC.PLAYER_CATCH_UP, (_e, enabled: boolean) => cb(enabled));
   },
   onMute:   (cb: (muted: boolean) => void) => {
     ipcRenderer.on(IPC.PLAYER_MUTE,   (_e, muted: boolean) => cb(muted));

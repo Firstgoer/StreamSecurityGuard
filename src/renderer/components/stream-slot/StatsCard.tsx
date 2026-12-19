@@ -2,13 +2,16 @@ import React from 'react';
 import type { StreamStats } from '../../../shared/types';
 import type { T } from './format';
 
-/** Resolution, buffer and bandwidth of the main stream (Settings > Stats). */
+/** Resolution, frame rate, buffer and bandwidth of the main stream (Settings > Stats). */
 export default function StatsCard({ stats, t }: { stats: StreamStats; t: T }) {
   return (
     <div style={styles.statsCard}>
       <div style={styles.statsTitle}>{t('stats_title')}</div>
       {stats.width > 0 && stats.height > 0 && (
         <div style={styles.statRow}>{stats.width}×{stats.height}</div>
+      )}
+      {stats.fps !== undefined && (
+        <div style={styles.statRow}>{t('stats_fps').replace('{n}', String(stats.fps))}</div>
       )}
       <div style={styles.statRow}>{t('stats_buffer').replace('{n}', String(stats.bufferLength))}</div>
       <div style={styles.statRow}>{t('stats_bandwidth').replace('{n}', String(stats.bandwidth))}</div>

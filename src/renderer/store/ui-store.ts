@@ -27,6 +27,7 @@ interface UiState {
   loginFailed:    boolean;
   presets:        Preset[];
   lowLatency:       boolean;
+  catchUp:          boolean;
   savePauseState:   boolean;
   saveQualityState: boolean;
   streamQualities:  Record<string, Quality>;
@@ -58,6 +59,7 @@ interface UiState {
   setLoginFailed:         (v: boolean) => void;
   setPresets:             (presets: Preset[]) => void;
   setLowLatency:          (v: boolean) => void;
+  setCatchUp:             (v: boolean) => void;
   setSavePauseState:      (v: boolean) => void;
   setSaveQualityState:    (v: boolean) => void;
   setStreamQualities:     (q: Record<string, Quality>) => void;
@@ -92,6 +94,7 @@ export const uiStore = create<UiState>((set, get) => ({
   loginFailed:      false,
   presets:          [],
   lowLatency:       false,
+  catchUp:          true,
   savePauseState:   true,
   saveQualityState: true,
   streamQualities:  {},
@@ -121,6 +124,7 @@ export const uiStore = create<UiState>((set, get) => ({
   setLoginFailed:         (loginFailed) => set({ loginFailed }),
   setPresets:             (presets) => set({ presets }),
   setLowLatency:          (lowLatency) => set({ lowLatency }),
+  setCatchUp:             (catchUp) => set({ catchUp }),
   setSavePauseState:      (savePauseState) => set({ savePauseState }),
   setSaveQualityState:    (saveQualityState) => set({ saveQualityState }),
   setStreamQualities:     (streamQualities) => set({ streamQualities }),
