@@ -80,6 +80,14 @@ export default function App() {
       }
     });
 
+    // Settings > About: pulled too, since the PREFS_INIT / STREAMLINK_STATUS pushes may have come
+    // before this subscribed (or before a renderer reload). Main answers in order with its pushes,
+    // so a status in the reply is never older than one already received.
+    window.electronAPI.getAppInfo().then((info) => {
+      if (info?.appVersion) uiStore.getState().setAppVersion(info.appVersion);
+      if (info?.streamlinkStatus) uiStore.getState().setStreamlinkStatus(info.streamlinkStatus);
+    }).catch((err: unknown) => { console.error('[app-info] fetch failed:', err); });
+
     // Pull session instead of waiting for push event (avoids timing race)
     window.electronAPI.loadSession().then((session) => {
       if (session) {
@@ -311,6 +319,8 @@ export default function App() {
         case '-': case '_': if (tile !== null) changeVolume(tile, -VOLUME_STEP); break;
         case 'A':
           // For the focused empty tile, else the first empty one; with none, the panel offers more tiles.
+          // The panel focuses its Channel field at once: keep this keystroke's "a" out of it.
+          e.preventDefault();
           openAddStreams(addTarget(focused));
           break;
         case 'Z':

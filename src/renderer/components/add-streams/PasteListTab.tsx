@@ -56,50 +56,54 @@ export default function PasteListTab({ onDone }: Props) {
 
   return (
     <>
-      <div style={styles.field}>
-        <label htmlFor="add-streams-list" style={styles.label}>{t('modal_streamsLabel')}</label>
-        <textarea
-          id="add-streams-list"
-          data-autofocus
-          style={styles.textarea}
-          placeholder={'nuke73\nhttps://www.twitch.tv/negativ4k\nknjazevdesu'}
-          value={text}
-          aria-invalid={invalid.length > 0 || tooMany}
-          aria-describedby="add-streams-list-hint"
-          onChange={e => setText(e.target.value)}
-          rows={8}
-        />
-        <Hint as="span" id="add-streams-list-hint" style={tooMany ? styles.error : undefined}>{countHint()}</Hint>
-        {invalid.length > 0 && (
-          <span role="alert" style={styles.error}>
-            {plural('addStreams_errorLines', invalid.length).replace('{lines}', invalid.join(', '))}
+      <div style={styles.panelBody}>
+        <div style={styles.field}>
+          <label htmlFor="add-streams-list" style={styles.label}>{t('modal_streamsLabel')}</label>
+          <textarea
+            id="add-streams-list"
+            data-autofocus
+            style={styles.textarea}
+            placeholder={'nuke73\nhttps://www.twitch.tv/negativ4k\nknjazevdesu'}
+            value={text}
+            aria-invalid={invalid.length > 0 || tooMany}
+            aria-describedby="add-streams-list-hint"
+            onChange={e => setText(e.target.value)}
+            rows={8}
+          />
+          <Hint as="span" id="add-streams-list-hint" style={tooMany ? styles.error : undefined}>{countHint()}</Hint>
+          {invalid.length > 0 && (
+            <span role="alert" style={styles.error}>
+              {plural('addStreams_errorLines', invalid.length).replace('{lines}', invalid.join(', '))}
+            </span>
+          )}
+        </div>
+
+        <div style={styles.field}>
+          <label htmlFor="add-streams-list-name" style={styles.label}>{t('addStreams_listName')}</label>
+          <input
+            id="add-streams-list-name"
+            style={styles.input}
+            placeholder={t('modal_presetNamePlaceholder')}
+            value={name}
+            onChange={e => setName(e.target.value)}
+          />
+        </div>
+
+        <label style={styles.checkRow}>
+          <input type="checkbox" checked={trimExtra} onChange={e => setTrimExtra(e.target.checked)} style={styles.checkbox} />
+          <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <span style={styles.checkLabel}>{t('modal_trimExtra')}</span>
+            <Hint as="span">{t('modal_trimExtraHint')}</Hint>
           </span>
-        )}
+        </label>
       </div>
 
-      <div style={styles.field}>
-        <label htmlFor="add-streams-list-name" style={styles.label}>{t('addStreams_listName')}</label>
-        <input
-          id="add-streams-list-name"
-          style={styles.input}
-          placeholder={t('modal_presetNamePlaceholder')}
-          value={name}
-          onChange={e => setName(e.target.value)}
-        />
-      </div>
-
-      <label style={styles.checkRow}>
-        <input type="checkbox" checked={trimExtra} onChange={e => setTrimExtra(e.target.checked)} style={styles.checkbox} />
-        <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={styles.checkLabel}>{t('modal_trimExtra')}</span>
-          <Hint as="span">{t('modal_trimExtraHint')}</Hint>
-        </span>
-      </label>
-
-      <div style={styles.actions}>
-        <Button variant="primary" disabled={!canLoad} onClick={load}>
-          {trimmedName ? t('addStreams_saveLoad') : t('addStreams_load')}
-        </Button>
+      <div style={styles.panelFooter} data-testid="add-streams-footer">
+        <div style={styles.actions}>
+          <Button variant="primary" disabled={!canLoad} onClick={load}>
+            {trimmedName ? t('addStreams_saveLoad') : t('addStreams_load')}
+          </Button>
+        </div>
       </div>
     </>
   );

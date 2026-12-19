@@ -61,6 +61,7 @@ beforeEach(() => {
 
   // Default resolved values so effects don't throw
   mockElectronAPI.getAuth.mockResolvedValue(null);
+  mockElectronAPI.getAppInfo.mockResolvedValue({ appVersion: '', streamlinkStatus: null });
   // Return a session with one stream so the first-run Add streams panel does NOT open;
   // keyboard shortcut tests rely on it being closed after render.
   mockElectronAPI.loadSession.mockResolvedValue({
@@ -355,6 +356,29 @@ describe('App', () => {
   it('registers onStreamStatus listener during mount', async () => {
     await act(async () => { render(<App />); });
     expect(mockElectronAPI.onStreamStatus).toHaveBeenCalled();
+  });
+
+  it('pulls the app version and streamlink status on mount (Settings > About)', async () => {
+    mockElectronAPI.getAppInfo.mockResolvedValue({ appVersion: '1.2.1', streamlinkStatus: { available: true, version: '7.1.0' } });
+    await act(async () => { render(<App />); });
+    expect(mockElectronAPI.getAppInfo).toHaveBeenCalledTimes(1);
+    expect(uiStore.getState().appVersion).toBe('1.2.1');
+    expect(uiStore.getState().streamlinkStatus).toEqual({ available: true, version: '7.1.0' });
+  });
+
+  it('an empty pull keeps what the pushes already set', async () => {
+    uiStore.setState({ streamlinkStatus: { available: false, checking: true }, appVersion: '1.0.0' });
+    await act(async () => { render(<App />); });
+    expect(uiStore.getState().streamlinkStatus).toEqual({ available: false, checking: true });
+    expect(uiStore.getState().appVersion).toBe('1.0.0');
+  });
+
+  it('logs a failed app info pull', async () => {
+    const err = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockElectronAPI.getAppInfo.mockRejectedValue(new Error('boom'));
+    await act(async () => { render(<App />); });
+    expect(err).toHaveBeenCalledWith('[app-info] fetch failed:', expect.any(Error));
+    err.mockRestore();
   });
 
   it('registers onPrefsInit listener during mount', async () => {
@@ -1332,6 +1356,20 @@ describe('App keyboard tile selection', () => {
     act(() => { tileElement(3)?.focus(); });
     press('A');
     expect(uiStore.getState().addStreams?.slot).toBe(3);
+  });
+
+  it('A prevents its default, so its "a" never lands in the panel\'s focused Channel field', async () => {
+    await renderWithTiles(4);
+    act(() => { streamsStore.getState().removeSlot(2); });
+    let event!: KeyboardEvent;
+    act(() => {
+      event = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
+      window.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+    const input = screen.getByRole('textbox', { name: 'Channel name or Twitch link' });
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue('');
   });
 
   it('clicking an empty tile opens Add stream; adding keeps the main tile and closing the backdrop works', async () => {

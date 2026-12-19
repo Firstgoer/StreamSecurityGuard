@@ -48,6 +48,7 @@ export const IPC = {
   // Renderer → Main (update)
   INSTALL_UPDATE:     'update:install',
   STREAMLINK_RECHECK: 'streamlink:recheck', // look for streamlink again; resolves true when found
+  APP_INFO_GET:       'app:info-get',       // AppInfo: app version + streamlink's last status (or null)
 
   // Main → Renderer (one-way push)
   STREAMLINK_STATUS:  'streamlink:status',

@@ -37,6 +37,7 @@ export const mockElectronAPI: jest.Mocked<ElectronAPI> = {
   savePreset:              jest.fn(),
   deletePreset:            jest.fn(),
   getAuth:                 jest.fn().mockResolvedValue(null),
+  getAppInfo:              jest.fn().mockResolvedValue({ appVersion: '', streamlinkStatus: null }),
   login:                   jest.fn(),
   cancelLogin:             jest.fn(),
   logout:                  jest.fn(),

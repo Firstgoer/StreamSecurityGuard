@@ -61,6 +61,7 @@ describe('StreamlinkResolver.resolve() — non-win32', () => {
     const ui = makeUi();
     const resolver = new StreamlinkResolver('/tmp/userData', ui as any);
 
+    expect(resolver.status).toBeNull();
     const result = await resolver.resolve();
 
     expect(result).toBe('streamlink');
@@ -69,6 +70,8 @@ describe('StreamlinkResolver.resolve() — non-win32', () => {
       IPC.STREAMLINK_STATUS,
       expect.objectContaining({ available: true, version: '6.5.0' })
     );
+    // Kept for the UI to pull on load (APP_INFO_GET).
+    expect(resolver.status).toEqual({ available: true, version: '6.5.0' });
   });
 
   it('returns "streamlink" and sends available:false when not found in PATH on non-win32', async () => {

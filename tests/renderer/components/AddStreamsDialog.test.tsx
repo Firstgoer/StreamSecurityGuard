@@ -29,6 +29,14 @@ function open(slotIdx: number | null = null, tab: AddStreamsTab = 'channel') {
   return render(<AddStreamsDialog />);
 }
 
+/** The element's nearest ancestor (up to the dialog) that scrolls, or null. */
+function scroller(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p && p.getAttribute('role') !== 'dialog'; p = p.parentElement) {
+    if (p.style.overflowY === 'auto') return p;
+  }
+  return null;
+}
+
 const LIVE = [
   { login: 'alpha', title: 'Alpha stream', viewers: 12_345, game: 'Chess' },
   { login: 'beta', title: 'Beta stream', viewers: 1, game: '' },
@@ -69,9 +77,23 @@ describe('AddStreamsDialog — tabs and focus', () => {
   it('is sized as a centred dialog with its own scroll, not the whole window', () => {
     // jsdom drops min() from inline styles, so check the style objects.
     expect(modalBoxStyle(ADD_STREAMS_SIZE)).toMatchObject({ width: 'min(520px, calc(100vw - 32px))', maxHeight: 'min(640px, calc(100vh - 32px))' });
-    expect(styles.panel).toMatchObject({ overflowY: 'auto', minHeight: 0 });
+    // The tab panel itself does not scroll: its body does, and the action row stays pinned under it.
+    expect(styles.panel).toMatchObject({ minHeight: 0, display: 'flex', flexDirection: 'column' });
+    expect(styles.panel.overflowY).toBeUndefined();
+    expect(styles.panelBody).toMatchObject({ overflowY: 'auto', minHeight: 0, flex: '1 1 auto' });
+    expect(styles.panelFooter).toMatchObject({ flexShrink: 0 });
+    expect(styles.panelFooter.overflowY).toBeUndefined();
     open();
-    expect(screen.getByRole('tabpanel').style.overflowY).toBe('auto');
+    expect(screen.getByRole('tabpanel').style.overflowY).toBe('');
+    expect((screen.getByRole('tabpanel').firstElementChild as HTMLElement).style.overflowY).toBe('auto');
+  });
+
+  it('Paste list: the Load button sits in the pinned footer, outside the scrolling area', () => {
+    open(null, 'paste');
+    const load = screen.getByRole('button', { name: 'Load' });
+    expect(scroller(load)).toBeNull();
+    expect(load.closest('[data-testid="add-streams-footer"]')).not.toBeNull();
+    expect(scroller(screen.getByRole('textbox', { name: 'List name (optional)' }))).not.toBeNull();
   });
 
   it('switches tabs by click and by arrow keys, Home and End, keeping typed text', () => {
@@ -207,8 +229,11 @@ describe('AddStreamsDialog — Channel tab', () => {
     type('newch');
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(screen.getByRole('status')).toHaveTextContent('No free tiles.');
+    expect(scroller(screen.getByRole('status'))).toBeNull();
+    expect(screen.getByRole('status').closest('[data-testid="add-streams-footer"]')).not.toBeNull();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add 1 more tile' })); });
     expect(layoutStore.getState().slotCount).toBe(3);
+    expect(document.querySelector('#add-streams-panel-channel [data-testid="add-streams-footer"]')).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add' })));
     expect(screen.queryByRole('status')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
@@ -313,6 +338,25 @@ describe('AddStreamsDialog — Following live tab', () => {
     await waitFor(() => expect(document.activeElement).toBe(add));
     fireEvent.click(add);
     expect(mockElectronAPI.addStream).toHaveBeenCalledTimes(3);
+  });
+
+  it('a long list scrolls on its own; the grow notice and Add button stay pinned below it', async () => {
+    const many = Array.from({ length: 14 }, (_, i) => ({ login: `ch${i}`, title: '', viewers: 10, game: 'Just Chatting' }));
+    mockElectronAPI.getFollowing.mockResolvedValue({ live: many, offline: [] });
+    setTiles(['xqc']);
+    open(null, 'following');
+    await screen.findByText('ch13');
+    fireEvent.click(screen.getByRole('checkbox', { name: /ch0/ }));
+    const list = scroller(screen.getByRole('checkbox', { name: /ch13/ }));
+    expect(list).not.toBeNull();
+    const add = screen.getByRole('button', { name: 'Add 1 stream' });
+    const notice = screen.getByRole('status');
+    expect(notice).toHaveTextContent('No free tiles.');
+    for (const el of [add, notice]) {
+      expect(scroller(el)).toBeNull();
+      expect(list!.contains(el)).toBe(false);
+      expect(el.closest('[data-testid="add-streams-footer"]')).not.toBeNull();
+    }
   });
 
   it('pluralises the free-tile notice in Russian', async () => {

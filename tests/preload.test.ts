@@ -52,3 +52,12 @@ describe('preload push events', () => {
     expect(cb).toHaveBeenCalledWith({ audioMode: 'multi' }, [], {}, '1.0.0', true);
   });
 });
+
+describe('preload invokes', () => {
+  it('getAppInfo pulls the app version and streamlink status from main', async () => {
+    const info = { appVersion: '1.2.1', streamlinkStatus: null };
+    (ipcRenderer.invoke as jest.Mock).mockResolvedValueOnce(info);
+    await expect(api.getAppInfo()).resolves.toBe(info);
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.APP_INFO_GET);
+  });
+});

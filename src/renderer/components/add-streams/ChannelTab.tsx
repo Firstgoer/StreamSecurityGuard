@@ -36,7 +36,7 @@ export default function ChannelTab({ slot, onDone }: Props) {
 
   return (
     <>
-      <div style={styles.field}>
+      <div style={{ ...styles.panelBody, ...styles.field }}>
         <label htmlFor="add-streams-channel" style={styles.label}>{t('addStreams_channelLabel')}</label>
         <div style={styles.row}>
           <input
@@ -54,7 +54,12 @@ export default function ChannelTab({ slot, onDone }: Props) {
         </div>
         {error && <div id="add-streams-channel-error" role="alert" style={styles.error}>{error}</div>}
       </div>
-      {needTile && <GrowTilesNotice wanted={1} free={free} onGrown={() => addRef.current?.focus()} />}
+      {/* Pinned under the field like the other tabs' action rows; gone once a tile is free. */}
+      {needTile && free < 1 && (
+        <div style={styles.panelFooter} data-testid="add-streams-footer">
+          <GrowTilesNotice wanted={1} free={free} onGrown={() => addRef.current?.focus()} />
+        </div>
+      )}
     </>
   );
 }

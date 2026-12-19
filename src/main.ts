@@ -115,7 +115,7 @@ function createWindow() {
     if (updateDownloaded) autoUpdater.quitAndInstall(true, true);
     else { app.relaunch(); app.quit(); }
   };
-  registerIpcHandlers(uiShell.webContents, wcm, slm, store, twitch, chat, restartApp);
+  registerIpcHandlers(uiShell.webContents, wcm, slm, store, twitch, chat, restartApp, () => resolver.status);
   if (!smokeTest) chat.init(); // installs 7TV from the Chrome Web Store (network)
 
   if (smokeTest) {

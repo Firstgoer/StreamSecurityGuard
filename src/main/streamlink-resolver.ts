@@ -35,6 +35,8 @@ export class StreamlinkResolver {
   private readonly cacheDir: string;
   private readonly ui: WebContents;
   public streamlinkVersion: string | null = null;
+  /** The last status pushed to the UI (null before the first), for the UI to pull on load. */
+  public status: StreamlinkStatus | null = null;
   // True when the binary is the copy this app downloaded (Windows), so the app may replace it.
   // A streamlink the user installed themselves (on PATH) is never touched.
   private managed = false;
@@ -123,6 +125,7 @@ export class StreamlinkResolver {
   }
 
   private push(status: StreamlinkStatus): void {
+    this.status = status;
     try { this.ui.send(IPC.STREAMLINK_STATUS, status); } catch { /* renderer may not be ready */ }
   }
 

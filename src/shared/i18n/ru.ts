@@ -75,7 +75,11 @@ export const ru: LocaleTranslations = {
   settings_playback: 'Воспроизведение',
   settings_defaultQuality: 'Качество по умолчанию',
   settings_qualityMemory: 'Сохранённое качество',
-  settings_saved: 'Сохранено: {n}',
+  // Short, so the count and "Очистить всё" fit beside the label in the 300 px drawer.
+  settings_saved_one: '{n} стрим',
+  settings_saved_few: '{n} стрима',
+  settings_saved_many: '{n} стримов',
+  settings_saved_other: '{n} стрима',
   settings_clearAll: 'Очистить всё',
   settings_audioMulti: 'Мульти',
   settings_audioSingle: 'Соло',

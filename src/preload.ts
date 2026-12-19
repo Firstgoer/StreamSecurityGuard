@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IPC } from './shared/ipc-channels';
 import type {
   SlotBounds, Quality, AudioMode, Session, Preset, Preferences, DeviceCodeInfo, PublicAuth,
-  StreamlinkStatus, FollowingResult, AvailableUpdates, StreamStats, StreamInfo, ChatUpdateArgs, StreamErrorReason,
+  StreamlinkStatus, AppInfo, FollowingResult, AvailableUpdates, StreamStats, StreamInfo, ChatUpdateArgs, StreamErrorReason,
 } from './shared/types';
 
 /** Unsubscribes a push-event listener added by one of the `on*` functions below. */
@@ -77,6 +77,8 @@ const electronApi = {
 
   // Auth
   getAuth:      () => ipcRenderer.invoke(IPC.AUTH_GET),
+  // App version and streamlink's status, pulled on mount (the pushes may have come before).
+  getAppInfo:   (): Promise<AppInfo> => ipcRenderer.invoke(IPC.APP_INFO_GET),
   login:        (): Promise<DeviceCodeInfo | null> => ipcRenderer.invoke(IPC.AUTH_LOGIN),
   cancelLogin:  () => ipcRenderer.invoke(IPC.AUTH_LOGIN_CANCEL),
   logout:       () => ipcRenderer.invoke(IPC.AUTH_LOGOUT),

@@ -5,7 +5,7 @@ import { audioStore } from '../store/audio-store';
 import { layoutStore } from '../store/layout-store';
 import { streamsStore } from '../store/streams-store';
 import { QUALITIES, Quality, AudioMode, Preset } from '../../shared/types';
-import { useTranslation } from '../hooks/useTranslation';
+import { usePlural, useTranslation } from '../hooks/useTranslation';
 import { applySlotsAndStreams } from '../actions/apply-preset';
 import { syncAllMutes } from '../actions/audio';
 import { displayQuality } from '../display-quality';
@@ -17,7 +17,7 @@ declare const window: Window & { electronAPI: ElectronAPI };
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 28 }}>
-      <span style={{ flex: 1, color: color.textSecondary, fontSize: fontSize.md }}>{label}</span>
+      <span style={{ flex: 1, minWidth: 0, color: color.textSecondary, fontSize: fontSize.md }}>{label}</span>
       {children}
     </div>
   );
@@ -25,6 +25,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 export default function SettingsPanel() {
   const t = useTranslation();
+  const plural = usePlural();
   const { setSettingsOpen, auth, setAuth, presets, setPresets, lowLatency, setLowLatency,
           savePauseState, setSavePauseState, saveQualityState, setSaveQualityState,
           streamQualities, clearStreamQualities: clearLocalQualities,
@@ -251,8 +252,9 @@ export default function SettingsPanel() {
             </Row>
             <div>
               <Row label={t('settings_qualityMemory')}>
-                <Hint as="span">{t('settings_saved').replace('{n}', String(qualityCount))}</Hint>
-                <Button variant="quiet" size="sm" onClick={handleClearStreamQualities} disabled={qualityCount === 0}>{t('settings_clearAll')}</Button>
+                {/* The label may wrap; the count and the button never do. */}
+                <Hint as="span" style={styles.noWrap}>{plural('settings_saved', qualityCount).replace('{n}', String(qualityCount))}</Hint>
+                <Button variant="quiet" size="sm" style={styles.noWrap} onClick={handleClearStreamQualities} disabled={qualityCount === 0}>{t('settings_clearAll')}</Button>
               </Row>
               <Hint style={styles.hintBelow}>{t('settings_clearQualitiesHint')}</Hint>
             </div>
@@ -427,6 +429,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   section: { padding: '12px 18px', borderBottom: `1px solid ${color.divider}` },
   rows: { display: 'flex', flexDirection: 'column', gap: 8 },
+  noWrap: { whiteSpace: 'nowrap', flexShrink: 0 },
   select: { background: color.surface, border: `1px solid ${color.border}`, color: color.textSecondary, borderRadius: radius.md, padding: '4px 8px', fontSize: fontSize.sm },
   input: { background: color.surface, border: `1px solid ${color.border}`, color: color.white, borderRadius: radius.md, padding: '6px 10px', fontSize: fontSize.md },
   // Twitch's own purple for the Twitch login buttons.

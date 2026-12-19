@@ -419,6 +419,25 @@ describe('SettingsPanel', () => {
     });
   });
 
+  it('saved-quality row: the count and Clear all never wrap (the label may); counted per locale', () => {
+    uiStore.setState({ streamQualities: { xqc: '720p60' as const } });
+    const { unmount } = render(<SettingsPanel />);
+    const count = screen.getByText('1 saved');
+    const clear = screen.getByRole('button', { name: 'Clear all' });
+    for (const el of [count, clear]) {
+      expect(el.style.whiteSpace).toBe('nowrap');
+      expect(el.style.flexShrink).toBe('0');
+    }
+    expect(screen.getByText('Saved quality').style.minWidth).toBe('0');
+    unmount();
+
+    // Russian: a short counted string instead of "Сохранено: N", so the row fits the 300 px drawer.
+    uiStore.setState({ locale: 'ru', streamQualities: { a: 'best' as const, b: 'best' as const, c: 'best' as const, d: 'best' as const, e: 'best' as const } });
+    render(<SettingsPanel />);
+    expect(screen.getByText('5 стримов').style.whiteSpace).toBe('nowrap');
+    expect(screen.getByRole('button', { name: 'Очистить всё' }).style.whiteSpace).toBe('nowrap');
+  });
+
   it('clear all forgets saved qualities but never restarts playing streams', async () => {
     const user = userEvent.setup();
     uiStore.setState({ streamQualities: { xqc: '720p60' as const }, defaultQuality: '360p' });
