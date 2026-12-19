@@ -228,7 +228,7 @@ describe('EditMode', () => {
 });
 
 describe('EditMode channel editing', () => {
-  const input = () => screen.getByRole('textbox', { name: 'Channel in tile 2' });
+  const input = () => screen.getByRole('textbox', { name: 'Channel for stream 2' });
 
   it('click the channel name, type a link, Enter: replaces only that tile at its saved quality', async () => {
     uiStore.setState({ saveQualityState: true, streamQualities: { zed: '720p60' } });
@@ -357,7 +357,7 @@ describe('EditMode text and size', () => {
     render(<EditMode />);
     expect(screen.getByText('2 слота')).toBeInTheDocument();
     expect(screen.getByText('Активных: 1 из 2')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Переместить слот 1 ниже' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Переместить место 1 ниже' })).toBeInTheDocument();
   });
 
   it('says "1 tile" in English', () => {

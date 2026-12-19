@@ -26,7 +26,7 @@ export const en = {
   edit_slotLabel: 'Tile {n}',
   edit_activeStatus: '{active} active / {total} configured',
   edit_changeChannel: 'Change channel: {channel}',
-  edit_channelInput: 'Channel in tile {n}',
+  edit_channelInput: 'Channel for stream {n}',
   edit_dragToReorder: 'Drag to reorder',
   edit_confirmRemove: 'Stop {channel} and remove its tile?',
   edit_yes: 'Yes',
