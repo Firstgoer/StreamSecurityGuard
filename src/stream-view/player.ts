@@ -3,7 +3,7 @@ import '../shared/renderer-logger';
 import Hls, { type Loader, type LoaderContext, type LoaderCallbacks, type LoaderConfiguration, type LoaderStats } from 'hls.js';
 import { HlsRecoveryPolicy } from './hls-recovery';
 import { computeDelay } from './delay';
-import { hlsConfig, catchUpRate } from './hls-config';
+import { hlsConfig, catchUpRate, nextPlaybackRate } from './hls-config';
 import { computeFps, type FrameSample } from './fps';
 import type { PlayerLoadOptions, StreamStats } from '../shared/types';
 // hls.js exports `Events` and `isSupported` as ES named exports in its .mjs
@@ -146,6 +146,20 @@ function sampleDelay() {
   if (!hls || !video) return;
   const delay = computeDelay(Date.now(), hls.playingDate, hls.liveSyncPosition, video.currentTime);
   if (delay != null) window.streamAPI.reportDelay(delay);
+  applyCatchUp();
+}
+
+/** Speed up a little while behind the target distance from live (see nextPlaybackRate). */
+function applyCatchUp() {
+  if (!hls || video.paused) return;
+  const rate = nextPlaybackRate({
+    latency: hls.latency,
+    target: hls.targetLatency,
+    forwardBuffer: hls.mainForwardBufferInfo?.len ?? 0,
+    current: video.playbackRate,
+    maxRate: catchUpRate(tuning),
+  });
+  if (video.playbackRate !== rate) video.playbackRate = rate;
 }
 
 function stopHls() {
@@ -224,10 +238,7 @@ window.streamAPI.onResume(() => {
 });
 window.streamAPI.onCatchUp((enabled) => {
   tuning.catchUp = enabled;
-  if (!hls) return;
-  // hls.js's latency controller reads this on every timeupdate, so it takes effect at once.
-  hls.config.maxLiveSyncPlaybackRate = catchUpRate(tuning);
-  // At rate 1 hls.js stops adjusting and would leave a sped-up video as it is.
+  // Takes effect at the next delay sample (every 2 s); turning it off stops a speed-up at once.
   if (!enabled && video.playbackRate > 1) video.playbackRate = 1;
 });
 window.streamAPI.onStatsEnabled((enabled) => {
