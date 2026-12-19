@@ -121,6 +121,16 @@ export interface StreamlinkStatus {
   updating?: boolean;
 }
 
+/**
+ * What Settings > About shows, pulled by the UI on mount (`APP_INFO_GET`) so a renderer reload or
+ * a push sent before it subscribed never leaves "…". `streamlinkStatus` is null until the resolver
+ * has reported anything; the `STREAMLINK_STATUS` push fills it in later.
+ */
+export interface AppInfo {
+  appVersion: string;
+  streamlinkStatus: StreamlinkStatus | null;
+}
+
 export interface UpdateInfo {
   latestVersion: string;
   releaseUrl: string;

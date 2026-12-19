@@ -43,9 +43,9 @@ export default function FollowingTab({ slot, onDone }: Props) {
     return () => { cancelled = true; };
   }, [auth]);
 
-  if (!auth) return <Hint>{t('addStreams_connectHint')}</Hint>;
-  if (live === null) return <Hint>{t('addStreams_loading')}</Hint>;
-  if (live.length === 0) return <Hint>{t('addStreams_noneLive')}</Hint>;
+  if (!auth) return <div style={styles.panelBody}><Hint>{t('addStreams_connectHint')}</Hint></div>;
+  if (live === null) return <div style={styles.panelBody}><Hint>{t('addStreams_loading')}</Hint></div>;
+  if (live.length === 0) return <div style={styles.panelBody}><Hint>{t('addStreams_noneLive')}</Hint></div>;
 
   const onScreen = new Set(slots.map(s => s.channel).filter(Boolean));
   const picked = selected.filter(ch => !onScreen.has(ch));
@@ -63,7 +63,8 @@ export default function FollowingTab({ slot, onDone }: Props) {
 
   return (
     <>
-      <div style={styles.list}>
+      {/* Only the list scrolls: the grow notice and Add button stay in view however long it is. */}
+      <div style={{ ...styles.panelBody, ...styles.list }}>
         {live.map(ch => {
           const already = onScreen.has(ch.login);
           const viewers = t(pluralKey('info_viewers', Math.min(ch.viewers, 1000), locale))
@@ -86,11 +87,13 @@ export default function FollowingTab({ slot, onDone }: Props) {
           );
         })}
       </div>
-      <GrowTilesNotice wanted={picked.length} free={free} onGrown={() => addRef.current?.focus()} />
-      <div style={styles.actions}>
-        <Button ref={addRef} variant="primary" disabled={!canAdd} onClick={add}>
-          {plural('addStreams_addCount', picked.length).replace('{n}', String(picked.length))}
-        </Button>
+      <div style={styles.panelFooter} data-testid="add-streams-footer">
+        <GrowTilesNotice wanted={picked.length} free={free} onGrown={() => addRef.current?.focus()} />
+        <div style={styles.actions}>
+          <Button ref={addRef} variant="primary" disabled={!canAdd} onClick={add}>
+            {plural('addStreams_addCount', picked.length).replace('{n}', String(picked.length))}
+          </Button>
+        </div>
       </div>
     </>
   );

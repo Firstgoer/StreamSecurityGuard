@@ -656,6 +656,29 @@ describe('registerIpcHandlers', () => {
     expect(a.exit).not.toHaveBeenCalled();
   });
 
+  test('APP_INFO_GET returns the app version and the null status when no source is given', async () => {
+    (app as unknown as { getVersion: () => string }).getVersion = jest.fn(() => '1.2.1');
+    expect(await handlers[IPC.APP_INFO_GET](ev)).toEqual({ appVersion: '1.2.1', streamlinkStatus: null });
+  });
+
+  test('APP_INFO_GET reads streamlink\'s current status on every call', async () => {
+    (app as unknown as { getVersion: () => string }).getVersion = jest.fn(() => '1.2.1');
+    let status: { available: boolean; version?: string; checking?: boolean } | null = null;
+    registerIpcHandlers(
+      mockUi as unknown as WebContents,
+      mockWcm as any, // eslint-disable-line @typescript-eslint/no-explicit-any
+      mockSlm as any, // eslint-disable-line @typescript-eslint/no-explicit-any
+      mockStore as any, // eslint-disable-line @typescript-eslint/no-explicit-any
+      mockTwitch as any, // eslint-disable-line @typescript-eslint/no-explicit-any
+      mockChat as any, // eslint-disable-line @typescript-eslint/no-explicit-any
+      jest.fn(),
+      () => status,
+    );
+    expect((await handlers[IPC.APP_INFO_GET](ev)).streamlinkStatus).toBeNull();
+    status = { available: true, version: '7.1.0' };
+    expect(await handlers[IPC.APP_INFO_GET](ev)).toEqual({ appVersion: '1.2.1', streamlinkStatus: { available: true, version: '7.1.0' } });
+  });
+
   test('RESTART_APP uses the restart function main.ts passes in', async () => {
     const restart = jest.fn();
     registerIpcHandlers(

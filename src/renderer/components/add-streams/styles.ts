@@ -1,14 +1,19 @@
 import type React from 'react';
 import { MODAL_PADDING, color, fontSize, radius } from '../ui';
 
-/** A centred dialog, never the whole window; the tab content scrolls inside it. */
+/**
+ * A centred dialog, never the whole window. Inside a tab only the content (`panelBody`) scrolls;
+ * the action row (`panelFooter`: Add button, grow notice) stays pinned at the bottom.
+ */
 export const ADD_STREAMS_SIZE = { width: 520, maxHeight: 'min(640px, calc(100vh - 32px))' };
 
 export const styles: Record<string, React.CSSProperties> = {
   tablist: { display: 'flex', gap: 4, padding: `12px ${MODAL_PADDING}px 0`, borderBottom: `1px solid ${color.divider}` },
   tab: { background: 'none', border: 'none', borderBottom: '2px solid transparent', color: color.textTertiary, cursor: 'pointer', padding: '6px 10px 8px', fontSize: fontSize.md },
   tabSelected: { color: color.textPrimary, borderBottomColor: '#6366f1' },
-  panel: { flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: MODAL_PADDING, display: 'flex', flexDirection: 'column', gap: 14 },
+  panel: { flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' },
+  panelBody: { flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: MODAL_PADDING, display: 'flex', flexDirection: 'column', gap: 14 },
+  panelFooter: { flexShrink: 0, padding: `12px ${MODAL_PADDING}px ${MODAL_PADDING}px`, borderTop: `1px solid ${color.divider}`, display: 'flex', flexDirection: 'column', gap: 10 },
   footerHint: { padding: `0 ${MODAL_PADDING}px 16px` },
   field: { display: 'flex', flexDirection: 'column', gap: 6 },
   label: { color: color.textTertiary, fontSize: fontSize.sm },

@@ -7,7 +7,7 @@ import { StreamlinkManager } from './streamlink-manager';
 import { SessionStore } from './session-store';
 import { TwitchClient } from './twitch-client';
 import { ChatManager } from './chat-manager';
-import { SlotBounds, Quality, Session, Preset, StreamStats, ChatUpdateArgs, StreamErrorReason } from '../shared/types';
+import { SlotBounds, Quality, Session, Preset, StreamStats, ChatUpdateArgs, StreamErrorReason, AppInfo, StreamlinkStatus } from '../shared/types';
 
 import { getBuffer } from './http';
 import { StreamRecovery } from './stream-recovery';
@@ -46,6 +46,8 @@ export function registerIpcHandlers(
   // bounds and the renderer's session are saved first. main.ts swaps in the updater's
   // install-and-restart when an update is already downloaded.
   restartApp: () => void = () => { app.relaunch(); app.quit(); },
+  // streamlink's last known status (StreamlinkResolver.status); null while it has reported nothing.
+  streamlinkStatus: () => StreamlinkStatus | null = () => null,
 ) {
   ipcMain.handle(IPC.UPDATE_BOUNDS, (_e, boundsMap: Record<number, SlotBounds>) => {
     wcm.updateAllBounds(boundsMap);
@@ -348,6 +350,10 @@ export function registerIpcHandlers(
     const slotIndex = wcm.getSlotByWebContentsId(event.sender.id);
     if (slotIndex !== null) sendStatus(slotIndex, status);
   });
+
+  // Settings > About pulls this on mount; the PREFS_INIT / STREAMLINK_STATUS pushes may have
+  // been sent before the UI subscribed (or before a renderer reload).
+  ipcMain.handle(IPC.APP_INFO_GET, (): AppInfo => ({ appVersion: app.getVersion(), streamlinkStatus: streamlinkStatus() }));
 
   // Only the name and avatar: the tokens never leave the main process.
   ipcMain.handle(IPC.AUTH_GET, () => toPublicAuth(store.getAuth()));
