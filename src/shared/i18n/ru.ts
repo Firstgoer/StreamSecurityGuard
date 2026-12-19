@@ -135,6 +135,7 @@ export const ru: LocaleTranslations = {
 
   // Playback stats overlay
   stats_title: 'Статистика воспроизведения',
+  stats_fps: 'Кадров/с: {n}',
   stats_buffer: 'Буфер: {n} с',
   stats_bandwidth: 'Скорость: {n} кбит/с',
 

@@ -176,7 +176,8 @@ export function registerIpcHandlers(
         // A swap, removal or newer start since: this view is no longer the slot's.
         if (streamGeneration.get(slotIndex) !== gen) return;
         starting.delete(slotIndex);
-        wcm.sendToView(slotIndex, IPC.PLAYER_LOAD, url);
+        // The player reads lowLatency for its hls.js config (stream-view/hls-config.ts).
+        wcm.sendToView(slotIndex, IPC.PLAYER_LOAD, url, { lowLatency });
       };
       if (view.webContents.isLoading()) {
         view.webContents.once('did-finish-load', send);

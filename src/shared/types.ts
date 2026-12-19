@@ -82,6 +82,14 @@ export interface StreamStats {
   bufferLength: number;
   /** Estimated bandwidth, kbps. */
   bandwidth: number;
+  /** Frames rendered per second since the previous sample; absent on the first sample after a start. */
+  fps?: number;
+}
+
+/** Sent with PLAYER_LOAD: how the player should play this stream. */
+export interface PlayerLoadOptions {
+  /** Stay close to the live edge (Settings > Low latency), read when the stream starts. */
+  lowLatency: boolean;
 }
 
 /** A live channel the user follows (Helix /streams/followed). `game` is '' when Twitch has no category. */

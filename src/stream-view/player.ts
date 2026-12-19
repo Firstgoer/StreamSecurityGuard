@@ -3,7 +3,9 @@ import '../shared/renderer-logger';
 import Hls, { type Loader, type LoaderContext, type LoaderCallbacks, type LoaderConfiguration, type LoaderStats } from 'hls.js';
 import { HlsRecoveryPolicy } from './hls-recovery';
 import { computeDelay } from './delay';
-import type { StreamStats } from '../shared/types';
+import { hlsConfig } from './hls-config';
+import { computeFps, type FrameSample } from './fps';
+import type { PlayerLoadOptions, StreamStats } from '../shared/types';
 // hls.js exports `Events` and `isSupported` as ES named exports in its .mjs
 // build, but webpack here resolves the CJS `main` (./dist/hls.js) where they
 // are not reachable that way — they come through as `undefined`. Access them
@@ -14,7 +16,7 @@ const Events = Hls.Events;
 const isSupported = () => Hls.isSupported();
 
 interface StreamAPI {
-  onLoad:   (cb: (url: string) => void) => void;
+  onLoad:   (cb: (url: string, options: PlayerLoadOptions) => void) => void;
   onMute:   (cb: (muted: boolean) => void) => void;
   onPause:  (cb: () => void) => void;
   onResume: (cb: () => void) => void;
@@ -107,6 +109,8 @@ let delayInterval: ReturnType<typeof setInterval> | null = null;
 let statsInterval: ReturnType<typeof setInterval> | null = null;
 // Paused by main (the user or edit mode): a recovered player must not start playing by itself.
 let pausedByMain = false;
+// The previous frame-counter reading, for fps; null right after a (re)start.
+let lastFrames: FrameSample | null = null;
 
 /** After hls.js recovered from a fatal error, play again once media is ready (unless paused). */
 function playWhenReady() {
@@ -128,7 +132,11 @@ function sampleStats() {
   // visible stutter.
   const bufferLength = Math.round((hls.mainForwardBufferInfo?.len ?? 0) * 10) / 10;
   const bandwidth = Math.round(hls.bandwidthEstimate / 1000); // kbps
-  window.streamAPI.reportStats({ width, height, bufferLength, bandwidth });
+  // Frames actually rendered since the last sample (totalVideoFrames counts presented frames).
+  const sample = { frames: video.getVideoPlaybackQuality().totalVideoFrames, at: performance.now() };
+  const fps = computeFps(lastFrames, sample);
+  lastFrames = sample;
+  window.streamAPI.reportStats({ width, height, bufferLength, bandwidth, ...(fps === undefined ? {} : { fps }) });
 }
 
 function sampleDelay() {
@@ -141,18 +149,19 @@ function stopHls() {
   if (delayInterval) { clearInterval(delayInterval); delayInterval = null; }
   if (statsInterval) { clearInterval(statsInterval); statsInterval = null; }
   if (hls) { hls.destroy(); hls = null; }
+  lastFrames = null;
   video.src = '';
   document.body.classList.remove('offline');
 }
 
-function loadUrl(url: string) {
+function loadUrl(url: string, options?: PlayerLoadOptions) {
   stopHls();
   video.style.filter = '';
   window.streamAPI.reportStatus('loading');
   console.log('[player] loading');
 
   if (isSupported()) {
-    hls = new Hls({ enableWorker: false, loader: IpcLoader });
+    hls = new Hls(hlsConfig(options?.lowLatency ?? false, IpcLoader));
 
     // Register listeners BEFORE loadSource/attachMedia so we don't miss
     // events fired during the bootstrap chain.
@@ -211,7 +220,7 @@ window.streamAPI.onResume(() => {
 });
 window.streamAPI.onStatsEnabled((enabled) => {
   if (enabled) {
-    if (!statsInterval) statsInterval = setInterval(sampleStats, 2000);
+    if (!statsInterval) { lastFrames = null; statsInterval = setInterval(sampleStats, 2000); }
   } else {
     if (statsInterval) { clearInterval(statsInterval); statsInterval = null; }
   }

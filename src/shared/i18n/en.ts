@@ -124,6 +124,7 @@ export const en = {
 
   // Playback stats overlay
   stats_title: 'Playback stats',
+  stats_fps: 'FPS: {n}',
   stats_buffer: 'Buffer: {n}s',
   stats_bandwidth: 'BW: {n} kbps',
 

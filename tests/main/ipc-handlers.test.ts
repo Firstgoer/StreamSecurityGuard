@@ -148,13 +148,24 @@ describe('registerIpcHandlers', () => {
     expect(mockWcm.destroyView).toHaveBeenCalledWith(0);
     expect(mockWcm.createView).toHaveBeenCalledWith(0);
     expect(mockUi.send).toHaveBeenCalledWith(IPC.STREAM_STATUS, 0, 'loading');
-    expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8');
+    expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8', { lowLatency: false });
   });
 
   test('ADD_STREAM passes lowLatency from preferences to getHlsUrl', async () => {
     mockStore.getPreferences.mockReturnValue({ lowLatency: true });
     await handlers[IPC.ADD_STREAM](ev, 0, 'channel', 'best');
     expect(mockSlm.getHlsUrl).toHaveBeenCalledWith('channel', 'best', true, 0);
+  });
+
+  test('PLAYER_LOAD tells the player the low-latency setting read at start time', async () => {
+    mockStore.getPreferences.mockReturnValue({ lowLatency: true });
+    await handlers[IPC.ADD_STREAM](ev, 0, 'channel', 'best');
+    expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8', { lowLatency: true });
+    // Turned off later: the next refresh plays without it.
+    mockStore.getPreferences.mockReturnValue({ lowLatency: false });
+    (mockWcm.sendToView as jest.Mock).mockClear();
+    await handlers[IPC.REFRESH_STREAM](ev, 0, 'channel', 'best');
+    expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8', { lowLatency: false });
   });
 
   test('ADD_STREAM STREAM_OFFLINE sends offline status', async () => {
@@ -245,12 +256,12 @@ describe('registerIpcHandlers', () => {
 
   test('REFRESH_STREAM calls startStream', async () => {
     await handlers[IPC.REFRESH_STREAM](ev, 0, 'xqc', 'best');
-    expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8');
+    expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8', { lowLatency: false });
   });
 
   test('SET_QUALITY calls startStream', async () => {
     await handlers[IPC.SET_QUALITY](ev, 0, 'xqc', '720p60');
-    expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8');
+    expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8', { lowLatency: false });
   });
 
   test('SET_PAUSED with paused=true sends PLAYER_PAUSE', async () => {
@@ -376,7 +387,7 @@ describe('registerIpcHandlers', () => {
       await pending;
       await flush();
       expect(mockWcm.sendToView).not.toHaveBeenCalledWith(expect.anything(), IPC.PLAYER_LOAD, 'https://example.com/old.m3u8');
-      expect(mockWcm.sendToView).toHaveBeenCalledWith(1, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8');
+      expect(mockWcm.sendToView).toHaveBeenCalledWith(1, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8', { lowLatency: false });
     });
 
     test('a player page still loading is restarted too; its old load never goes out', async () => {
@@ -388,7 +399,7 @@ describe('registerIpcHandlers', () => {
       await flush();
       onLoaded();
       expect(mockWcm.sendToView).not.toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, expect.anything());
-      expect(mockWcm.sendToView).toHaveBeenCalledWith(3, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8');
+      expect(mockWcm.sendToView).toHaveBeenCalledWith(3, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8', { lowLatency: false });
     });
 
     describe('with timers', () => {
@@ -875,7 +886,7 @@ describe('registerIpcHandlers', () => {
       jest.advanceTimersByTime(10_000);
       await flush();
       expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(1);
-      expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8');
+      expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8', { lowLatency: false });
       // No longer user-paused: leaving edit mode resumes it like any other slot.
       await handlers[IPC.ENTER_EDIT_MODE](ev);
       await handlers[IPC.EXIT_EDIT_MODE](ev);
@@ -934,7 +945,7 @@ describe('registerIpcHandlers', () => {
         jest.advanceTimersByTime(1);
         await flush();
         expect(mockSlm.getHlsUrl).toHaveBeenCalledTimes(2);
-        expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8');
+        expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8', { lowLatency: false });
       });
 
       test('resume, refresh, removal and a slot-count cut stop the checks', async () => {

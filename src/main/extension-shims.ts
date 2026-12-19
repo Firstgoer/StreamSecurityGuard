@@ -10,6 +10,7 @@ export const EXTENSION_SHIM_ID = 'ssg-extension-shims';
 // code 15"). 7TV >= 1.12 calls permissions.onAdded at startup, which broke chat.
 // The stub reports "nothing granted", so optional features (7TV's X/Twitter integration)
 // stay off while the rest of the extension starts normally.
+// It also makes scripting.registerContentScripts tolerate ids registered by an earlier start.
 //
 // Written as plain JS to disk at runtime (sandboxed preloads may only require('electron')),
 // so it needs no extra webpack entry.
@@ -31,6 +32,39 @@ contextBridge.executeInMainWorld({
         request: async () => false,
         remove: async () => false,
       };
+    }
+    // 7TV registers its content scripts (e.g. 'seventv-youtube') on every worker start, but the
+    // registration persists in the session, so every start after the first rejected with
+    // "Duplicate script ID". Ids that are already registered are updated instead; the rest are
+    // registered as before, and any other error still rejects. Callback-style calls and
+    // workers missing any of these APIs are left alone.
+    for (const api of [self.chrome, self.browser]) {
+      const scripting = api && api.scripting;
+      if (!scripting || scripting.__ssgDedup) continue;
+      const { registerContentScripts, getRegisteredContentScripts, updateContentScripts, unregisterContentScripts } = scripting;
+      if (typeof registerContentScripts !== 'function' || typeof getRegisteredContentScripts !== 'function') continue;
+      if (typeof updateContentScripts !== 'function' && typeof unregisterContentScripts !== 'function') continue;
+      const register = registerContentScripts.bind(scripting);
+      scripting.registerContentScripts = async function (scripts, ...rest) {
+        if (!Array.isArray(scripts) || rest.some(a => typeof a === 'function')) return register(scripts, ...rest);
+        const ids = scripts.map(s => s && s.id).filter(id => typeof id === 'string');
+        let registered = [];
+        if (ids.length) {
+          try { registered = (await getRegisteredContentScripts.call(scripting, { ids })) || []; } catch { registered = []; }
+        }
+        const known = new Set(registered.map(s => s && s.id));
+        const again = scripts.filter(s => s && known.has(s.id));
+        if (!again.length) return register(scripts);
+        if (typeof updateContentScripts === 'function') {
+          await updateContentScripts.call(scripting, again);
+          const fresh = scripts.filter(s => !(s && known.has(s.id)));
+          if (fresh.length) await register(fresh);
+          return;
+        }
+        await unregisterContentScripts.call(scripting, { ids: again.map(s => s.id) });
+        await register(scripts);
+      };
+      Object.defineProperty(scripting, '__ssgDedup', { value: true });
     }
   },
 });
