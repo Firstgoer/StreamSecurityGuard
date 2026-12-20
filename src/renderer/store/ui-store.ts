@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { AvailableUpdates, CHAT_PANEL_WIDTH, DeviceCodeInfo, Preset, PublicAuth, Quality, StreamlinkStatus, UpdateCheckResult } from '../../shared/types';
+import { AvailableUpdates, CHAT_PANEL_WIDTH, DeviceCodeInfo, MinAutoQuality, Preset, PublicAuth, Quality, StreamlinkStatus, UpdateCheckResult } from '../../shared/types';
 
 /** Settings > About's manual update check: running, or its last result. */
 export type ManualUpdateCheck = { status: 'checking' } | { status: 'done'; result: UpdateCheckResult };
@@ -37,6 +37,7 @@ interface UiState {
   presets:        Preset[];
   lowLatency:       boolean;
   catchUp:          boolean;
+  minAutoQuality:   MinAutoQuality;
   savePauseState:   boolean;
   saveQualityState: boolean;
   streamQualities:  Record<string, Quality>;
@@ -80,6 +81,7 @@ interface UiState {
   setPresets:             (presets: Preset[]) => void;
   setLowLatency:          (v: boolean) => void;
   setCatchUp:             (v: boolean) => void;
+  setMinAutoQuality:      (v: MinAutoQuality) => void;
   setSavePauseState:      (v: boolean) => void;
   setSaveQualityState:    (v: boolean) => void;
   setStreamQualities:     (q: Record<string, Quality>) => void;
@@ -126,6 +128,7 @@ export const uiStore = create<UiState>((set, get) => ({
   presets:          [],
   lowLatency:       false,
   catchUp:          true,
+  minAutoQuality:   'any',
   savePauseState:   true,
   saveQualityState: true,
   streamQualities:  {},
@@ -163,6 +166,7 @@ export const uiStore = create<UiState>((set, get) => ({
   setPresets:             (presets) => set({ presets }),
   setLowLatency:          (lowLatency) => set({ lowLatency }),
   setCatchUp:             (catchUp) => set({ catchUp }),
+  setMinAutoQuality:      (minAutoQuality) => set({ minAutoQuality }),
   setSavePauseState:      (savePauseState) => set({ savePauseState }),
   setSaveQualityState:    (saveQualityState) => set({ saveQualityState }),
   setStreamQualities:     (streamQualities) => set({ streamQualities }),

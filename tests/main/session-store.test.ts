@@ -152,6 +152,14 @@ describe('SessionStore', () => {
     expect(store.getPreferences().lowLatency).toBe(false);
   });
 
+  it('minAutoQuality is unset by default and setMinAutoQuality persists it', () => {
+    const store = setupStore();
+    expect(store.getPreferences().minAutoQuality).toBeUndefined();
+    store.setMinAutoQuality('480p');
+    expect(store.getPreferences().minAutoQuality).toBe('480p');
+    expect(store.getPreferences().catchUp).toBe(true);
+  });
+
   it('setLowLatency persists to preferences', () => {
     const store = setupStore();
     store.setLowLatency(true);

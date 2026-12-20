@@ -8,6 +8,13 @@ export type NamedQuality = `${number}p` | `${number}p${number}`;
  * - a NamedQuality: that rendition pinned; a channel without it plays the nearest lower one.
  */
 export type Quality = 'auto' | 'match' | 'best' | 'worst' | NamedQuality;
+/**
+ * The lowest rendition Auto / Match tile size may pick (Settings > Lowest auto quality): 'any'
+ * leaves it to the tile size and bandwidth; a height ('480p') keeps small tiles at least that sharp,
+ * so a tile that becomes main does not start from a blurry picture.
+ */
+export type MinAutoQuality = 'any' | '360p' | '480p' | '720p';
+export const MIN_AUTO_QUALITIES: readonly MinAutoQuality[] = ['any', '360p', '480p', '720p'];
 export type AudioMode = 'multi' | 'single';
 export type StreamStatus = 'empty' | 'loading' | 'playing' | 'offline' | 'paused' | 'error' | 'network_error';
 /**
@@ -82,6 +89,8 @@ export interface Preferences {
   lowLatency: boolean;
   /** Play slightly faster after a stall until back near live. Optional: older saved data has none (on). */
   catchUp?: boolean;
+  /** Floor for Auto / Match tile size. Optional: older saved data has none ('any'). */
+  minAutoQuality?: MinAutoQuality;
   savePauseState: boolean;
   saveQualityState: boolean;
   locale?: 'en' | 'ru';
@@ -124,6 +133,8 @@ export interface PlayerLoadOptions {
   catchUp: boolean;
   /** The rendition to play; PLAYER_SET_QUALITY changes it later without a reload. Absent: 'best'. */
   quality?: Quality;
+  /** Floor for Auto / Match tile size; PLAYER_MIN_AUTO_QUALITY changes it later. Absent: 'any'. */
+  minAutoQuality?: MinAutoQuality;
   /**
    * The URL is Twitch's multivariant playlist (every rendition): the player picks the rendition
    * itself and reports the names it found. False: a single rendition's playlist (fallback).

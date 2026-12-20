@@ -1,7 +1,7 @@
 import 'electron-log/preload';
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/ipc-channels';
-import type { PlayerLoadOptions, Quality, StreamStats } from '../shared/types';
+import type { MinAutoQuality, PlayerLoadOptions, Quality, StreamStats } from '../shared/types';
 
 contextBridge.exposeInMainWorld('streamAPI', {
   onLoad:   (cb: (url: string, options: PlayerLoadOptions) => void) => {
@@ -9,6 +9,9 @@ contextBridge.exposeInMainWorld('streamAPI', {
   },
   onCatchUp: (cb: (enabled: boolean) => void) => {
     ipcRenderer.on(IPC.PLAYER_CATCH_UP, (_e, enabled: boolean) => cb(enabled));
+  },
+  onMinAutoQuality: (cb: (min: MinAutoQuality) => void) => {
+    ipcRenderer.on(IPC.PLAYER_MIN_AUTO_QUALITY, (_e, min: MinAutoQuality) => cb(min));
   },
   onSetQuality: (cb: (quality: Quality) => void) => {
     ipcRenderer.on(IPC.PLAYER_SET_QUALITY, (_e, quality: Quality) => cb(quality));

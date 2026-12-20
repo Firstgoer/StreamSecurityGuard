@@ -50,6 +50,7 @@ const mockStore = {
   setAudioMode: jest.fn(),
   setLowLatency: jest.fn(),
   setCatchUp: jest.fn(),
+  setMinAutoQuality: jest.fn(),
   setStreamQuality: jest.fn(),
   clearStreamQualities: jest.fn(),
   setChannelVolume: jest.fn(),
@@ -174,6 +175,26 @@ describe('registerIpcHandlers', () => {
     expect(mockWcm.sendToAll).toHaveBeenCalledWith(IPC.PLAYER_CATCH_UP, false);
   });
 
+  test('SET_MIN_AUTO_QUALITY persists and tells every view; unknown values are ignored', async () => {
+    await handlers[IPC.SET_MIN_AUTO_QUALITY](ev, '480p');
+    expect(mockStore.setMinAutoQuality).toHaveBeenCalledWith('480p');
+    expect(mockWcm.sendToAll).toHaveBeenCalledWith(IPC.PLAYER_MIN_AUTO_QUALITY, '480p');
+    mockStore.setMinAutoQuality.mockClear();
+    mockWcm.sendToAll.mockClear();
+    await handlers[IPC.SET_MIN_AUTO_QUALITY](ev, '1440p');
+    expect(mockStore.setMinAutoQuality).not.toHaveBeenCalled();
+    expect(mockWcm.sendToAll).not.toHaveBeenCalled();
+  });
+
+  test('PLAYER_LOAD carries the lowest auto quality (any when never set)', async () => {
+    mockStore.getPreferences.mockReturnValue({ lowLatency: false, minAutoQuality: '720p' });
+    await handlers[IPC.ADD_STREAM](ev, 0, 'channel', 'auto');
+    expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8', expect.objectContaining({ minAutoQuality: '720p' }));
+    mockStore.getPreferences.mockReturnValue({ lowLatency: false });
+    await handlers[IPC.ADD_STREAM](ev, 1, 'channel', 'auto');
+    expect(mockWcm.sendToView).toHaveBeenCalledWith(1, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8', expect.objectContaining({ minAutoQuality: 'any' }));
+  });
+
   test('PLAYER_LOAD carries the catch-up setting (off when saved off)', async () => {
     mockStore.getPreferences.mockReturnValue({ lowLatency: true, catchUp: false });
     await handlers[IPC.ADD_STREAM](ev, 0, 'channel', 'best');
@@ -290,7 +311,7 @@ describe('registerIpcHandlers', () => {
 
   test('SET_QUALITY restarts a stream that plays a single rendition (no multivariant playlist)', async () => {
     await handlers[IPC.SET_QUALITY](ev, 0, 'xqc', '720p60');
-    expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8', { lowLatency: false, catchUp: true, quality: '720p60', master: false });
+    expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, 'https://example.com/stream.m3u8', { lowLatency: false, catchUp: true, minAutoQuality: 'any', quality: '720p60', master: false });
     // streamlink's list stands in for the player's levels; the metadata goes on every start.
     expect(mockUi.send).toHaveBeenCalledWith(IPC.STREAM_QUALITIES, 0, ['720p60', '480p']);
     expect(mockUi.send).toHaveBeenCalledWith(IPC.STREAM_META, 0, { title: 'T', category: 'C' });
@@ -301,7 +322,7 @@ describe('registerIpcHandlers', () => {
 
     test('the player gets the master playlist with the quality; it reports the renditions itself', async () => {
       await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', 'match');
-      expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, MASTER, { lowLatency: false, catchUp: true, quality: 'match', master: true });
+      expect(mockWcm.sendToView).toHaveBeenCalledWith(0, IPC.PLAYER_LOAD, MASTER, { lowLatency: false, catchUp: true, minAutoQuality: 'any', quality: 'match', master: true });
       expect(mockUi.send).toHaveBeenCalledWith(IPC.STREAM_META, 0, { title: 'Live!', category: 'Chess' });
       expect(mockUi.send).not.toHaveBeenCalledWith(IPC.STREAM_QUALITIES, expect.anything(), expect.anything());
     });

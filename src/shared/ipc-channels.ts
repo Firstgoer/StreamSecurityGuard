@@ -27,6 +27,7 @@ export const IPC = {
   SET_AUDIO_MODE:         'prefs:set-audio-mode',
   SET_LOW_LATENCY:        'prefs:set-low-latency',
   SET_CATCH_UP:           'prefs:set-catch-up',
+  SET_MIN_AUTO_QUALITY:   'prefs:set-min-auto-quality',
   SET_STREAM_QUALITY:     'prefs:set-stream-quality',
   CLEAR_STREAM_QUALITIES: 'prefs:clear-stream-qualities',
   SET_CHANNEL_VOLUME:     'prefs:set-channel-volume',
@@ -83,6 +84,7 @@ export const IPC = {
   PLAYER_RESUME:       'player:resume',
   PLAYER_STATS_TOGGLE: 'player:stats-toggle',
   PLAYER_CATCH_UP:     'player:catch-up',
+  PLAYER_MIN_AUTO_QUALITY: 'player:min-auto-quality', // (MinAutoQuality): floor for auto / match, applied at once
   PLAYER_SET_QUALITY:  'player:set-quality', // (Quality): switch rendition in place, no reload
 
   // Stream view → Main

@@ -1,4 +1,4 @@
-import type { Quality } from '../shared/types';
+import type { MinAutoQuality, Quality } from '../shared/types';
 import { cleanQualityName, parseQualityName } from '../shared/quality';
 
 /**
@@ -13,6 +13,8 @@ export interface LevelLike {
   width: number;
   height: number;
   bitrate: number;
+  /** hls.js's peak bitrate (what its minAutoBitrate is compared with); absent: `bitrate`. */
+  maxBitrate?: number;
   frameRate?: number;
   name?: string;
   attrs?: Record<string, string | undefined>;
@@ -124,20 +126,43 @@ export function fitLevel(levels: readonly LevelLike[], viewport: Viewport): numb
 }
 
 /**
+ * The lowest level Auto / Match tile size may use for `min`: the lowest level at least that tall,
+ * else (a channel whose renditions are all smaller) the highest. -1 for 'any' or without video.
+ */
+export function floorLevel(levels: readonly LevelLike[], min: MinAutoQuality = 'any'): number {
+  const wanted = min === 'any' ? null : parseQualityName(min);
+  const order = videoOrder(levels);
+  if (!wanted || order.length === 0) return -1;
+  const fit = order.find(i => levels[i].height >= wanted.height);
+  return fit ?? order[order.length - 1];
+}
+
+/**
+ * hls.js's `minAutoBitrate` for a floor level: its ABR never picks a level whose peak bitrate is
+ * below it. 0 (no floor) for -1.
+ */
+export function floorBitrate(levels: readonly LevelLike[], floor: number): number {
+  const level = floor >= 0 ? levels[floor] : undefined;
+  return level ? level.maxBitrate ?? level.bitrate : 0;
+}
+
+/**
  * How a quality maps onto hls.js:
  * - `pinned`: manual level (`best`, `worst`, a name).
  * - `abr`: hls.js picks by bandwidth, capped at `cap` (-1: uncapped, 'auto'; the fit level,
- *   'match'), and `target` is the level the tile's size calls for: the start level, and where
- *   the player jumps when the tile grows (see resizeAction).
+ *   'match'), and `target` is the level the tile's size calls for (never below the Lowest auto
+ *   quality floor): the start level, and where the player jumps when the tile grows (see
+ *   resizeAction).
  */
 export type LevelPlan =
   | { kind: 'pinned'; level: number }
   | { kind: 'abr'; cap: number; target: number };
 
-export function planQuality(quality: Quality, levels: readonly LevelLike[], viewport: Viewport): LevelPlan {
+export function planQuality(quality: Quality, levels: readonly LevelLike[], viewport: Viewport, min: MinAutoQuality = 'any'): LevelPlan {
   const order = videoOrder(levels);
   if (quality === 'auto' || quality === 'match') {
-    const target = fitLevel(levels, viewport);
+    // The floor (Lowest auto quality) lifts both the target and Match's cap: never below it.
+    const target = Math.max(fitLevel(levels, viewport), floorLevel(levels, min));
     return { kind: 'abr', cap: quality === 'match' ? target : -1, target };
   }
   if (quality === 'worst') return { kind: 'pinned', level: order.length ? order[0] : -1 };

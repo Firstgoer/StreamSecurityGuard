@@ -7,8 +7,8 @@ import { hlsConfig, catchUpRate, nextPlaybackRate } from './hls-config';
 import { computeFps, type FrameSample } from './fps';
 import { AudioFader } from './audio-fade';
 import { FrozenDetector } from './frozen';
-import { planQuality, qualityChangeAction, resizeAction, levelName, levelNames, portraitLevelsToDrop, type LevelAction, type LevelPlan, type Viewport } from './levels';
-import type { HlsFetchResult, PlayerLoadOptions, Quality, StreamStats } from '../shared/types';
+import { planQuality, qualityChangeAction, resizeAction, levelName, levelNames, portraitLevelsToDrop, floorLevel, floorBitrate, type LevelAction, type LevelPlan, type Viewport } from './levels';
+import type { HlsFetchResult, MinAutoQuality, PlayerLoadOptions, Quality, StreamStats } from '../shared/types';
 // hls.js exports `Events` and `isSupported` as ES named exports in its .mjs
 // build, but webpack here resolves the CJS `main` (./dist/hls.js) where they
 // are not reachable that way — they come through as `undefined`. Access them
@@ -26,6 +26,7 @@ interface StreamAPI {
   onVolume: (cb: (volume: number) => void) => void;
   onStatsEnabled: (cb: (enabled: boolean) => void) => void;
   onCatchUp: (cb: (enabled: boolean) => void) => void;
+  onMinAutoQuality: (cb: (min: MinAutoQuality) => void) => void;
   onSetQuality: (cb: (quality: Quality) => void) => void;
   reportDelay:  (delay: number) => void;
   reportStatus: (status: string) => void;
@@ -147,7 +148,8 @@ let delayInterval: ReturnType<typeof setInterval> | null = null;
 let statsInterval: ReturnType<typeof setInterval> | null = null;
 // Paused by main (the user or edit mode): a recovered player must not start playing by itself.
 let pausedByMain = false;
-// How the current stream plays (from PLAYER_LOAD; catchUp also from PLAYER_CATCH_UP).
+// How the current stream plays (from PLAYER_LOAD; catchUp also from PLAYER_CATCH_UP,
+// minAutoQuality also from PLAYER_MIN_AUTO_QUALITY).
 const tuning: PlayerLoadOptions = { lowLatency: false, catchUp: true };
 // The previous frame-counter reading, for fps; null right after a (re)start.
 let lastFrames: FrameSample | null = null;
@@ -166,6 +168,18 @@ let reportedLevel: string | null = null;
 
 function viewport(): Viewport {
   return { width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio || 1 };
+}
+
+/** The quality's plan for the current tile size and floor (levels.ts). */
+function currentPlan(quality: Quality): LevelPlan | null {
+  return hls ? planQuality(quality, hls.levels, viewport(), tuning.minAutoQuality) : null;
+}
+
+/** Keep hls.js's own ABR above the Lowest auto quality floor (0: no floor). */
+function applyFloor() {
+  if (!hls) return;
+  // hls.config is typed read-only, but hls.js reads minAutoBitrate live (its minAutoLevel getter).
+  (hls.config as { minAutoBitrate: number }).minAutoBitrate = floorBitrate(hls.levels, floorLevel(hls.levels, tuning.minAutoQuality));
 }
 
 function describeLevel(index: number): string {
@@ -199,7 +213,8 @@ function onLevelsParsed() {
     console.log(`[player] dropped ${portrait.length} vertical rendition(s)`);
   }
   window.streamAPI.reportLevels(levelNames(hls.levels));
-  plan = planQuality(tuning.quality ?? 'best', hls.levels, viewport());
+  applyFloor();
+  plan = planQuality(tuning.quality ?? 'best', hls.levels, viewport(), tuning.minAutoQuality);
   if (plan.kind === 'pinned') {
     if (plan.level >= 0) hls.loadLevel = plan.level;
   } else {
@@ -215,7 +230,8 @@ function onLevelsParsed() {
 function setQuality(quality: Quality) {
   tuning.quality = quality;
   if (!hls || !plan) return;
-  plan = planQuality(quality, hls.levels, viewport());
+  plan = currentPlan(quality);
+  if (!plan) return;
   const action = qualityChangeAction(plan, hls.loadLevel);
   console.log(`[player] quality ${quality}: ${action.kind === 'pin' ? `pinned to ${describeLevel(action.level)}` : action.kind === 'abr' && action.force !== null ? `auto, switching to ${describeLevel(action.force)} now` : 'auto'}`);
   applyLevelAction(action);
@@ -224,7 +240,7 @@ function setQuality(quality: Quality) {
 /** The view (tile) changed size: a growing tile jumps to the level that fills it (levels.ts). */
 function onResize() {
   if (!hls || !plan) return;
-  const next = planQuality(tuning.quality ?? 'best', hls.levels, viewport());
+  const next = planQuality(tuning.quality ?? 'best', hls.levels, viewport(), tuning.minAutoQuality);
   const action = resizeAction(plan, next, hls.loadLevel);
   plan = next;
   if (action.kind === 'abr' && action.force !== null) {
@@ -395,6 +411,17 @@ window.streamAPI.onCatchUp((enabled) => {
   tuning.catchUp = enabled;
   // Takes effect at the next delay sample (every 2 s); turning it off stops a speed-up at once.
   if (!enabled && video.playbackRate > 1) video.playbackRate = 1;
+});
+window.streamAPI.onMinAutoQuality((min: MinAutoQuality) => {
+  tuning.minAutoQuality = min;
+  if (!hls || !plan) return;
+  // Applies at once: a tile below the new floor switches up at the next fragment.
+  applyFloor();
+  const quality = tuning.quality ?? 'best';
+  if (quality === 'auto' || quality === 'match') {
+    console.log(`[player] lowest auto quality ${min}`);
+    setQuality(quality);
+  }
 });
 window.streamAPI.onStatsEnabled((enabled) => {
   if (enabled) {

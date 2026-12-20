@@ -206,6 +206,7 @@ export default function App() {
         uiStore.getState().setChatWidth(prefs.chatPanelWidth ?? CHAT_PANEL_WIDTH);
         uiStore.getState().setLowLatency(prefs.lowLatency ?? false);
         uiStore.getState().setCatchUp(prefs.catchUp ?? true);
+        uiStore.getState().setMinAutoQuality(prefs.minAutoQuality ?? 'any');
         uiStore.getState().setSavePauseState(prefs.savePauseState ?? true);
         uiStore.getState().setSaveQualityState(prefs.saveQualityState ?? true);
         uiStore.getState().setPresets(presets ?? []);

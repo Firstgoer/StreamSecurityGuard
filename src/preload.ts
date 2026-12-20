@@ -2,7 +2,7 @@ import 'electron-log/preload';
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IPC } from './shared/ipc-channels';
 import type {
-  SlotBounds, Quality, AudioMode, Session, Preset, Preferences, DeviceCodeInfo, PublicAuth,
+  SlotBounds, Quality, AudioMode, MinAutoQuality, Session, Preset, Preferences, DeviceCodeInfo, PublicAuth,
   StreamlinkStatus, AppInfo, FollowingResult, AvailableUpdates, UpdateCheckResult, StreamStats, StreamInfo, ChatUpdateArgs, StreamErrorReason, StreamMeta,
 } from './shared/types';
 
@@ -60,6 +60,7 @@ const electronApi = {
   setAudioMode:         (mode: AudioMode) => ipcRenderer.invoke(IPC.SET_AUDIO_MODE, mode),
   setLowLatency:        (enabled: boolean) => ipcRenderer.invoke(IPC.SET_LOW_LATENCY, enabled),
   setCatchUp:           (enabled: boolean) => ipcRenderer.invoke(IPC.SET_CATCH_UP, enabled),
+  setMinAutoQuality:    (min: MinAutoQuality) => ipcRenderer.invoke(IPC.SET_MIN_AUTO_QUALITY, min),
   setStreamQuality:     (channel: string, quality: Quality) => ipcRenderer.invoke(IPC.SET_STREAM_QUALITY, channel, quality),
   clearStreamQualities: () => ipcRenderer.invoke(IPC.CLEAR_STREAM_QUALITIES),
   setChannelVolume:     (channel: string, volume: number) => ipcRenderer.invoke(IPC.SET_CHANNEL_VOLUME, channel, volume),

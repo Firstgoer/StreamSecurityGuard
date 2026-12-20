@@ -4,7 +4,7 @@ import { uiStore } from '../store/ui-store';
 import { audioStore } from '../store/audio-store';
 import { layoutStore } from '../store/layout-store';
 import { streamsStore } from '../store/streams-store';
-import { QUALITIES, Quality, AudioMode, Preset } from '../../shared/types';
+import { QUALITIES, Quality, AudioMode, Preset, MinAutoQuality, MIN_AUTO_QUALITIES } from '../../shared/types';
 import { usePlural, useTranslation } from '../hooks/useTranslation';
 import { applySlotsAndStreams } from '../actions/apply-preset';
 import { syncAllMutes } from '../actions/audio';
@@ -30,6 +30,7 @@ export default function SettingsPanel() {
   const t = useTranslation();
   const plural = usePlural();
   const { setSettingsOpen, auth, setAuth, presets, setPresets, lowLatency, setLowLatency, catchUp, setCatchUp,
+          minAutoQuality, setMinAutoQuality,
           savePauseState, setSavePauseState, saveQualityState, setSaveQualityState,
           streamQualities, clearStreamQualities: clearLocalQualities, channelVolumes,
           defaultQuality, setDefaultQuality,
@@ -307,6 +308,17 @@ export default function SettingsPanel() {
                 <Switch label={t('settings_catchUp')} checked={catchUp} onChange={async () => { const next = !catchUp; setCatchUp(next); await window.electronAPI.setCatchUp(next); }} />
               </Row>
               <Hint style={styles.hintBelow}>{t('settings_catchUpHint')}</Hint>
+            </div>
+            <div>
+              {/* Four options do not fit beside the label in the 300 px drawer: the control goes below it. */}
+              <div style={{ color: color.textSecondary, fontSize: fontSize.md, marginBottom: 6 }}>{t('settings_minAutoQuality')}</div>
+              <Segmented<MinAutoQuality>
+                label={t('settings_minAutoQuality')}
+                options={MIN_AUTO_QUALITIES.map(q => ({ value: q, label: q === 'any' ? t('settings_minAutoQualityAny') : q }))}
+                value={minAutoQuality}
+                onChange={(next) => { setMinAutoQuality(next); void window.electronAPI.setMinAutoQuality(next); }}
+              />
+              <Hint style={styles.hintBelow}>{t('settings_minAutoQualityHint')}</Hint>
             </div>
             <Row label={t('stats_title')}>
               <Switch label={t('stats_title')} checked={statsOpen} onChange={() => setStatsOpen(!statsOpen)} />

@@ -1,5 +1,6 @@
 import {
   levelName, levelNames, videoOrder, namedLevel, fitLevel, planQuality, qualityChangeAction, resizeAction,
+  floorLevel, floorBitrate,
   FIT_TOLERANCE, portraitLevelsToDrop, type LevelLike,
 } from '../../src/stream-view/levels';
 
@@ -108,6 +109,38 @@ describe('planQuality', () => {
     expect(planQuality('720p', TWITCH, small)).toEqual({ kind: 'pinned', level: 2 });
     expect(planQuality('best', [], small)).toEqual({ kind: 'pinned', level: -1 });
     expect(planQuality('worst', [], small)).toEqual({ kind: 'pinned', level: -1 });
+  });
+});
+
+describe('floorLevel / floorBitrate (Lowest auto quality)', () => {
+  it('is the lowest level at least that tall; -1 for any or without video', () => {
+    expect(floorLevel(TWITCH, '480p')).toBe(2);
+    expect(floorLevel(TWITCH, '720p')).toBe(3);
+    expect(floorLevel(TWITCH, '360p')).toBe(1);
+    expect(floorLevel(TWITCH, 'any')).toBe(-1);
+    expect(floorLevel(TWITCH)).toBe(-1);
+    expect(floorLevel([], '480p')).toBe(-1);
+  });
+  it('a channel without a tall enough rendition takes its highest', () => {
+    expect(floorLevel(TWITCH.slice(0, 2), '720p')).toBe(1);
+  });
+  it('the bitrate hls.js keeps ABR above: the peak bitrate when known, 0 without a floor', () => {
+    expect(floorBitrate(TWITCH, 2)).toBe(480 * 5000);
+    expect(floorBitrate([{ ...TWITCH[0], maxBitrate: 999 }], 0)).toBe(999);
+    expect(floorBitrate(TWITCH, -1)).toBe(0);
+  });
+  it('lifts the target and Match cap of a small tile, never a larger one; pinned qualities ignore it', () => {
+    const small = vp(480, 270);  // 360p
+    expect(planQuality('auto', TWITCH, small, '480p')).toEqual({ kind: 'abr', cap: -1, target: 2 });
+    expect(planQuality('match', TWITCH, small, '720p')).toEqual({ kind: 'abr', cap: 3, target: 3 });
+    expect(planQuality('match', TWITCH, vp(1920, 1080), '480p')).toEqual({ kind: 'abr', cap: 4, target: 4 });
+    expect(planQuality('worst', TWITCH, small, '720p')).toEqual({ kind: 'pinned', level: 0 });
+  });
+  it('a tile growing from the floor still jumps to its new size', () => {
+    const small = planQuality('match', TWITCH, vp(480, 270), '480p');
+    const main = planQuality('match', TWITCH, vp(1440, 810, 2), '480p');
+    expect(resizeAction(small, main, 2)).toEqual({ kind: 'abr', cap: 4, force: 4 });
+    expect(resizeAction(main, small, 4)).toEqual({ kind: 'abr', cap: 2, force: null });
   });
 });
 
