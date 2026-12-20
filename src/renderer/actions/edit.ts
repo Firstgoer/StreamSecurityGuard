@@ -5,6 +5,7 @@ import { statsStore } from '../store/stats-store';
 import { uiStore } from '../store/ui-store';
 import { computeLayout, isChatShown, toBoundsMap } from '../layout/compute-layout';
 import { channelFromInput } from '../channel-input';
+import { swapSolo } from './audio';
 import { MAX_SLOTS } from '../../shared/types';
 
 import type { ElectronAPI } from '../../preload';
@@ -23,6 +24,7 @@ export async function swapTiles(a: number, b: number): Promise<void> {
   streamsStore.getState().swapSlots(a, b);
   audioStore.getState().swapSlots(a, b);
   statsStore.getState().swapStats(a, b);
+  swapSolo(a, b);
   const { mainSlot, setMainSlot } = layoutStore.getState();
   if (mainSlot !== null) setMainSlot(swapIndex(mainSlot, a, b));
 }

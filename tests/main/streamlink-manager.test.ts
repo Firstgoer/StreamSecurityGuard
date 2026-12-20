@@ -60,7 +60,7 @@ describe('StreamlinkManager — non-Windows', () => {
     expect(r.master).toBe(MASTER);
     expect(r.streams['1080p60']).toBe('https://euc11.playlist.ttvnw.net/v1/playlist/best.m3u8');
     expect(r.qualities).toEqual(['1080p60', '720p60', '480p', '160p']);
-    expect(r.meta).toEqual({ title: 'Hello world', category: 'Just Chatting' });
+    expect(r.meta).toEqual({ title: 'Hello world', category: 'Just Chatting', author: 'Ch' });
   });
 
   it('resolve runs streamlink --json for the channel (no low latency)', async () => {
@@ -375,7 +375,7 @@ describe('parseStreamlinkJson / playbackUrl', () => {
 
   it('without a master playlist keeps every rendition URL and empty metadata stays empty', () => {
     const r = parseStreamlinkJson(JSON.stringify({ streams: { best: { url: 'https://a.ttvnw.net/b.m3u8' }, bad: { url: 'ftp://x' }, n: null } }));
-    expect(r).toEqual({ master: null, streams: { best: 'https://a.ttvnw.net/b.m3u8' }, qualities: [], meta: { title: '', category: '' } });
+    expect(r).toEqual({ master: null, streams: { best: 'https://a.ttvnw.net/b.m3u8' }, qualities: [], meta: { title: '', category: '', author: '' } });
   });
 
   it('a master playlist is played whatever the quality', () => {

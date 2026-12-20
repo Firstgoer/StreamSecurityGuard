@@ -50,6 +50,8 @@ export const mockElectronAPI: jest.Mocked<ElectronAPI> = {
   onStreamRetry:           jest.fn().mockImplementation(subscription),
   onStreamQualities:       jest.fn().mockImplementation(subscription),
   onStreamMeta:            jest.fn().mockImplementation(subscription),
+  onStreamLevel:           jest.fn().mockImplementation(subscription),
+  onStreamFrozen:          jest.fn().mockImplementation(subscription),
   onAuthChanged:           jest.fn().mockImplementation(subscription),
   onLoginFailed:           jest.fn().mockImplementation(subscription),
   onPrefsInit:             jest.fn().mockImplementation(subscription),

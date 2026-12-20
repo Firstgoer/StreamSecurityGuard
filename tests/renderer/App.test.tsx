@@ -7,6 +7,7 @@ import { mockElectronAPI } from '../__mocks__/window-electron-api';
 import { uiStore } from '../../src/renderer/store/ui-store';
 import { layoutStore } from '../../src/renderer/store/layout-store';
 import { streamsStore } from '../../src/renderer/store/streams-store';
+import { gestureStore } from '../../src/renderer/store/gesture-store';
 import { audioStore } from '../../src/renderer/store/audio-store';
 import { CHAT_PANEL_WIDTH, StreamErrorReason, StreamStats } from '../../src/shared/types';
 import { statsStore } from '../../src/renderer/store/stats-store';
@@ -182,13 +183,14 @@ describe('App', () => {
     act(() => {
       streamsStore.setState({
         slots: [
-          { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null },
+          { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'playing', availableQualities: null, meta: { title: '', category: '', author: 'xQc' } },
           emptySlot(1), emptySlot(2), emptySlot(3),
         ],
       });
       uiStore.setState({ magnifiedSlot: 0 });
     });
-    expect(screen.getByText('xqc')).toBeInTheDocument();
+    // The display name, like the tile's pill.
+    expect(screen.getByText('xQc')).toBeInTheDocument();
   });
 
   it('hides tile overlays while a slot is magnified and restores them after release', async () => {
@@ -735,6 +737,37 @@ describe('App', () => {
     await act(async () => { render(<App />); });
     act(() => { metaCb!(1, { title: 'Hello', category: 'Chess' }); });
     expect(streamsStore.getState().slots[1].meta).toEqual({ title: 'Hello', category: 'Chess' });
+  });
+
+  it('onStreamLevel and onStreamFrozen store the rendition on screen and the frozen state', async () => {
+    let levelCb: ((idx: number, l: string | null) => void) | null = null;
+    let frozenCb: ((idx: number, f: boolean) => void) | null = null;
+    mockElectronAPI.onStreamLevel.mockImplementation((cb) => { levelCb = cb; return jest.fn(); });
+    mockElectronAPI.onStreamFrozen.mockImplementation((cb) => { frozenCb = cb; return jest.fn(); });
+    await act(async () => { render(<App />); });
+    act(() => {
+      streamsStore.getState().setChannel(1, 'xqc', 'auto');
+      streamsStore.getState().setStatus(1, 'playing');
+      levelCb!(1, '720p60');
+      frozenCb!(1, true);
+    });
+    expect(streamsStore.getState().slots[1]).toMatchObject({ playingLevel: '720p60', frozen: true });
+  });
+
+  it('a stream that starts while S is held stays quiet unless it is the solo tile', async () => {
+    let statusCb: ((idx: number, s: string) => void) | null = null;
+    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; return jest.fn(); });
+    await act(async () => { render(<App />); });
+    act(() => {
+      streamsStore.getState().setChannel(0, 'a', 'best');
+      streamsStore.getState().setChannel(1, 'b', 'best');
+    });
+    audioStore.setState({ mode: 'multi', unmutedSlots: new Set([0, 1]) });
+    gestureStore.setState({ soloSlot: 1 });
+    mockElectronAPI.setMute.mockClear();
+    act(() => { statusCb!(0, 'playing'); });
+    expect(mockElectronAPI.setMute).toHaveBeenCalledWith(0, true);
+    gestureStore.setState({ soloSlot: null });
   });
 
   it('pressing "M" key in single mode on audioSlot toggles singleMuted', async () => {

@@ -31,6 +31,7 @@ export default function HelpOverlay() {
     ['+ / −', t('help_keyVolume')],
     ['A', t('help_keyA')],
     ['Z', t('help_keyZ')],
+    ['S', t('help_keyS')],
     ['D', t('help_keyD')],
   ];
 
@@ -39,6 +40,7 @@ export default function HelpOverlay() {
     [t('help_mouseDblMain'), t('help_mouseDblMainDesc')],
     [t('help_mouseRightHold'), t('help_mouseRightHoldDesc')],
     [t('help_mouseMidClick'), muteDesc],
+    [t('help_mouseDrag'), t('help_mouseDragDesc')],
     [t('help_mouseMuteButton'), muteDesc],
     [t('help_mouseRightMain'), muteDesc],
     [t('help_mouseHoverMain'), t('help_mouseHoverMainDesc')],

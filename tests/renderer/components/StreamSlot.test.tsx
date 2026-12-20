@@ -6,7 +6,9 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import StreamSlot from '../../../src/renderer/components/StreamSlot';
 import { mockElectronAPI } from '../../__mocks__/window-electron-api';
-import { streamsStore } from '../../../src/renderer/store/streams-store';
+import { BACK_LIVE_GLOW_MS, streamsStore } from '../../../src/renderer/store/streams-store';
+import { gestureStore } from '../../../src/renderer/store/gesture-store';
+import { cancelTileDrag } from '../../../src/renderer/actions/tile-drag';
 import { audioStore } from '../../../src/renderer/store/audio-store';
 import { layoutStore } from '../../../src/renderer/store/layout-store';
 import { uiStore } from '../../../src/renderer/store/ui-store';
@@ -614,7 +616,7 @@ describe('StreamSlot', () => {
     await user.click(buttons[0] as HTMLElement);
 
     await waitFor(() => {
-      expect(mockElectronAPI.setMute).toHaveBeenCalledWith(1, false);
+      expect(mockElectronAPI.setMute).toHaveBeenCalledWith(1, false, true);
     });
     expect(audioStore.getState().audioSlot).toBe(1);
   });
@@ -1127,7 +1129,7 @@ describe('StreamSlot gesture tooltip', () => {
     streamsStore.setState({ slots: [playingSlot(0), playingSlot(1, 'shroud'), emptySlot(2), emptySlot(3)] });
     audioStore.setState({ mode: 'single' });
     render(<StreamSlot slotIndex={1} bounds={defaultBounds} isMain={false} />);
-    expect(screen.getByRole('group')).toHaveAttribute('title', 'Click: make main · Hold right-click: quick look · Middle-click: audio source');
+    expect(screen.getByRole('group')).toHaveAttribute('title', 'Click: make main · Hold right-click: quick look · Middle-click: audio source · Drag: swap');
   });
 
   it('the main tile has no tile tooltip', () => {
@@ -1296,5 +1298,116 @@ describe('StreamSlot: far behind live', () => {
     const ok = render(<StreamSlot slotIndex={1} bounds={defaultBounds} isMain={false} />);
     fireEvent.mouseEnter(ok.container.firstChild as HTMLElement);
     expect(screen.getByRole('button', { name: 'Refresh stream' })).toBeInTheDocument();
+  });
+});
+
+describe('StreamSlot: back live, frozen, names, numbers, drag', () => {
+  beforeEach(() => {
+    gestureStore.setState({ hoveredSlot: null, numbersShown: false, dragFrom: null, dragOver: null, dragPos: null, soloSlot: null });
+  });
+  afterEach(() => { cancelTileDrag(); jest.useRealTimers(); });
+
+  it('the name pill glows green after coming back live, then fades out', () => {
+    jest.useFakeTimers();
+    streamsStore.setState({ slots: [{ ...playingSlot(0), backLiveAt: Date.now() }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+    expect(container.querySelector('[data-back-live]')).not.toBeNull();
+    expect(screen.getByRole('img', { name: 'Back live' })).toBeInTheDocument();
+    act(() => { jest.advanceTimersByTime(BACK_LIVE_GLOW_MS); });
+    expect(container.querySelector('[data-back-live]')).toBeNull();
+  });
+
+  it('an old stamp (or none) does not glow', () => {
+    streamsStore.setState({ slots: [{ ...playingSlot(0), backLiveAt: Date.now() - BACK_LIVE_GLOW_MS - 1 }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    expect(container.querySelector('[data-back-live]')).toBeNull();
+  });
+
+  it('a frozen picture: blue snowflake and the reload button highlighted, frozen winning over behind live', () => {
+    streamsStore.setState({ slots: [{ ...playingSlot(0), frozen: true, delay: 45, behindLive: true }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    expect(container.querySelector('[role="img"][data-frozen]')).toHaveAttribute('title', 'Picture frozen — reload');
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    const reload = screen.getByRole('button', { name: 'Refresh stream (picture frozen)' });
+    expect(reload).toHaveAttribute('data-frozen');
+    expect(reload).not.toHaveAttribute('data-behind-live');
+  });
+
+  it('no frozen warning unless playing', () => {
+    streamsStore.setState({ slots: [{ ...playingSlot(0), status: 'paused' as const, frozen: true }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+    expect(container.querySelector('[data-frozen]')).toBeNull();
+  });
+
+  it('shows the display name when it is only a capitalisation of the login', () => {
+    streamsStore.setState({ slots: [{ ...playingSlot(0), meta: { title: '', category: '', author: 'xQc' } }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+    expect(screen.getByText('xQc')).toBeInTheDocument();
+    expect(screen.getByRole('group')).toHaveAttribute('aria-label', 'Stream 1: xQc');
+  });
+
+  it('tile numbers: 1–9, 0 for the tenth, none above; visible only while shown', () => {
+    const slots = Array.from({ length: 11 }, (_, i) => emptySlot(i));
+    streamsStore.setState({ slots });
+    const tenth = render(<StreamSlot slotIndex={9} bounds={defaultBounds} isMain={false} />);
+    const badge = tenth.container.querySelector('[data-tile-number]') as HTMLElement;
+    expect(badge.textContent).toBe('0');
+    expect(badge.style.opacity).toBe('0');
+    act(() => { gestureStore.setState({ numbersShown: true }); });
+    expect(badge.style.opacity).toBe('1');
+    const eleventh = render(<StreamSlot slotIndex={10} bounds={defaultBounds} isMain={false} />);
+    expect(eleventh.container.querySelector('[data-tile-number]')).toBeNull();
+  });
+
+  it('hovering tracks the tile under the pointer', () => {
+    streamsStore.setState({ slots: [playingSlot(0), playingSlot(1, 'b'), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={1} bounds={defaultBounds} isMain={false} />);
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    expect(gestureStore.getState().hoveredSlot).toBe(1);
+    gestureStore.setState({ hoveredSlot: 3 });
+    fireEvent.mouseLeave(container.firstChild as HTMLElement);
+    expect(gestureStore.getState().hoveredSlot).toBe(3);
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    fireEvent.mouseLeave(container.firstChild as HTMLElement);
+    expect(gestureStore.getState().hoveredSlot).toBeNull();
+  });
+
+  it('a left press then a move past the tolerance drags; the ghost follows and the target is outlined', () => {
+    streamsStore.setState({ slots: [playingSlot(0), playingSlot(1, 'b'), emptySlot(2), emptySlot(3)] });
+    const dragged = render(<StreamSlot slotIndex={1} bounds={defaultBounds} isMain={false} />);
+    const target = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    fireEvent.mouseDown(dragged.container.firstChild as HTMLElement, { button: 0, clientX: 10, clientY: 10 });
+    act(() => { window.dispatchEvent(new MouseEvent('mousemove', { clientX: 40, clientY: 10, buttons: 1 })); });
+    expect(dragged.container.querySelector('[data-drag-ghost]')).toHaveTextContent('b');
+    expect((dragged.container.firstChild as HTMLElement).style.opacity).toBe('0.6');
+    act(() => { fireEvent.mouseEnter(target.container.firstChild as HTMLElement); });
+    act(() => { window.dispatchEvent(new MouseEvent('mousemove', { clientX: 60, clientY: 10, buttons: 1 })); });
+    expect((target.container.firstChild as HTMLElement).style.boxShadow).toContain('inset');
+  });
+
+  it('no drag starts on a button, from an empty tile, or with the middle button', () => {
+    streamsStore.setState({ slots: [playingSlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Refresh stream' }), { button: 0, clientX: 0, clientY: 0 });
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 0, buttons: 1 }));
+    expect(gestureStore.getState().dragFrom).toBeNull();
+    const empty = render(<StreamSlot slotIndex={1} bounds={defaultBounds} isMain={false} />);
+    fireEvent.mouseDown(empty.container.firstChild as HTMLElement, { button: 0, clientX: 0, clientY: 0 });
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 0, buttons: 1 }));
+    expect(gestureStore.getState().dragFrom).toBeNull();
+  });
+
+  it('the main info card shows what Auto plays beside the delay; a pinned quality shows none', () => {
+    uiStore.setState({ auth: null });
+    streamsStore.setState({ slots: [{ ...playingSlot(0), quality: 'auto' as const, playingLevel: '720p60', delay: 3 }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container, unmount } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    expect(container.querySelector('[data-rendition]')).toHaveTextContent('720p60');
+    unmount();
+    streamsStore.setState({ slots: [{ ...playingSlot(0), quality: '480p' as const, playingLevel: '480p', delay: 3 }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const pinned = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    fireEvent.mouseEnter(pinned.container.firstChild as HTMLElement);
+    expect(pinned.container.querySelector('[data-rendition]')).toBeNull();
   });
 });

@@ -13,8 +13,8 @@ contextBridge.exposeInMainWorld('streamAPI', {
   onSetQuality: (cb: (quality: Quality) => void) => {
     ipcRenderer.on(IPC.PLAYER_SET_QUALITY, (_e, quality: Quality) => cb(quality));
   },
-  onMute:   (cb: (muted: boolean) => void) => {
-    ipcRenderer.on(IPC.PLAYER_MUTE,   (_e, muted: boolean) => cb(muted));
+  onMute:   (cb: (muted: boolean, fade: boolean) => void) => {
+    ipcRenderer.on(IPC.PLAYER_MUTE,   (_e, muted: boolean, fade?: boolean) => cb(muted, fade === true));
   },
   onPause:  (cb: () => void) => {
     ipcRenderer.on(IPC.PLAYER_PAUSE,  () => cb());
@@ -33,6 +33,8 @@ contextBridge.exposeInMainWorld('streamAPI', {
   reportStats:  (stats: StreamStats) =>
     ipcRenderer.send(IPC.PLAYER_STATS_REPORT, stats),
   reportLevels: (names: string[]) => ipcRenderer.send(IPC.PLAYER_LEVELS_REPORT, names),
+  reportLevel:  (name: string | null) => ipcRenderer.send(IPC.PLAYER_LEVEL_REPORT, name),
+  reportFrozen: (frozen: boolean) => ipcRenderer.send(IPC.PLAYER_FROZEN_REPORT, frozen),
   fetchHls:     (url: string, requestId: number) => ipcRenderer.invoke(IPC.PLAYER_FETCH_HLS, url, requestId),
   abortHls:     (requestId: number) => ipcRenderer.send(IPC.PLAYER_ABORT_HLS, requestId),
 });

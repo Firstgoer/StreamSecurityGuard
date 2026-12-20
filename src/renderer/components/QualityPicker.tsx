@@ -23,6 +23,8 @@ const ITEM_HEIGHT = 30;
 export default function QualityPicker({ slotIndex, currentQuality, channel, isMain, slotBounds, onClose }: Props) {
   const t = useTranslation();
   const availableQualities = streamsStore(s => s.slots[slotIndex]?.availableQualities);
+  // What Auto / Match tile size is playing right now, shown on its row ("Auto · 720p60").
+  const playingLevel = streamsStore(s => s.slots[slotIndex]?.playingLevel ?? null);
   // Auto, Match tile size, Best, the channel's renditions (the usual ones until known), Worst.
   const qualities = qualityChoices(availableQualities ?? null);
   const loading = availableQualities === null;
@@ -70,6 +72,9 @@ export default function QualityPicker({ slotIndex, currentQuality, channel, isMa
           onClick={() => pick(q)}
         >
           {displayQuality(q, t)}
+          {q === currentQuality && (q === 'auto' || q === 'match') && playingLevel && (
+            <span data-rendition style={styles.rendition}> · {playingLevel}</span>
+          )}
         </button>
       ))}
     </div>
@@ -79,7 +84,8 @@ export default function QualityPicker({ slotIndex, currentQuality, channel, isMa
 const styles: Record<string, React.CSSProperties> = {
   item: {
     background: 'none', border: 'none', color: color.textSecondary,
-    padding: '6px 12px', textAlign: 'left', cursor: 'pointer', fontSize: fontSize.md,
+    padding: '6px 12px', textAlign: 'left', cursor: 'pointer', fontSize: fontSize.md, whiteSpace: 'nowrap',
   },
   active: { color: '#6366f1', fontWeight: 600 },
+  rendition: { color: color.textTertiary, fontWeight: 400 },
 };

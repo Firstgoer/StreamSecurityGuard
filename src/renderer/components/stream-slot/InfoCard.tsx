@@ -27,6 +27,8 @@ interface Props {
   delay: number | null;
   /** Far behind live: the delay is shown in amber. */
   behind?: boolean;
+  /** The rendition on screen when the quality is Auto / Match tile size (e.g. '720p60'), else null. */
+  rendition?: string | null;
   t: T;
   locale: string;
 }
@@ -35,14 +37,14 @@ interface Props {
  * Title, category, viewer count, uptime and delay, shown while the main tile is hovered. Viewers
  * and uptime need a Twitch login; title and category come from streamlink without one.
  */
-export default function InfoCard({ loggedIn, loading, info, about, delay, behind = false, t, locale }: Props) {
+export default function InfoCard({ loggedIn, loading, info, about, delay, behind = false, rendition = null, t, locale }: Props) {
   const { title, category } = about;
-  if (!loggedIn && delay === null && !title && !category) return null;
+  if (!loggedIn && delay === null && !title && !category && !rendition) return null;
   return (
     <div style={styles.infoCard}>
       {title && <div style={styles.infoTitle} title={title}>{title}</div>}
       {category && <div style={styles.infoCategory}>{category}</div>}
-      {(title || category) && (loggedIn || delay !== null) && <div style={styles.divider} />}
+      {(title || category) && (loggedIn || delay !== null || !!rendition) && <div style={styles.divider} />}
       {!loggedIn ? null : loading ? (
         <span style={styles.infoMuted}>{t('info_loading')}</span>
       ) : info ? (
@@ -53,8 +55,15 @@ export default function InfoCard({ loggedIn, loading, info, about, delay, behind
       ) : (
         <span style={styles.infoMuted}>{t('info_unavailable')}</span>
       )}
-      {delay !== null && (
-        <div data-behind={behind || undefined} style={{ ...(loggedIn ? styles.infoDelay : styles.infoDelayOnly), ...(behind ? { color: color.warningText } : {}) }}><Gauge size={13} />{formatDelay(delay, t, locale)}</div>
+      {(delay !== null || rendition) && (
+        <div style={loggedIn ? styles.infoDelay : styles.infoDelayOnly}>
+          {delay !== null && (
+            <span data-behind={behind || undefined} style={{ ...styles.delayValue, ...(behind ? { color: color.warningText } : {}) }}><Gauge size={13} />{formatDelay(delay, t, locale)}</span>
+          )}
+          {rendition && (
+            <span data-rendition style={styles.rendition} title={t('info_rendition').replace('{level}', rendition)}>{rendition}</span>
+          )}
+        </div>
       )}
     </div>
   );
@@ -78,4 +87,7 @@ const styles: Record<string, React.CSSProperties> = {
   infoMuted: { color: '#9ca3af', fontSize: 14 },
   infoDelay: { color: '#9ca3af', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4, marginTop: 6 },
   infoDelayOnly: { color: '#9ca3af', fontSize: 14, display: 'flex', alignItems: 'center', gap: 4 },
+  delayValue: { display: 'inline-flex', alignItems: 'center', gap: 4 },
+  // Small and muted beside the delay: what Auto / Match tile size is playing right now.
+  rendition: { color: '#6b7280', fontSize: 12, marginLeft: 'auto', paddingLeft: 10 },
 };

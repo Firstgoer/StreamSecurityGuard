@@ -1,9 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Clock, ExternalLink, Gauge, LayoutGrid, MessageSquare, Pause, Play, Plus, RotateCcw, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
+import { Clock, ExternalLink, Gauge, LayoutGrid, MessageSquare, Pause, Play, Plus, RotateCcw, SlidersHorizontal, Snowflake, Volume2, VolumeX } from 'lucide-react';
 import { SlotBounds } from '../../shared/types';
 import { color } from './ui';
 import { layoutStore } from '../store/layout-store';
-import { streamsStore } from '../store/streams-store';
+import { BACK_LIVE_GLOW_MS, streamsStore } from '../store/streams-store';
+import { gestureStore } from '../store/gesture-store';
+import { beginTileDrag, dragStartsOn } from '../actions/tile-drag';
+import { displayName } from '../display-name';
 import { audioStore } from '../store/audio-store';
 import { uiStore } from '../store/ui-store';
 import { statsStore } from '../store/stats-store';
@@ -58,6 +61,12 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   // Viewers and uptime need the Twitch login; without it the info card shows only the delay.
   const { loading: infoLoading, info: streamInfo } = useStreamInfo(channel, hovered && isMain && loggedIn);
   const qualityRequested = uiStore(s => s.qualityPickerSlot === slotIndex);
+  const numbersShown = gestureStore(s => s.numbersShown);
+  const isDragged = gestureStore(s => s.dragFrom === slotIndex);
+  const isDropTarget = gestureStore(s => s.dragOver === slotIndex);
+  const dragging = gestureStore(s => s.dragFrom !== null);
+  const dragPos = gestureStore(s => (s.dragFrom === slotIndex ? s.dragPos : null));
+  const backLive = useBackLiveGlow(slot?.backLiveAt ?? null);
 
   // The Q key asks this tile to open its quality picker (App has already focused the tile).
   useEffect(() => {
@@ -92,7 +101,13 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   const behindLive = !!slot.behindLive && slot.status === 'playing' && slot.delay !== null;
   const behindSecs = behindLive ? String(Math.round(slot.delay!)) : '';
   const behindText = t('slot_behindLive').replace('{n}', behindSecs);
-  const refreshBehindText = t('a11y_refreshBehind').replace('{n}', behindSecs);
+  // The picture stopped (no new frame for 10 s while playing): a blue snowflake, and the reload
+  // button highlighted like for behind-live (frozen wins its label). Never reloads by itself.
+  const frozen = !!slot.frozen && slot.status === 'playing';
+  const refreshWarnText = frozen ? t('a11y_refreshFrozen') : t('a11y_refreshBehind').replace('{n}', behindSecs);
+  const refreshWarn = frozen || behindLive;
+  const warnColor = frozen ? FROZEN_COLOR : color.warning;
+  const name = slot.channel ? displayName(slot.channel, slot.meta) : '';
   const canPause = !!slot.channel && (slot.status === 'playing' || slot.status === 'paused');
   const isInactive = deadKind !== null;
   const isUnmutedSecondary = !isMain && mode === 'multi' && !isSlotMuted(slotIndex);
@@ -149,6 +164,11 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   }
 
   function handleMouseDown(e: React.MouseEvent) {
+    // Left press: may become a drag onto another tile once it moves past the tolerance (tile-drag.ts).
+    if (e.button === 0) {
+      if (hasChannel && dragStartsOn(e.target)) beginTileDrag(slotIndex, e.clientX, e.clientY);
+      return;
+    }
     if (isMain || !hasChannel) return;
     if (e.button === 1) {
       // Middle click on secondary → mute toggle
@@ -166,14 +186,17 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
     left: bounds.x, top: bounds.y,
     width: bounds.width, height: bounds.height,
     pointerEvents: 'all',
-    cursor: isMain ? 'default' : 'pointer',
+    cursor: dragging ? 'grabbing' : isMain ? 'default' : 'pointer',
     background: hovered && !isMain && hasChannel ? 'rgba(0,0,0,0.25)' : 'transparent',
-    transition: 'background 0.15s',
+    transition: 'background 0.15s, box-shadow 0.15s, opacity 0.15s',
+    // Dragging: the tile it would land on is outlined; the dragged one is dimmed.
+    ...(isDropTarget ? { boxShadow: `inset 0 0 0 3px ${color.accentText}` } : {}),
+    ...(isDragged ? { opacity: 0.6 } : {}),
   };
 
   const tileLabel = !hasChannel
     ? t('a11y_addStream').replace('{n}', String(slotIndex + 1))
-    : t(isMain ? 'a11y_tileMain' : 'a11y_tile').replace('{n}', String(slotIndex + 1)).replace('{channel}', slot.channel!);
+    : t(isMain ? 'a11y_tileMain' : 'a11y_tile').replace('{n}', String(slotIndex + 1)).replace('{channel}', name);
   // Native tooltip (shows only after the pointer rests): the empty tile's action, or a
   // secondary's mouse gestures, which are otherwise hidden.
   // Secondary tiles add the stream's title and category there too (nothing more over the video).
@@ -203,24 +226,46 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
       onDoubleClick={handleDoubleClick}
       onContextMenu={handleRightClick}
       onMouseDown={handleMouseDown}
-      onMouseEnter={() => setMouseOver(true)}
-      onMouseLeave={() => { setMouseOver(false); if (!keyboardFocus) setQualityOpen(false); }}
+      onMouseEnter={() => { setMouseOver(true); gestureStore.getState().setHoveredSlot(slotIndex); }}
+      onMouseLeave={() => {
+        setMouseOver(false);
+        if (!keyboardFocus) setQualityOpen(false);
+        if (gestureStore.getState().hoveredSlot === slotIndex) gestureStore.getState().setHoveredSlot(null);
+      }}
     >
+      {slotIndex < 10 && (
+        // After a digit or arrow key: the number that picks this tile (0 for the tenth), fading out.
+        <span data-tile-number aria-hidden="true" style={{ ...(isMain ? styles.numberBadgeMain : styles.numberBadge), opacity: numbersShown ? 1 : 0 }}>
+          {(slotIndex + 1) % 10}
+        </span>
+      )}
+      {dragPos && (
+        <div data-drag-ghost aria-hidden="true" style={{ ...styles.dragGhost, left: dragPos.x + 12, top: dragPos.y + 12 }}>{name}</div>
+      )}
       {!hasChannel && (
         <div style={styles.emptySlot}><Plus size={28} color={hovered ? '#9ca3af' : '#374151'} /></div>
       )}
 
       {isInactive && (
-        <OfflineCard channel={slot.channel} kind={deadKind} errorReason={slot.errorReason} retryAt={slot.retryAt} isMain={isMain} hovered={hovered} t={t} />
+        <OfflineCard channel={name} kind={deadKind} errorReason={slot.errorReason} retryAt={slot.retryAt} isMain={isMain} hovered={hovered} t={t} />
       )}
 
       {hasChannel && !isInactive && (
-        <div style={nameSt}>
+        <div
+          style={{ ...nameSt, boxShadow: backLive ? BACK_LIVE_SHADOW : NO_SHADOW, transition: `box-shadow ${backLive ? 0.3 : 1.5}s ease-out` }}
+          data-back-live={backLive || undefined}
+        >
           {isMain && <TwitchIcon size={20} />}
-          <span style={styles.nameText}>{slot.channel}</span>
+          {backLive && <span role="img" aria-label={t('slot_backLive')} style={isMain ? styles.backLiveDotMain : styles.backLiveDot} />}
+          <span style={styles.nameText}>{name}</span>
           {behindLive && (
             <span role="img" data-behind-live style={styles.behindIcon} aria-label={behindText} title={behindText}>
               <Clock size={isMain ? 20 : 12} color={color.warning} />
+            </span>
+          )}
+          {frozen && (
+            <span role="img" data-frozen style={styles.behindIcon} aria-label={t('slot_frozen')} title={t('slot_frozen')}>
+              <Snowflake size={isMain ? 20 : 12} color={FROZEN_COLOR} />
             </span>
           )}
           {isMain && hovered && (
@@ -253,7 +298,7 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
       )}
 
       {hovered && hasChannel && (
-        <div style={ctrlSt}>
+        <div style={ctrlSt} data-tile-controls>
           {isMain && (
             <button style={btnSt} {...label('a11y_grid')} onClick={e => { e.stopPropagation(); setMainSlot(null); }}><LayoutGrid size={S} /></button>
           )}
@@ -279,18 +324,19 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
               While the stream is (re)starting its arrow spins (quiet background retries send no
               `loading`, so they don't spin it). */}
           <button
-            style={behindLive ? { ...btnSt, boxShadow: `inset 0 0 0 ${isMain ? 2 : 1}px ${color.warning}` } : btnSt}
-            data-behind-live={behindLive || undefined}
-            aria-label={behindLive ? refreshBehindText : t('a11y_refresh')}
-            title={behindLive ? refreshBehindText : t('a11y_refresh')}
+            style={refreshWarn ? { ...btnSt, boxShadow: `inset 0 0 0 ${isMain ? 2 : 1}px ${warnColor}` } : btnSt}
+            data-behind-live={(behindLive && !frozen) || undefined}
+            data-frozen={frozen || undefined}
+            aria-label={refreshWarn ? refreshWarnText : t('a11y_refresh')}
+            title={refreshWarn ? refreshWarnText : t('a11y_refresh')}
             onClick={e => { e.stopPropagation(); refreshTile(slotIndex); }}
-          ><RotateCcw size={S} color={behindLive ? color.warning : undefined} className={isLoading ? 'ssg-reloading' : undefined} data-reloading={isLoading || undefined} /></button>
+          ><RotateCcw size={S} color={refreshWarn ? warnColor : undefined} className={isLoading ? 'ssg-reloading' : undefined} data-reloading={isLoading || undefined} /></button>
           <button style={btnSt} {...label('a11y_quality')} aria-haspopup="true" aria-expanded={qualityOpen} onClick={e => { e.stopPropagation(); setQualityOpen(v => !v); }}><SlidersHorizontal size={S} /></button>
         </div>
       )}
 
       {hovered && isMain && hasChannel && (
-        <InfoCard loggedIn={loggedIn} loading={infoLoading} info={streamInfo} about={streamTitle(loggedIn ? streamInfo : null, slot.meta)} behind={behindLive} delay={showDelay ? slot.delay! : null} t={t} locale={locale} />
+        <InfoCard rendition={slot.quality === 'auto' || slot.quality === 'match' ? (slot.playingLevel ?? null) : null} loggedIn={loggedIn} loading={infoLoading} info={streamInfo} about={streamTitle(loggedIn ? streamInfo : null, slot.meta)} behind={behindLive} delay={showDelay ? slot.delay! : null} t={t} locale={locale} />
       )}
 
       {statsOpen && streamStats && isMain && <StatsCard stats={streamStats} t={t} />}
@@ -309,12 +355,55 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   );
 }
 
+/** The frozen-picture warning's blue (snowflake, reload highlight). */
+const FROZEN_COLOR = '#60a5fa';
+const BACK_LIVE_SHADOW = `0 0 0 2px ${color.success}, 0 0 10px rgba(34,197,94,0.6)`;
+// Same shape with nothing visible, so the glow fades out instead of vanishing.
+const NO_SHADOW = '0 0 0 2px rgba(34,197,94,0), 0 0 10px rgba(34,197,94,0)';
+
+/**
+ * Whether the name pill glows green: for BACK_LIVE_GLOW_MS after the tile came back live by itself
+ * (`backLiveAt`), then it fades out. Counts from the stamp, so a swapped or re-rendered tile keeps
+ * the remaining time only.
+ */
+function useBackLiveGlow(backLiveAt: number | null): boolean {
+  const [glow, setGlow] = useState(false);
+  useEffect(() => {
+    const left = backLiveAt === null ? 0 : backLiveAt + BACK_LIVE_GLOW_MS - Date.now();
+    if (left <= 0) { setGlow(false); return; }
+    setGlow(true);
+    const id = setTimeout(() => setGlow(false), left);
+    return () => clearTimeout(id);
+  }, [backLiveAt]);
+  return glow;
+}
+
 // Keeps light text legible on bright frames even where the backdrop is thin.
 const TEXT_SHADOW = '0 1px 2px rgba(0,0,0,0.9)';
 const ICON_SHADOW = 'drop-shadow(0 1px 1px rgba(0,0,0,0.8))';
 const ELLIPSIS: React.CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' };
 
 const styles: Record<string, React.CSSProperties> = {
+  numberBadge: {
+    position: 'absolute', top: 6, left: 6, minWidth: 18, textAlign: 'center',
+    color: '#fff', fontSize: 12, fontWeight: 700, lineHeight: '18px', fontFamily: 'system-ui',
+    background: 'rgba(0,0,0,0.7)', borderRadius: 4, padding: '0 4px',
+    textShadow: TEXT_SHADOW, pointerEvents: 'none', transition: 'opacity 0.3s',
+  },
+  numberBadgeMain: {
+    position: 'absolute', top: 12, left: 12, minWidth: 28, textAlign: 'center',
+    color: '#fff', fontSize: 18, fontWeight: 700, lineHeight: '28px', fontFamily: 'system-ui',
+    background: 'rgba(0,0,0,0.7)', borderRadius: 6, padding: '0 6px',
+    textShadow: TEXT_SHADOW, pointerEvents: 'none', transition: 'opacity 0.3s',
+  },
+  dragGhost: {
+    position: 'fixed', zIndex: 60, pointerEvents: 'none', whiteSpace: 'nowrap',
+    color: '#fff', fontSize: 13, fontWeight: 600, fontFamily: 'system-ui',
+    background: 'rgba(17,24,39,0.9)', border: `1px solid ${color.accentText}`, borderRadius: 4, padding: '2px 8px',
+    boxShadow: '0 2px 8px rgba(0,0,0,0.5)',
+  },
+  backLiveDot: { width: 7, height: 7, borderRadius: '50%', background: color.success, marginRight: 5, flexShrink: 0 },
+  backLiveDotMain: { width: 12, height: 12, borderRadius: '50%', background: color.success, flexShrink: 0 },
   emptySlot: {
     position: 'absolute', inset: 0, display: 'flex',
     alignItems: 'center', justifyContent: 'center',
