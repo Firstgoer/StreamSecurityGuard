@@ -683,7 +683,7 @@ describe('App', () => {
 
     act(() => {
       prefsCb!(
-        { audioMode: 'single', chatPanelOpen: true, lowLatency: true, catchUp: false, savePauseState: false, saveQualityState: false, locale: 'ru', hardwareAcceleration: false, alwaysOnTop: true },
+        { audioMode: 'single', chatPanelOpen: true, lowLatency: true, catchUp: false, minAutoQuality: '480p', savePauseState: false, saveQualityState: false, locale: 'ru', hardwareAcceleration: false, alwaysOnTop: true },
         [{ name: 'Test', streams: [], slotCount: 4 }],
         { xqc: '720p60' },
         '1.0.25',
@@ -696,6 +696,7 @@ describe('App', () => {
       expect(uiStore.getState().appVersion).toBe('1.0.25');
       expect(uiStore.getState().lowLatency).toBe(true);
       expect(uiStore.getState().catchUp).toBe(false);
+      expect(uiStore.getState().minAutoQuality).toBe('480p');
       expect(uiStore.getState().locale).toBe('ru');
       expect(uiStore.getState().alwaysOnTop).toBe(true);
       expect(uiStore.getState().channelVolumes).toEqual({ xqc: 0.4 });
@@ -939,6 +940,7 @@ describe('App', () => {
     await waitFor(() => {
       expect(uiStore.getState().lowLatency).toBe(false);           // ?? false
       expect(uiStore.getState().catchUp).toBe(true);               // ?? true
+      expect(uiStore.getState().minAutoQuality).toBe('any');       // ?? 'any'
       expect(uiStore.getState().savePauseState).toBe(true);        // ?? true
       expect(uiStore.getState().saveQualityState).toBe(true);      // ?? true
       expect(uiStore.getState().presets).toEqual([]);              // ?? []

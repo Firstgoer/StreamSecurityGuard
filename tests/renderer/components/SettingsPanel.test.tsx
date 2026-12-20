@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import React from 'react';
-import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import SettingsPanel from '../../../src/renderer/components/SettingsPanel';
 import { mockElectronAPI } from '../../__mocks__/window-electron-api';
@@ -27,6 +27,7 @@ beforeEach(() => {
     loginFailed:                 false,
     lowLatency:                  false,
     catchUp:                     true,
+    minAutoQuality:              'any',
     savePauseState:              true,
     saveQualityState:            true,
     streamQualities:             {},
@@ -390,6 +391,24 @@ describe('SettingsPanel', () => {
     expect(screen.getByRole('switch', { name: 'Catch up to live' })).toHaveAttribute('aria-checked', 'false');
     await user.click(screen.getByRole('switch', { name: 'Catch up to live' }));
     expect(mockElectronAPI.setCatchUp).toHaveBeenLastCalledWith(true);
+  });
+
+  it('lowest auto quality: Any by default, picking 480p stores and sends it', async () => {
+    const user = userEvent.setup();
+    render(<SettingsPanel />);
+    const group = screen.getByRole('group', { name: 'Lowest auto quality' });
+    expect(within(group).getByRole('button', { name: 'Any' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(group).getByRole('button', { name: '480p' }));
+    expect(uiStore.getState().minAutoQuality).toBe('480p');
+    expect(mockElectronAPI.setMinAutoQuality).toHaveBeenCalledWith('480p');
+    expect(within(group).getByRole('button', { name: '480p' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('lowest auto quality in Russian', () => {
+    uiStore.setState({ locale: 'ru' } as any);
+    render(<SettingsPanel />);
+    const group = screen.getByRole('group', { name: 'Минимальное авто-качество' });
+    expect(within(group).getByRole('button', { name: 'Любое' })).toBeInTheDocument();
   });
 
   it('catch-up switch in Russian', () => {

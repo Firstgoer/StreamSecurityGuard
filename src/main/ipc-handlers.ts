@@ -8,7 +8,7 @@ import { namedQualities } from '../shared/quality';
 import { SessionStore } from './session-store';
 import { TwitchClient } from './twitch-client';
 import { ChatManager } from './chat-manager';
-import { SlotBounds, Quality, Session, Preset, StreamStats, ChatUpdateArgs, StreamErrorReason, AppInfo, StreamlinkStatus, HlsFetchResult } from '../shared/types';
+import { SlotBounds, Quality, MinAutoQuality, MIN_AUTO_QUALITIES, Session, Preset, StreamStats, ChatUpdateArgs, StreamErrorReason, AppInfo, StreamlinkStatus, HlsFetchResult } from '../shared/types';
 
 import { getBuffer } from './http';
 import { StreamRecovery } from './stream-recovery';
@@ -178,7 +178,7 @@ export function registerIpcHandlers(
     const view = wcm.createView(slotIndex);
     if (!quietStart.delete(slotIndex)) ui.send(IPC.STREAM_STATUS, slotIndex, 'loading');
     try {
-      const { lowLatency, catchUp = true } = store.getPreferences();
+      const { lowLatency, catchUp = true, minAutoQuality = 'any' } = store.getPreferences();
       const resolved = await slm.resolve(channel, lowLatency, slotIndex);
       if (streamGeneration.get(slotIndex) !== gen) return;
       const { url, master } = playbackUrl(resolved, quality);
@@ -192,7 +192,7 @@ export function registerIpcHandlers(
         if (master) masterSlots.add(slotIndex);
         // The player turns these into its hls.js config (stream-view/hls-config.ts) and picks the
         // rendition (stream-view/levels.ts).
-        wcm.sendToView(slotIndex, IPC.PLAYER_LOAD, url, { lowLatency, catchUp, quality, master });
+        wcm.sendToView(slotIndex, IPC.PLAYER_LOAD, url, { lowLatency, catchUp, minAutoQuality, quality, master });
       };
       if (view.webContents.isLoading()) {
         view.webContents.once('did-finish-load', send);
@@ -351,6 +351,12 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.SET_CATCH_UP, (_e, enabled: boolean) => {
     store.setCatchUp(enabled);
     wcm.sendToAll(IPC.PLAYER_CATCH_UP, enabled);
+  });
+  // The players apply a new floor at once (an auto tile below it switches up at the next fragment).
+  ipcMain.handle(IPC.SET_MIN_AUTO_QUALITY, (_e, min: unknown) => {
+    if (!MIN_AUTO_QUALITIES.includes(min as MinAutoQuality)) return;
+    store.setMinAutoQuality(min as MinAutoQuality);
+    wcm.sendToAll(IPC.PLAYER_MIN_AUTO_QUALITY, min);
   });
   ipcMain.handle(IPC.SET_STREAM_QUALITY, (_e, channel: string, quality: Quality) => store.setStreamQuality(channel, quality));
   ipcMain.handle(IPC.CLEAR_STREAM_QUALITIES, () => store.clearStreamQualities());
