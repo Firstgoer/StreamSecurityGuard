@@ -6,7 +6,9 @@ import { uiStore } from './store/ui-store';
 import { Session, StreamStatus, CHAT_PANEL_WIDTH } from '../shared/types';
 import { computeLayout, isChatShown, magnifierRect, toBoundsMap } from './layout/compute-layout';
 import { statsStore } from './store/stats-store';
-import { toggleMute } from './actions/audio';
+import { playerMuted, toggleMute } from './actions/audio';
+import { installWallKeys } from './actions/wall-keys';
+import { displayName } from './display-name';
 import { flushChannelVolumes } from './actions/channel-volume';
 import {
   addTarget, changeVolume, chatTarget, endQuickLook, focusedTile, makeMain, quickLook, refreshTile,
@@ -128,7 +130,7 @@ export default function App() {
         streamsStore.getState().setStatus(idx, status as StreamStatus, reason);
         if (status === 'playing') {
           // Restore correct mute/volume state (player always starts muted for autoplay).
-          window.electronAPI.setMute(idx, audioStore.getState().isSlotMuted(idx));
+          window.electronAPI.setMute(idx, playerMuted(idx));
           /* istanbul ignore next */
           window.electronAPI.setVolume(idx, streamsStore.getState().slots[idx]?.volume ?? 1);
           // Restore paused state from previous session.
@@ -151,6 +153,12 @@ export default function App() {
       }),
       api.onStreamMeta((idx, meta) => {
         streamsStore.getState().setMeta(idx, meta);
+      }),
+      api.onStreamLevel((idx, level) => {
+        streamsStore.getState().setPlayingLevel(idx, level);
+      }),
+      api.onStreamFrozen((idx, frozen) => {
+        streamsStore.getState().setFrozen(idx, frozen);
       }),
       // One listener for every tile's stats; StreamSlot reads its own entry.
       api.onStreamStats((idx, stats) => {
@@ -356,6 +364,9 @@ export default function App() {
     };
   }, []);
 
+  // Hold S (one tile alone) and the tile numbers after digit / arrow keys.
+  useEffect(() => installWallKeys(), []);
+
   // Persist chat panel open state whenever it changes
   useEffect(() => {
     if (!sessionReady) return;
@@ -428,7 +439,7 @@ export default function App() {
                 color: '#fff', fontSize: 14, fontFamily: 'system-ui', fontWeight: 500,
                 background: 'rgba(0,0,0,0.65)', borderRadius: 4, padding: '4px 12px',
               }}>
-                {slots[magnifiedSlot]!.channel}
+                {displayName(slots[magnifiedSlot]!.channel!, slots[magnifiedSlot]!.meta)}
               </span>
             </div>
           )}

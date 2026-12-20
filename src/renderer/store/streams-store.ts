@@ -2,6 +2,27 @@ import { create } from 'zustand';
 import { nextBehindLive } from '../behind-live';
 import { StreamSlotState, Quality, StreamStatus, StreamErrorReason, StreamMeta, DEFAULT_SLOT_COUNT } from '../../shared/types';
 
+/** How long a tile's name pill glows green after it came back live (then it fades out). */
+export const BACK_LIVE_GLOW_MS = 8000;
+
+/** Statuses after which the next `playing` counts as the stream coming back. */
+const DEAD_STATUSES: ReadonlySet<StreamStatus> = new Set<StreamStatus>(['offline', 'network_error']);
+
+/**
+ * The slot fields a status report changes. Going offline / disconnected marks the slot; the next
+ * `playing` (after any number of `loading`s) stamps `backLiveAt`. Anything but `playing` clears
+ * the frozen warning; a (re)start forgets the rendition on screen.
+ */
+function statusChanges(prev: StreamSlotState, status: StreamStatus, reason?: StreamErrorReason): Partial<StreamSlotState> {
+  const changes: Partial<StreamSlotState> = { status, errorReason: status === 'error' ? (reason ?? 'unknown') : null };
+  if (DEAD_STATUSES.has(status)) changes.wasDead = true;
+  else if (status === 'playing' && prev.wasDead) { changes.wasDead = false; changes.backLiveAt = Date.now(); }
+  else if (status === 'error') changes.wasDead = false;
+  if (status !== 'playing') changes.frozen = false;
+  if (status === 'loading' || DEAD_STATUSES.has(status) || status === 'error') changes.playingLevel = null;
+  return changes;
+}
+
 function emptySlot(): StreamSlotState {
   return { channel: null, quality: 'best', volume: 1, delay: null, status: 'empty', availableQualities: null, retryAt: null, meta: null, behindLive: false };
 }
@@ -30,6 +51,10 @@ interface StreamsState {
   /** `reason` matters only for `error` (missing: `unknown`); any other status clears it. */
   setStatus:           (idx: number, status: StreamStatus, reason?: StreamErrorReason) => void;
   setDelay:            (idx: number, delay: number) => void;
+  /** The player's frozen-picture report (kept only while playing). */
+  setFrozen:           (idx: number, frozen: boolean) => void;
+  /** The rendition the player shows now. */
+  setPlayingLevel:     (idx: number, level: string | null) => void;
   setRetryAt:          (idx: number, at: number | null) => void;
   setVolume:           (idx: number, volume: number) => void;
   removeSlot:          (idx: number) => void;
@@ -49,6 +74,8 @@ export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT) {
         const channelChanged = prev.channel !== channel;
         // Preserve cached qualities and volume when channel hasn't changed (quality switch = same streamer)
         slots[idx] = { ...prev, channel, quality, status: 'loading', delay: null, behindLive: false, retryAt: null, errorReason: null,
+          frozen: false, playingLevel: null,
+          wasDead: channelChanged ? false : prev.wasDead, backLiveAt: channelChanged ? null : prev.backLiveAt,
           availableQualities: channelChanged ? null : prev.availableQualities,
           meta: channelChanged ? null : prev.meta,
           volume: channelChanged ? volume : prev.volume };
@@ -59,8 +86,10 @@ export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT) {
     clearAvailableQualities: (idx) => set(s => patch(s, idx, { availableQualities: null })),
     setMeta: (idx, meta) => set(s => patch(s, idx, { meta })),
     setStatus: (idx, status, reason) =>
-      set(s => patch(s, idx, { status, errorReason: status === 'error' ? (reason ?? 'unknown') : null })),
+      set(s => (s.slots[idx] ? patch(s, idx, statusChanges(s.slots[idx], status, reason)) : s)),
     setDelay: (idx, delay) => set(s => patch(s, idx, { delay, behindLive: nextBehindLive(delay, !!s.slots[idx]?.behindLive) })),
+    setFrozen: (idx, frozen) => set(s => patch(s, idx, { frozen: frozen && s.slots[idx]?.status === 'playing' })),
+    setPlayingLevel: (idx, playingLevel) => set(s => patch(s, idx, { playingLevel })),
     setRetryAt: (idx, retryAt) => set(s => patch(s, idx, { retryAt })),
     setVolume: (idx, volume) => set(s => patch(s, idx, { volume })),
     removeSlot: (idx) =>

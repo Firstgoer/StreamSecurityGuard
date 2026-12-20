@@ -221,3 +221,21 @@ describe('QualityPicker', () => {
     expect(popover.style.right).toBe('16px');
   });
 });
+
+describe('QualityPicker: what Auto / Match plays', () => {
+  it('the current Auto or Match row names the rendition on screen; other rows do not', () => {
+    streamsStore.setState({ slots: [{ ...makeSlot(0, { channel: 'xqc', status: 'playing' }), playingLevel: '720p60' }] });
+    const { unmount } = render(<QualityPicker {...defaultProps} currentQuality="auto" />);
+    expect(screen.getByRole('button', { name: 'Auto · 720p60' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Match tile size' })).toBeInTheDocument();
+    unmount();
+    render(<QualityPicker {...defaultProps} currentQuality="match" />);
+    expect(screen.getByRole('button', { name: 'Match tile size · 720p60' })).toBeInTheDocument();
+  });
+
+  it('nothing extra for a pinned quality or before the player reported', () => {
+    streamsStore.setState({ slots: [{ ...makeSlot(0, { channel: 'xqc', status: 'playing' }), playingLevel: null }] });
+    const { container } = render(<QualityPicker {...defaultProps} currentQuality="auto" />);
+    expect(container.querySelector('[data-rendition]')).toBeNull();
+  });
+});

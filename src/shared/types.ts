@@ -39,6 +39,18 @@ export interface StreamSlotState {
   retryAt?: number | null;
   /** Why the slot can't play while its status is `error`; null/absent otherwise. */
   errorReason?: StreamErrorReason | null;
+  /**
+   * When the tile last came back by itself: its status went from `offline` / `network_error`
+   * (through any `loading`) to `playing` (epoch ms); null/absent: never. The pill glows green for
+   * a few seconds after it (BACK_LIVE_GLOW_MS); a window title could use it too.
+   */
+  backLiveAt?: number | null;
+  /** Set while the tile is offline / disconnected, so the next `playing` counts as back live. */
+  wasDead?: boolean;
+  /** The picture stopped: no new frame for 10 s while playing (the player reports it). */
+  frozen?: boolean;
+  /** The rendition the player is showing (e.g. '720p60'; multivariant playlists only); null/absent: unknown. */
+  playingLevel?: string | null;
 }
 
 export interface Session {
@@ -121,6 +133,8 @@ export interface PlayerLoadOptions {
 export interface StreamMeta {
   title: string;
   category: string;
+  /** The channel's display name (streamlink's `author`, e.g. 'xQc'); '' or absent when unknown. */
+  author?: string;
 }
 
 /** PLAYER_FETCH_HLS result: the body and how long main waited for the response headers. */

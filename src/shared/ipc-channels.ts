@@ -65,6 +65,8 @@ export const IPC = {
   STREAM_RETRY:        'stream:retry',   // (slotIndex, nextRetryAt epoch ms | null)
   STREAM_QUALITIES:    'stream:qualities', // (slotIndex, rendition names highest first): the channel's renditions
   STREAM_META:         'stream:meta',    // (slotIndex, StreamMeta): title and category from streamlink, on every start
+  STREAM_LEVEL:        'stream:level',   // (slotIndex, rendition name | null): what the player shows now, on change
+  STREAM_FROZEN:       'stream:frozen',  // (slotIndex, frozen): no new frame for 10 s while playing, or frames again
   AUTH_CHANGED:        'auth:changed',
   AUTH_LOGIN_FAILED:   'auth:login-failed',
   PREFS_INIT:          'prefs:init',        // (prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration, channelVolumes)
@@ -86,4 +88,6 @@ export const IPC = {
   PLAYER_ABORT_HLS:     'player:abort-hls',
   PLAYER_STATS_REPORT:  'player:stats-report',
   PLAYER_LEVELS_REPORT: 'player:levels-report', // (rendition names): the multivariant playlist's renditions
+  PLAYER_LEVEL_REPORT:  'player:level-report',  // (rendition name | null): the rendition on screen, on change
+  PLAYER_FROZEN_REPORT: 'player:frozen-report', // (frozen): the picture stopped / moves again
 } as const;

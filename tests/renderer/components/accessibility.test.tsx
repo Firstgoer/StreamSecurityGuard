@@ -59,7 +59,7 @@ describe('StreamSlot accessibility', () => {
       <StreamSlot slotIndex={2} bounds={bounds} isMain={false} />
     </>);
     expect(screen.getByRole('group', { name: 'Stream 2: shroud' })).toHaveAttribute(
-      'title', 'Click: make main · Hold right-click: quick look · Middle-click: mute');
+      'title', 'Click: make main · Hold right-click: quick look · Middle-click: mute · Drag: swap');
     // An empty tile is a button that opens Add stream for itself.
     expect(screen.getByRole('button', { name: 'Add stream to tile 3' })).toHaveAttribute('title', 'Add stream to tile 3');
   });

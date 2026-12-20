@@ -254,8 +254,10 @@ export function registerIpcHandlers(
     return userStart(slotIndex, channel, quality);
   });
 
-  ipcMain.handle(IPC.SET_MUTE, (_e, slotIndex: number, muted: boolean) => {
-    wcm.sendToView(slotIndex, IPC.PLAYER_MUTE, muted);
+  // `fade`: ramp the volume over ~100 ms (single mode switching the stream you hear).
+  ipcMain.handle(IPC.SET_MUTE, (_e, slotIndex: number, muted: boolean, fade?: boolean) => {
+    if (fade === true) wcm.sendToView(slotIndex, IPC.PLAYER_MUTE, muted, true);
+    else wcm.sendToView(slotIndex, IPC.PLAYER_MUTE, muted);
   });
 
   ipcMain.handle(IPC.SET_VOLUME, (_e, slotIndex: number, volume: number) => {
@@ -383,6 +385,19 @@ export function registerIpcHandlers(
     if (slotIndex === null || !Array.isArray(names)) return;
     const qualities = namedQualities(names.filter((n): n is string => typeof n === 'string'));
     if (qualities.length > 0) ui.send(IPC.STREAM_QUALITIES, slotIndex, qualities);
+  });
+
+  // The rendition the player shows now (multivariant playlists; sent only on change).
+  ipcMain.on(IPC.PLAYER_LEVEL_REPORT, (event, name: unknown) => {
+    const slotIndex = wcm.getSlotByWebContentsId(event.sender.id);
+    if (slotIndex === null) return;
+    ui.send(IPC.STREAM_LEVEL, slotIndex, typeof name === 'string' && name ? name : null);
+  });
+
+  // The picture stopped (no new frame for 10 s while playing) or moves again. Shown, never acted on.
+  ipcMain.on(IPC.PLAYER_FROZEN_REPORT, (event, frozen: unknown) => {
+    const slotIndex = wcm.getSlotByWebContentsId(event.sender.id);
+    if (slotIndex !== null) ui.send(IPC.STREAM_FROZEN, slotIndex, frozen === true);
   });
 
   ipcMain.on(IPC.PLAYER_STATUS_REPORT, (event, status: string) => {

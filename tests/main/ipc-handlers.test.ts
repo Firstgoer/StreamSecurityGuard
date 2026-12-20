@@ -116,6 +116,7 @@ describe('registerIpcHandlers', () => {
   const wiring: [string, unknown[], () => jest.Mock, unknown[]][] = [
     [IPC.UPDATE_BOUNDS,          [{ 0: bounds }],       () => mockWcm.updateAllBounds,       [{ 0: bounds }]],
     [IPC.SET_MUTE,               [1, true],             () => mockWcm.sendToView,            [1, IPC.PLAYER_MUTE, true]],
+    [IPC.SET_MUTE,               [1, false, true],      () => mockWcm.sendToView,            [1, IPC.PLAYER_MUTE, false, true]],
     [IPC.SET_VOLUME,             [2, 0.75],             () => mockWcm.sendToView,            [2, IPC.PLAYER_VOLUME, 0.75]],
     [IPC.SET_STATS_ENABLED,      [0, true],             () => mockWcm.sendToView,            [0, IPC.PLAYER_STATS_TOGGLE, true]],
     [IPC.MAGNIFY_SLOT,           [2, bounds],           () => mockWcm.magnify,               [2, bounds]],
@@ -333,6 +334,29 @@ describe('registerIpcHandlers', () => {
       expect(mockWcm.sendToView.mock.calls).toEqual([[2, IPC.PLAYER_SET_QUALITY, '720p60']]);
       await handlers[IPC.SET_QUALITY](ev, 0, 'xqc', '720p60');
       expect(mockSlm.resolve).toHaveBeenCalledTimes(1);
+    });
+
+    test('PLAYER_LEVEL_REPORT forwards the rendition on screen; anything but a name is null', () => {
+      mockWcm.getSlotByWebContentsId.mockReturnValue(2);
+      listeners[IPC.PLAYER_LEVEL_REPORT]({ sender: { id: 5 } }, '720p60');
+      listeners[IPC.PLAYER_LEVEL_REPORT]({ sender: { id: 5 } }, 7);
+      expect(mockUi.send.mock.calls).toEqual([[IPC.STREAM_LEVEL, 2, '720p60'], [IPC.STREAM_LEVEL, 2, null]]);
+      mockUi.send.mockClear();
+      mockWcm.getSlotByWebContentsId.mockReturnValue(null);
+      listeners[IPC.PLAYER_LEVEL_REPORT]({ sender: { id: 5 } }, '480p');
+      expect(mockUi.send).not.toHaveBeenCalled();
+    });
+
+    test('PLAYER_FROZEN_REPORT forwards the frozen state and does nothing else', () => {
+      mockWcm.getSlotByWebContentsId.mockReturnValue(1);
+      listeners[IPC.PLAYER_FROZEN_REPORT]({ sender: { id: 5 } }, true);
+      listeners[IPC.PLAYER_FROZEN_REPORT]({ sender: { id: 5 } }, 'yes');
+      expect(mockUi.send.mock.calls).toEqual([[IPC.STREAM_FROZEN, 1, true], [IPC.STREAM_FROZEN, 1, false]]);
+      expect(mockSlm.resolve).not.toHaveBeenCalled();
+      mockUi.send.mockClear();
+      mockWcm.getSlotByWebContentsId.mockReturnValue(null);
+      listeners[IPC.PLAYER_FROZEN_REPORT]({ sender: { id: 5 } }, true);
+      expect(mockUi.send).not.toHaveBeenCalled();
     });
 
     test('PLAYER_LEVELS_REPORT forwards the renditions, highest first, to the UI', () => {

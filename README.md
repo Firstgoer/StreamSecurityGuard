@@ -113,6 +113,8 @@ Click the sliders button on any stream (or press `Q`) to choose its quality. The
 
 Changing the quality never restarts the stream: the picture switches over within a couple of seconds, without a black screen.
 
+With **Auto** or **Match tile size**, the menu shows what is playing right now (for example "Auto · 720p60"), and so does the main stream's info card next to the delay. Small streams show nothing extra.
+
 ![The quality menu open on the main stream](docs/screenshots/quality.jpg)
 
 ### Chat
@@ -128,7 +130,9 @@ There are two sound modes, which you choose in Settings:
 - **Multi:** any number of streams can play sound at once. Mute or unmute each one separately and set each volume.
 
   <img src="docs/screenshots/volume.jpg" alt="The volume slider above a stream's speaker button" width="440">
-- **Single:** only one stream plays sound at a time. Choosing a stream's sound switches every other stream off.
+- **Single:** only one stream plays sound at a time. Choosing a stream's sound switches every other stream off. The switch is a very short fade (about a tenth of a second), so nothing is cut off mid-word.
+
+Hold `S` to hear one stream on its own: the focused stream, else the one under the mouse, else the main one. Every other stream goes quiet while you hold the key, and letting go brings back exactly the sound you had.
 
 The app remembers the volume you set for each channel, even after a restart: the channel starts at that volume in any tile, next time too. Only the volume is remembered; new streams still start muted.
 
@@ -137,6 +141,10 @@ The app remembers the volume you set for each channel, even after a restart: the
 - **offline:** the channel isn't live. The app checks it again every 5 minutes and starts it as soon as it's back.
 - **network error:** the connection dropped. The app retries by itself, waiting a little longer each time (up to 5 minutes). Hover over the tile to see when the next try is.
 - **Can't play:** the stream can't be started, for example because the channel doesn't exist or Twitch restricts it. Hover over the tile to see why.
+
+When an offline or dropped stream comes back by itself, its name glows green for a few seconds. No sound, no pop-up.
+
+If the picture of a playing stream stops moving for 10 seconds (a real freeze: a still "be right back" screen still counts as moving), a small blue snowflake appears next to its name and its reload button turns blue. Click it (or press `R`) to reload; the app never does it on its own.
 
 If a playing stream falls more than 30 seconds behind live, a small amber clock appears next to its name (hover over it to see how far behind it is) and its reload button turns amber. Click it (or press `R`) to jump back to live; the app never does it on its own. The clock goes away once the stream is back under 25 seconds.
 
@@ -170,9 +178,10 @@ Keys act on the focused stream, or on the main stream if none is focused. Use th
 | `+` / `−` | Volume up or down |
 | `A` | Add streams (to the focused empty tile, or the first free one) |
 | `Z` (hold) | Quick look |
+| `S` (hold) | Hear only this stream (the focused one, else the one under the mouse, else the main one) |
 | `D` | Clear the main stream: all streams the same size |
 
-Shortcuts don't work while you're typing in a text box.
+Shortcuts don't work while you're typing in a text box. After a number or arrow key, every stream shows its number in a corner for a moment.
 
 ### Mouse
 
@@ -182,6 +191,7 @@ Shortcuts don't work while you're typing in a text box.
 | Double-click the main stream | Make all streams the same size again |
 | Hold right-click on a background stream | Enlarge it for a quick look (let go to dismiss) |
 | Middle-click a background stream | Mute or unmute it (**Single** mode: make it the sound source) |
+| Drag a stream onto another | Swap them, without restarting either. Dropped on the main stream, it becomes the main one. Press `Esc` or let go outside the streams to cancel |
 | Right-click the main stream | Mute or unmute it (**Single** mode: make it the sound source) |
 | Hover over the main stream | Show: Grid, Sound, Chat, Pause, Reload, Quality |
 | Hover over a background stream | Show: Sound, Pause, Reload, Quality |

@@ -6,6 +6,7 @@ import { streamsStore } from '../store/streams-store';
 import { MAX_SLOTS } from '../../shared/types';
 import { emptyTileToRemove, moveTile, removeOneTile, replaceTileChannel, setTileCount } from '../actions/edit';
 import { usePlural, useTranslation } from '../hooks/useTranslation';
+import { displayName } from '../display-name';
 import { Button, Hint, IconButton, Modal, ModalBody, color, fontSize, radius, zIndex } from './ui';
 
 /** Fits small windows: never wider than the window, and the tile list scrolls inside it. */
@@ -110,7 +111,8 @@ export default function EditMode() {
   }
 
   const active = slots.filter(s => s.channel).length;
-  const lastChannel = slots[slots.length - 1]?.channel ?? '';
+  const lastSlot = slots[slots.length - 1];
+  const lastChannel = lastSlot?.channel ? displayName(lastSlot.channel, lastSlot.meta) : '';
 
   return (
     // No backdrop close: edit mode ends with the close button, Esc or E (App).
@@ -176,10 +178,10 @@ export default function EditMode() {
                   <button
                     style={styles.nameBtn}
                     data-control="name"
-                    aria-label={t('edit_changeChannel').replace('{channel}', slot.channel)}
-                    title={t('edit_changeChannel').replace('{channel}', slot.channel)}
+                    aria-label={t('edit_changeChannel').replace('{channel}', displayName(slot.channel, slot.meta))}
+                    title={t('edit_changeChannel').replace('{channel}', displayName(slot.channel, slot.meta))}
                     onClick={() => startEditing(i)}
-                  >{slot.channel}</button>
+                  >{displayName(slot.channel, slot.meta)}</button>
                 ) : (
                   <span style={styles.slotName}>{t('edit_slotLabel').replace('{n}', n)}</span>
                 )}
@@ -202,7 +204,7 @@ export default function EditMode() {
                   {slot.channel ? (
                     <IconButton
                       tone="danger"
-                      label={t('a11y_removeStream').replace('{channel}', slot.channel)}
+                      label={t('a11y_removeStream').replace('{channel}', displayName(slot.channel, slot.meta))}
                       icon={<X size={14} />}
                       onClick={() => handleRemove(i)}
                     />

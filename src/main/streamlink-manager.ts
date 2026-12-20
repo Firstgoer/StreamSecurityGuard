@@ -43,7 +43,7 @@ export function parseStreamlinkJson(stdout: string): ResolvedStream {
     master,
     streams,
     qualities: namedQualities(Object.keys(streams)),
-    meta: { title: str(meta.title).trim(), category: str(meta.category).trim() },
+    meta: { title: str(meta.title).trim(), category: str(meta.category).trim(), author: str(meta.author).trim() },
   };
 }
 

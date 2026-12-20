@@ -34,8 +34,9 @@ const electronApi = {
       ipcRenderer.invoke(IPC.REFRESH_STREAM, slotIndex, channel, quality),
   setQuality:    (slotIndex: number, channel: string, quality: Quality) =>
       ipcRenderer.invoke(IPC.SET_QUALITY, slotIndex, channel, quality),
-  setMute:       (slotIndex: number, muted: boolean) =>
-      ipcRenderer.invoke(IPC.SET_MUTE, slotIndex, muted),
+  /** `fade`: the player ramps the volume over ~100 ms instead of cutting (single mode source switch). */
+  setMute:       (slotIndex: number, muted: boolean, fade?: boolean) =>
+      fade ? ipcRenderer.invoke(IPC.SET_MUTE, slotIndex, muted, true) : ipcRenderer.invoke(IPC.SET_MUTE, slotIndex, muted),
   setVolume:     (slotIndex: number, volume: number) =>
       ipcRenderer.invoke(IPC.SET_VOLUME, slotIndex, volume),
   setPaused:     (slotIndex: number, paused: boolean) =>
@@ -99,6 +100,10 @@ const electronApi = {
       subscribe(IPC.STREAM_QUALITIES, (idx: number, qualities: Quality[]) => cb(idx, qualities)),
   onStreamMeta:       (cb: (slotIndex: number, meta: StreamMeta) => void) =>
       subscribe(IPC.STREAM_META, (idx: number, meta: StreamMeta) => cb(idx, meta)),
+  onStreamLevel:      (cb: (slotIndex: number, level: string | null) => void) =>
+      subscribe(IPC.STREAM_LEVEL, (idx: number, level: string | null) => cb(idx, level)),
+  onStreamFrozen:     (cb: (slotIndex: number, frozen: boolean) => void) =>
+      subscribe(IPC.STREAM_FROZEN, (idx: number, frozen: boolean) => cb(idx, frozen)),
   onAuthChanged:      (cb: (auth: PublicAuth | null) => void) =>
       subscribe(IPC.AUTH_CHANGED, (auth: PublicAuth | null) => cb(auth)),
   onLoginFailed:      (cb: () => void) =>

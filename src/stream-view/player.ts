@@ -5,6 +5,8 @@ import { HlsRecoveryPolicy } from './hls-recovery';
 import { computeDelay, playlistServerTimeMs, broadcasterLagMs, ClockOffset } from './delay';
 import { hlsConfig, catchUpRate, nextPlaybackRate } from './hls-config';
 import { computeFps, type FrameSample } from './fps';
+import { AudioFader } from './audio-fade';
+import { FrozenDetector } from './frozen';
 import { planQuality, qualityChangeAction, resizeAction, levelName, levelNames, type LevelAction, type LevelPlan, type Viewport } from './levels';
 import type { HlsFetchResult, PlayerLoadOptions, Quality, StreamStats } from '../shared/types';
 // hls.js exports `Events` and `isSupported` as ES named exports in its .mjs
@@ -18,7 +20,7 @@ const isSupported = () => Hls.isSupported();
 
 interface StreamAPI {
   onLoad:   (cb: (url: string, options: PlayerLoadOptions) => void) => void;
-  onMute:   (cb: (muted: boolean) => void) => void;
+  onMute:   (cb: (muted: boolean, fade: boolean) => void) => void;
   onPause:  (cb: () => void) => void;
   onResume: (cb: () => void) => void;
   onVolume: (cb: (volume: number) => void) => void;
@@ -29,6 +31,8 @@ interface StreamAPI {
   reportStatus: (status: string) => void;
   reportStats:  (stats: StreamStats) => void;
   reportLevels: (names: string[]) => void;
+  reportLevel:  (name: string | null) => void;
+  reportFrozen: (frozen: boolean) => void;
   fetchHls: (url: string, requestId: number) => Promise<HlsFetchResult>;
   abortHls: (requestId: number) => void;
 }
@@ -153,6 +157,12 @@ let plan: LevelPlan | null = null;
 // When the tile last grew and which level it should reach, to log how long the switch took.
 let growth: { at: number; level: number } | null = null;
 let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+// Mute and volume, with single mode's short fade when the sound moves to another stream.
+const fader = new AudioFader(video);
+// Frozen-picture check: the frame counter, read with every delay sample (every 2 s) while playing.
+const frozen = new FrozenDetector();
+// The rendition last reported as on screen, so it is sent only on change.
+let reportedLevel: string | null = null;
 
 function viewport(): Viewport {
   return { width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio || 1 };
@@ -257,6 +267,18 @@ function sampleDelay() {
   const delay = computeDelay(Date.now() + clock.ms, hls.playingDate, hls.liveSyncPosition, video.currentTime, lastBroadcasterLagMs);
   if (delay != null) window.streamAPI.reportDelay(delay);
   applyCatchUp();
+  sampleFrozen();
+}
+
+/** Report a picture that stopped while it should be playing (or that moves again). */
+function sampleFrozen() {
+  const active = !!hls && !video.paused && !pausedByMain && document.visibilityState === 'visible';
+  const frames = typeof video.getVideoPlaybackQuality === 'function' ? video.getVideoPlaybackQuality().totalVideoFrames : null;
+  const change = frozen.sample(frames, performance.now(), active);
+  if (change !== null) {
+    if (change) console.warn('[player] picture frozen: no new frame for 10 s');
+    window.streamAPI.reportFrozen(change);
+  }
 }
 
 /** Speed up a little while behind the target distance from live (see nextPlaybackRate). */
@@ -280,6 +302,8 @@ function stopHls() {
   growth = null;
   lastFrames = null;
   lastBroadcasterLagMs = null;
+  reportedLevel = null;
+  if (frozen.reset() !== null) window.streamAPI.reportFrozen(false);
   video.src = '';
   document.body.classList.remove('offline');
 }
@@ -297,12 +321,17 @@ function loadUrl(url: string, options?: PlayerLoadOptions) {
     // Register listeners BEFORE loadSource/attachMedia so we don't miss
     // events fired during the bootstrap chain.
     const recovery = new HlsRecoveryPolicy();
-    hls.on(Events.MANIFEST_PARSED, () => { video.muted = true; onLevelsParsed(); });
+    hls.on(Events.MANIFEST_PARSED, () => { fader.setMuted(true); onLevelsParsed(); });
     hls.on(Events.LEVEL_SWITCHED, (_e, data) => {
       // The picture on screen changed rendition (logged with how long a tile's growth took).
       const took = growth && data.level >= growth.level ? ` (${((performance.now() - growth.at) / 1000).toFixed(1)} s after the tile grew)` : '';
       if (took) growth = null;
-      console.log(`[player] showing ${describeLevel(data.level)}${took}`);
+      const name = describeLevel(data.level);
+      console.log(`[player] showing ${name}${took}`);
+      if (tuning.master && name !== reportedLevel) {
+        reportedLevel = name;
+        window.streamAPI.reportLevel(name);
+      }
     });
     // Media is flowing again: an earlier recovery worked.
     hls.on(Events.FRAG_BUFFERED, () => recovery.reset());
@@ -347,8 +376,8 @@ function loadUrl(url: string, options?: PlayerLoadOptions) {
 }
 
 window.streamAPI.onLoad(loadUrl);
-window.streamAPI.onMute((muted) => { video.muted = muted; });
-window.streamAPI.onVolume((volume) => { video.volume = volume; });
+window.streamAPI.onMute((muted, fade) => fader.setMuted(muted, fade));
+window.streamAPI.onVolume((volume) => fader.setVolume(volume));
 window.streamAPI.onPause(() => { pausedByMain = true; video.pause(); video.style.filter = 'blur(10px)'; });
 window.streamAPI.onResume(() => {
   pausedByMain = false;

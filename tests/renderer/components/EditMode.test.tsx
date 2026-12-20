@@ -372,3 +372,15 @@ describe('EditMode text and size', () => {
     expect(editStyles.grid).toMatchObject({ overflowY: 'auto', minHeight: 0 });
   });
 });
+
+describe('EditMode display names', () => {
+  it('shows the channel display name; editing starts from the login', () => {
+    streamsStore.setState({ slots: [{ ...filledSlot(0, 'xqc'), meta: { title: '', category: '', author: 'xQc' } }] });
+    layoutStore.setState({ slotCount: 1 });
+    render(<EditMode />);
+    const name = screen.getByRole('button', { name: 'Change channel: xQc' });
+    expect(name).toHaveTextContent('xQc');
+    fireEvent.click(name);
+    expect(screen.getByRole('textbox')).toHaveValue('xqc');
+  });
+});
