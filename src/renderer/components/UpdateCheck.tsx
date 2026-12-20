@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ExternalLink, RotateCw } from 'lucide-react';
 import type { ManualUpdateCheck } from '../store/ui-store';
 import type { AvailableUpdates } from '../../shared/types';
@@ -60,14 +60,21 @@ export function coversAppUpdate(status: UpdateStatusView | null): boolean {
 export default function UpdateCheck({ status }: { status: UpdateStatusView | null }) {
   const t = useTranslation();
   const checking = status?.kind === 'checking';
+  const ref = useRef<HTMLDivElement>(null);
+  // The result appears at the very bottom of the drawer: keep it (and the button) in view.
+  const kind = status?.kind ?? null;
+  useEffect(() => {
+    if (kind) ref.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [kind]);
+  // The result goes above the button, so "Check for updates" stays the last thing in Settings.
   return (
-    <div style={styles.row}>
-      <Button variant="secondary" size="sm" disabled={checking} onClick={() => { void checkForUpdates(); }}>
-        {t('settings_checkForUpdates')}
-      </Button>
-      <span role="status" aria-live="polite" style={styles.status}>
+    <div ref={ref} style={styles.block}>
+      <span role="status" aria-live="polite" style={status ? styles.status : styles.statusEmpty}>
         {status && <StatusText status={status} />}
       </span>
+      <Button variant="secondary" size="sm" disabled={checking} onClick={() => { void checkForUpdates(); }} style={styles.button}>
+        {t('settings_checkForUpdates')}
+      </Button>
     </div>
   );
 }
@@ -108,8 +115,12 @@ function StatusText({ status }: { status: UpdateStatusView }) {
 }
 
 const styles: Record<string, React.CSSProperties> = {
-  row: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  status: { fontSize: fontSize.sm, minWidth: 0 },
+  // scrollMarginBottom: scrolling it into view also reveals the space below the last section.
+  block: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', marginTop: 4, scrollMarginBottom: 16 },
+  status: { fontSize: fontSize.sm, minWidth: 0, marginBottom: 8 },
+  // Kept in the DOM (a live region must exist before it changes) but takes no room when empty.
+  statusEmpty: { fontSize: fontSize.sm },
+  button: { alignSelf: 'flex-start' },
   muted: { color: color.textTertiary },
   ok: { color: color.successText },
   error: { color: color.dangerText },
