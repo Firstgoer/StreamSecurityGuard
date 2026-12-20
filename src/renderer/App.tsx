@@ -3,7 +3,7 @@ import { layoutStore } from './store/layout-store';
 import { streamsStore } from './store/streams-store';
 import { audioStore } from './store/audio-store';
 import { uiStore } from './store/ui-store';
-import { QUALITIES, Quality, Session, StreamStatus, CHAT_PANEL_WIDTH } from '../shared/types';
+import { Session, StreamStatus, CHAT_PANEL_WIDTH } from '../shared/types';
 import { computeLayout, isChatShown, magnifierRect, toBoundsMap } from './layout/compute-layout';
 import { statsStore } from './store/stats-store';
 import { toggleMute } from './actions/audio';
@@ -137,22 +137,6 @@ export default function App() {
             window.electronAPI.setPaused(idx, true);
             streamsStore.getState().setStatus(idx, 'paused');
           }
-          // Fetch available qualities once per channel (cache survives quality switches).
-          const slot = streamsStore.getState().slots[idx];
-          if (slot?.channel && slot.availableQualities === null) {
-            const channel = slot.channel;
-            // Main already strips suffixes like " (source)" from the names.
-            window.electronAPI.getAvailableQualities(channel).then((raw: string[]) => {
-              // The slot may have switched to another channel while the list was loading.
-              if (streamsStore.getState().slots[idx]?.channel !== channel) return;
-              if (raw.length > 0) {
-                const available = QUALITIES.filter((q: Quality) =>
-                  q === 'best' || q === 'worst' || raw.includes(q)
-                );
-                if (available.length > 0) streamsStore.getState().setAvailableQualities(idx, available);
-              }
-            }).catch((err: unknown) => { console.error('[qualities] fetch failed:', err); });
-          }
         }
       }),
       api.onStreamDelay((idx: number, delay: number) => {
@@ -160,6 +144,13 @@ export default function App() {
       }),
       api.onStreamRetry((idx, at) => {
         streamsStore.getState().setRetryAt(idx, at);
+      }),
+      // The channel's renditions: from the player's levels, or streamlink's list (fallback).
+      api.onStreamQualities((idx, qualities) => {
+        if (qualities.length > 0) streamsStore.getState().setAvailableQualities(idx, qualities);
+      }),
+      api.onStreamMeta((idx, meta) => {
+        streamsStore.getState().setMeta(idx, meta);
       }),
       // One listener for every tile's stats; StreamSlot reads its own entry.
       api.onStreamStats((idx, stats) => {

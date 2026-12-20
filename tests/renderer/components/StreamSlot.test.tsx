@@ -60,11 +60,11 @@ describe('StreamSlot', () => {
     const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
 
     // Controls are hidden before hover
-    const beforeHover = container.querySelectorAll('button').length;
+    const beforeHover = container.querySelectorAll('button:not(.ssg-open-link)').length;
 
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
 
-    const afterHover = container.querySelectorAll('button').length;
+    const afterHover = container.querySelectorAll('button:not(.ssg-open-link)').length;
     expect(afterHover).toBeGreaterThan(beforeHover);
   });
 
@@ -77,7 +77,7 @@ describe('StreamSlot', () => {
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
 
     // First button in secondary hover controls is the mute/volume toggle
-    const buttons = container.querySelectorAll('button');
+    const buttons = container.querySelectorAll('button:not(.ssg-open-link)');
     expect(buttons.length).toBeGreaterThan(0);
     await user.click(buttons[0] as HTMLElement);
 
@@ -225,7 +225,7 @@ describe('StreamSlot', () => {
 
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
 
-    const buttons = container.querySelectorAll('button');
+    const buttons = container.querySelectorAll('button:not(.ssg-open-link)');
     expect(buttons.length).toBeGreaterThanOrEqual(4);
   });
 
@@ -322,11 +322,11 @@ describe('StreamSlot', () => {
 
     const el = container.firstChild as HTMLElement;
     fireEvent.mouseEnter(el);
-    const afterEnter = container.querySelectorAll('button').length;
+    const afterEnter = container.querySelectorAll('button:not(.ssg-open-link)').length;
     expect(afterEnter).toBeGreaterThan(0);
 
     fireEvent.mouseLeave(el);
-    const afterLeave = container.querySelectorAll('button').length;
+    const afterLeave = container.querySelectorAll('button:not(.ssg-open-link)').length;
     expect(afterLeave).toBe(0);
   });
 
@@ -441,7 +441,7 @@ describe('StreamSlot', () => {
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
 
     // secondary hover: [0]=volume, [1]=resume(play icon when paused)
-    const buttons = container.querySelectorAll('button');
+    const buttons = container.querySelectorAll('button:not(.ssg-open-link)');
     await user.click(buttons[1] as HTMLElement);
 
     await waitFor(() => {
@@ -495,7 +495,7 @@ describe('StreamSlot', () => {
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
 
     // secondary hover: volume=0, pause=1
-    const buttons = container.querySelectorAll('button');
+    const buttons = container.querySelectorAll('button:not(.ssg-open-link)');
     await user.click(buttons[1] as HTMLElement);
 
     await waitFor(() => {
@@ -513,7 +513,7 @@ describe('StreamSlot', () => {
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
 
     // secondary hover: volume=0, pause=1, refresh=2, quality=3
-    const buttons = container.querySelectorAll('button');
+    const buttons = container.querySelectorAll('button:not(.ssg-open-link)');
     await user.click(buttons[2] as HTMLElement);
 
     await waitFor(() => {
@@ -584,7 +584,7 @@ describe('StreamSlot', () => {
     const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
 
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
-    const buttons = container.querySelectorAll('button');
+    const buttons = container.querySelectorAll('button:not(.ssg-open-link)');
     await user.click(buttons[0] as HTMLElement);
 
     await waitFor(() => {
@@ -599,7 +599,7 @@ describe('StreamSlot', () => {
     const { container } = render(<StreamSlot slotIndex={1} bounds={defaultBounds} isMain={false} />);
 
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
-    const buttons = container.querySelectorAll('button');
+    const buttons = container.querySelectorAll('button:not(.ssg-open-link)');
     await user.click(buttons[0] as HTMLElement);
 
     await waitFor(() => {
@@ -616,7 +616,7 @@ describe('StreamSlot', () => {
     const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
 
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
-    const buttons = container.querySelectorAll('button');
+    const buttons = container.querySelectorAll('button:not(.ssg-open-link)');
     // Main slot hover: [0]=LayoutGrid, [1]=Volume, [2]=Chat, [3]=Pause, [4]=Refresh, [5]=Quality
     await user.click(buttons[0] as HTMLElement);
 
@@ -630,7 +630,7 @@ describe('StreamSlot', () => {
     const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
 
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
-    const buttons = container.querySelectorAll('button');
+    const buttons = container.querySelectorAll('button:not(.ssg-open-link)');
     // [2] = MessageSquare / chat button
     await user.click(buttons[2] as HTMLElement);
 
@@ -815,7 +815,7 @@ describe('StreamSlot', () => {
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
 
     // secondary buttons: [0]=volume, [1]=pause, [2]=refresh, [3]=quality
-    const buttons = container.querySelectorAll('button');
+    const buttons = container.querySelectorAll('button:not(.ssg-open-link)');
     await user.click(buttons[3] as HTMLElement);
 
     // QualityPicker renders when qualityOpen=true
@@ -830,7 +830,7 @@ describe('StreamSlot', () => {
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
 
     // main buttons: [0]=LayoutGrid, [1]=Volume, [2]=Chat, [3]=Pause, [4]=Refresh, [5]=Quality
-    const buttons = container.querySelectorAll('button');
+    const buttons = container.querySelectorAll('button:not(.ssg-open-link)');
     await user.click(buttons[5] as HTMLElement);
 
     // Should now have more content (QualityPicker rendered)
@@ -847,7 +847,7 @@ describe('StreamSlot', () => {
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
 
     // main buttons: [0]=LayoutGrid, [1]=Volume
-    const buttons = container.querySelectorAll('button');
+    const buttons = container.querySelectorAll('button:not(.ssg-open-link)');
     await user.click(buttons[1] as HTMLElement);
 
     await waitFor(() => {
@@ -864,7 +864,7 @@ describe('StreamSlot', () => {
 
     // isMainMuted is true when isMain && isSlotMuted(slotIndex)
     // With unmutedSlots=empty, main slot (0) is muted → VolumeX renders
-    expect(container.querySelectorAll('button').length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('button:not(.ssg-open-link)').length).toBeGreaterThan(0);
   });
 
   it('volume change in main slot hover calls setVolume (covers line 256 onChange)', () => {
@@ -889,11 +889,11 @@ describe('StreamSlot', () => {
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
 
     // secondary buttons: [0]=volume, [1]=pause, [2]=refresh, [3]=quality
-    const buttons = container.querySelectorAll('button');
+    const buttons = container.querySelectorAll('button:not(.ssg-open-link)');
     fireEvent.click(buttons[3] as HTMLElement);  // opens QualityPicker
 
     // Find and click the '480p' quality button in the picker
-    const btn480p = Array.from(container.querySelectorAll('button')).find(
+    const btn480p = Array.from(container.querySelectorAll('button:not(.ssg-open-link)')).find(
       b => b.textContent?.trim() === '480p'
     );
     expect(btn480p).toBeTruthy();
@@ -932,7 +932,7 @@ describe('StreamSlot', () => {
 
     await waitFor(() => expect(container.textContent).toContain('1,5 тыс. зрителей'));
     expect(container.textContent).toMatch(/2 ч 05 мин 0\d с/);
-    expect(container.textContent).toContain('1,5 с');
+    expect(container.textContent).toContain('1,5с');
     expect(container.textContent).not.toMatch(/\dh|\dK/);
   });
 
@@ -956,7 +956,7 @@ describe('StreamSlot', () => {
 
     fireEvent.mouseEnter(container.firstChild as HTMLElement);
 
-    expect(container.textContent).toContain('2,4 с');
+    expect(container.textContent).toContain('2,4с');
   });
 
   // ---- Delay hidden while paused ----
@@ -1159,10 +1159,10 @@ describe('StreamSlot quality picker from the Q key', () => {
   });
 
   it('falls back to the first quality when none is marked current', () => {
-    streamsStore.setState({ slots: [{ ...playingSlot(0), quality: '480p' as const, availableQualities: ['best' as const, '720p60' as const] }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    streamsStore.setState({ slots: [{ ...playingSlot(0), quality: '480p' as const, availableQualities: ['720p60' as const] }, emptySlot(1), emptySlot(2), emptySlot(3)] });
     render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
     act(() => { uiStore.getState().setQualityPickerSlot(0); });
-    expect(document.activeElement).toHaveTextContent('Best');
+    expect(document.activeElement).toHaveTextContent('Auto');
   });
 
   it('a request for another tile does nothing here', () => {
@@ -1171,5 +1171,119 @@ describe('StreamSlot quality picker from the Q key', () => {
     act(() => { uiStore.getState().setQualityPickerSlot(1); });
     expect(screen.queryByRole('group', { name: 'Quality' })).toBeNull();
     expect(uiStore.getState().qualityPickerSlot).toBe(1);
+  });
+});
+
+describe('StreamSlot: open on Twitch', () => {
+  it('the main tile\'s pill opens the channel on Twitch without touching the tile', async () => {
+    const user = userEvent.setup();
+    streamsStore.setState({ slots: [playingSlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    expect(screen.queryByRole('button', { name: 'Open on Twitch' })).toBeNull();
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    const link = screen.getByRole('button', { name: 'Open on Twitch' });
+    expect(link).toHaveAttribute('title', 'Open on Twitch');
+    await user.click(link);
+    await user.dblClick(link);
+    fireEvent.contextMenu(link);
+    expect(mockElectronAPI.openExternal).toHaveBeenCalledWith('https://www.twitch.tv/xqc');
+    // No double-click to grid, no right-click mute.
+    expect(layoutStore.getState().mainSlot).toBe(0);
+    expect(mockElectronAPI.setMute).not.toHaveBeenCalled();
+  });
+
+  it('is in Russian too, and secondary tiles have none', () => {
+    uiStore.setState({ locale: 'ru' });
+    streamsStore.setState({ slots: [playingSlot(0), playingSlot(1, 'b'), emptySlot(2), emptySlot(3)] });
+    const main = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    fireEvent.mouseEnter(main.container.firstChild as HTMLElement);
+    expect(screen.getByRole('button', { name: 'Открыть на Twitch' })).toBeInTheDocument();
+    main.unmount();
+    const sec = render(<StreamSlot slotIndex={1} bounds={defaultBounds} isMain={false} />);
+    fireEvent.mouseEnter(sec.container.firstChild as HTMLElement);
+    expect(screen.queryByRole('button', { name: 'Открыть на Twitch' })).toBeNull();
+  });
+});
+
+describe('StreamSlot: title and category', () => {
+  const meta = { title: 'Speedrun any%', category: 'Celeste' };
+
+  it('a secondary tile adds them to its native tooltip', () => {
+    streamsStore.setState({ slots: [playingSlot(0), { ...playingSlot(1, 'b'), meta }, emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={1} bounds={defaultBounds} isMain={false} />);
+    const title = (container.firstChild as HTMLElement).getAttribute('title')!;
+    expect(title.split('\n').slice(1)).toEqual(['Speedrun any%', 'Celeste']);
+  });
+
+  it('the main tile\'s card shows streamlink\'s title and category without a login', () => {
+    uiStore.setState({ auth: null });
+    streamsStore.setState({ slots: [{ ...playingSlot(0), meta }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    expect(screen.getByText('Speedrun any%')).toBeInTheDocument();
+    expect(screen.getByText('Celeste')).toBeInTheDocument();
+    expect(mockElectronAPI.getStreamInfo).not.toHaveBeenCalled();
+  });
+
+  it('logged in, Helix\'s fresher title and category win', async () => {
+    mockElectronAPI.getStreamInfo.mockResolvedValueOnce({ viewerCount: 5, startedAt: new Date().toISOString(), title: 'New title', category: 'Chess' });
+    streamsStore.setState({ slots: [{ ...playingSlot(0), meta }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    expect(await screen.findByText('New title')).toBeInTheDocument();
+    expect(screen.getByText('Chess')).toBeInTheDocument();
+    expect(screen.queryByText('Speedrun any%')).toBeNull();
+  });
+});
+
+describe('StreamSlot: far behind live', () => {
+  const behind = (status: 'playing' | 'paused' = 'playing') =>
+    ({ ...playingSlot(0), status, delay: 45.4, behindLive: true });
+
+  it('shows a small amber icon with the delay in its tooltip, without hover', () => {
+    streamsStore.setState({ slots: [behind(), emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+    const icon = container.querySelector('[data-behind-live][role="img"]')!;
+    expect(icon).toHaveAttribute('title', '45s behind live');
+    expect(icon).toHaveAttribute('aria-label', '45s behind live');
+  });
+
+  it('highlights the reload button, which says why; clicking reloads (never by itself)', async () => {
+    const user = userEvent.setup();
+    streamsStore.setState({ slots: [behind(), emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    expect(mockElectronAPI.refreshStream).not.toHaveBeenCalled();
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    const reload = screen.getByRole('button', { name: 'Refresh stream (45s behind live)' });
+    expect(reload.style.boxShadow).toContain('inset');
+    await user.click(reload);
+    expect(mockElectronAPI.refreshStream).toHaveBeenCalledWith(0, 'xqc', 'best');
+  });
+
+  it('Russian wording', () => {
+    uiStore.setState({ locale: 'ru' });
+    streamsStore.setState({ slots: [behind(), emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    expect(container.querySelector('[role="img"][data-behind-live]')).toHaveAttribute('title', 'Отставание 45с от эфира');
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    expect(screen.getByRole('button', { name: 'Перезагрузить стрим (отставание 45с)' })).toBeInTheDocument();
+  });
+
+  it('the main tile\'s card shows the delay in amber', () => {
+    streamsStore.setState({ slots: [behind(), emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={true} />);
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    expect(container.querySelector('[data-behind]')).not.toBeNull();
+  });
+
+  it('nothing for a paused stream, and a plain reload button when not behind', () => {
+    streamsStore.setState({ slots: [behind('paused'), { ...playingSlot(1, 'b'), delay: 3 }, emptySlot(2), emptySlot(3)] });
+    const paused = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+    fireEvent.mouseEnter(paused.container.firstChild as HTMLElement);
+    expect(paused.container.querySelector('[data-behind-live]')).toBeNull();
+    paused.unmount();
+    const ok = render(<StreamSlot slotIndex={1} bounds={defaultBounds} isMain={false} />);
+    fireEvent.mouseEnter(ok.container.firstChild as HTMLElement);
+    expect(screen.getByRole('button', { name: 'Refresh stream' })).toBeInTheDocument();
   });
 });

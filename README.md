@@ -17,7 +17,7 @@ StreamSecurityGuard is a desktop app for people who follow lots of live channels
 - **Get a quick look without switching.** Hold the right mouse button on a small stream (or hold `Z`) to blow it up temporarily. Let go and it shrinks back.
 - **Control the sound your way.** Hear several streams at once and mix their volumes, or hear only one stream at a time.
 - **Open the chat** of the main stream in a side panel. It includes 7TV emotes.
-- **Choose the picture quality** for each stream separately: Best, 1080p60, 720p, down to Worst. The app can remember your choice for each channel.
+- **Choose the picture quality** for each stream separately: Auto, Match tile size, Best, 1080p60, 720p, down to Worst. Changing it never restarts the stream, and the app can remember your choice for each channel.
 - **Add streams your way:** type a channel name or paste a Twitch link, tick channels you follow that are live right now, or paste a whole list at once.
 - **Rearrange without interruptions.** Reorder streams, swap a channel or add more tiles: streams that keep playing are never restarted.
 - **Save lists of streams.** For example, save "Tournament day" and "Friends" as lists, then switch between them in one click.
@@ -91,7 +91,9 @@ Move the mouse over a stream to show its buttons:
 | Circular arrow | Reload the stream if it froze |
 | Sliders | Choose the picture quality |
 
-The main stream also shows a small card with the viewer count and uptime (when Twitch is connected) and the stream's delay.
+The main stream also shows a small card with the stream's title and category, the viewer count and uptime (when Twitch is connected) and the stream's delay. Title and category show without a Twitch account too; small streams show them in the tooltip that appears when the pointer rests on them.
+
+Next to the main stream's name, the arrow-out-of-a-box button opens the channel on twitch.tv in your browser.
 
 ![The main stream's buttons and the card with viewers, uptime and delay](docs/screenshots/stream-stats.jpg)
 
@@ -104,6 +106,12 @@ The main stream also shows a small card with the viewer count and uptime (when T
 ### Picture quality
 
 Click the sliders button on any stream (or press `Q`) to choose its quality. The list shows what that channel actually offers. Lower quality uses less internet and computer power, which helps when you're watching many streams.
+
+- **Auto** picks the quality your connection can keep up with, and changes it as the connection changes.
+- **Match tile size** does the same, but never loads more than the tile can show (on a high-resolution screen a tile needs more pixels, and that is counted). Small streams stay light; when a stream becomes the main one, it jumps to a sharp picture within a couple of seconds instead of climbing up step by step.
+- **Best**, **Worst** or a named quality such as **720p60** stay fixed. If a channel lacks that quality, the next lower one is used.
+
+Changing the quality never restarts the stream: the picture switches over within a couple of seconds, without a black screen.
 
 ![The quality menu open on the main stream](docs/screenshots/quality.jpg)
 
@@ -129,6 +137,8 @@ The app remembers the volume you set for each channel, even after a restart: the
 - **offline:** the channel isn't live. The app checks it again every 5 minutes and starts it as soon as it's back.
 - **network error:** the connection dropped. The app retries by itself, waiting a little longer each time (up to 5 minutes). Hover over the tile to see when the next try is.
 - **Can't play:** the stream can't be started, for example because the channel doesn't exist or Twitch restricts it. Hover over the tile to see why.
+
+If a playing stream falls more than 30 seconds behind live, a small amber clock appears next to its name (hover over it to see how far behind it is) and its reload button turns amber. Click it (or press `R`) to jump back to live; the app never does it on its own. The clock goes away once the stream is back under 25 seconds.
 
 A paused stream is checked once a minute too: if the channel ends its broadcast, the tile switches to offline and picks up again when the channel goes live.
 
@@ -216,7 +226,7 @@ Click the gear icon in the top right corner.
 |---|---|
 | **Streams** | **Edit streams** opens the tile editor (same as `E`); **Import list** opens Add streams on the Paste list tab. |
 | **Lists** | Type a name and click **Save** to store the streams on screen as a list. Click a list to load it, use the pencil to rename it, or the bin to delete it. The green dot shows which list is open. |
-| **Default quality** | The quality new streams start at. |
+| **Default quality** | The quality new streams start at (Auto, Match tile size, Best, a fixed quality or Worst). |
 | **Remember quality per channel** | Remember the quality you picked for each channel. **Saved quality → Clear all** forgets them; streams already open keep playing as they are. |
 | **Audio** | **Multi** (many streams with sound) or **Single** (one stream with sound at a time). **Saved volume → Clear all** forgets the volume remembered for each channel; streams already open keep their volume. |
 | **Low latency** | Get closer to real time, with less delay behind the streamer. Reload the streams afterwards for it to apply. |
@@ -258,7 +268,7 @@ The app retries on its own; hover over the tile to see when. To try right away, 
 Hover over it to see the reason. Usually the channel name is wrong (change it in Edit streams) or Twitch restricts the stream.
 
 **The streams stutter when I watch a lot of them.**
-Lower the quality of the small streams. Each stream remembers its own quality. Turning **Hardware acceleration** on or off in Settings can also help, depending on your computer.
+Lower the quality of the small streams, or set them to **Match tile size**. Each stream remembers its own quality. Turning **Hardware acceleration** on or off in Settings can also help, depending on your computer.
 
 **Can I watch platforms other than Twitch?**
 Not at the moment. StreamSecurityGuard is made for Twitch.

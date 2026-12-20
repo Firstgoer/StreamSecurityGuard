@@ -788,6 +788,28 @@ describe('SettingsPanel', () => {
     expect(mockElectronAPI.setDefaultQuality).toHaveBeenCalledWith('720p60');
   });
 
+  it('default quality offers Auto and Match tile size first, in both locales', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<SettingsPanel />);
+    let options = Array.from((screen.getByRole('combobox') as HTMLSelectElement).options).map(o => o.textContent);
+    expect(options.slice(0, 3)).toEqual(['Auto', 'Match tile size', 'Best']);
+    expect(screen.getByText(/Changing quality does not restart the stream/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox'), 'match');
+    expect(mockElectronAPI.setDefaultQuality).toHaveBeenCalledWith('match');
+    unmount();
+    uiStore.setState({ locale: 'ru' });
+    render(<SettingsPanel />);
+    options = Array.from((screen.getByRole('combobox') as HTMLSelectElement).options).map(o => o.textContent);
+    expect(options.slice(0, 3)).toEqual(['Авто', 'По размеру окна', 'Лучшее']);
+  });
+
+  it('a default quality saved by an older version stays listed and selected', () => {
+    uiStore.setState({ defaultQuality: '720p30' });
+    render(<SettingsPanel />);
+    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    expect(select.value).toBe('720p30');
+  });
+
   it('loading a preset uses the default quality for channels without a saved one', async () => {
     const user = userEvent.setup();
     uiStore.setState({

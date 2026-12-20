@@ -1,8 +1,9 @@
 import { create } from 'zustand';
-import { StreamSlotState, Quality, StreamStatus, StreamErrorReason, DEFAULT_SLOT_COUNT } from '../../shared/types';
+import { nextBehindLive } from '../behind-live';
+import { StreamSlotState, Quality, StreamStatus, StreamErrorReason, StreamMeta, DEFAULT_SLOT_COUNT } from '../../shared/types';
 
 function emptySlot(): StreamSlotState {
-  return { channel: null, quality: 'best', volume: 1, delay: null, status: 'empty', availableQualities: null, retryAt: null };
+  return { channel: null, quality: 'best', volume: 1, delay: null, status: 'empty', availableQualities: null, retryAt: null, meta: null, behindLive: false };
 }
 
 /**
@@ -24,6 +25,8 @@ interface StreamsState {
   setQuality:          (idx: number, quality: Quality) => void;
   setAvailableQualities:   (idx: number, qualities: Quality[]) => void;
   clearAvailableQualities: (idx: number) => void;
+  /** Title and category from streamlink (main sends them on every start). */
+  setMeta:             (idx: number, meta: StreamMeta | null) => void;
   /** `reason` matters only for `error` (missing: `unknown`); any other status clears it. */
   setStatus:           (idx: number, status: StreamStatus, reason?: StreamErrorReason) => void;
   setDelay:            (idx: number, delay: number) => void;
@@ -45,17 +48,19 @@ export function createStreamsStore(slotCount = DEFAULT_SLOT_COUNT) {
         const prev = slots[idx];
         const channelChanged = prev.channel !== channel;
         // Preserve cached qualities and volume when channel hasn't changed (quality switch = same streamer)
-        slots[idx] = { ...prev, channel, quality, status: 'loading', delay: null, retryAt: null, errorReason: null,
+        slots[idx] = { ...prev, channel, quality, status: 'loading', delay: null, behindLive: false, retryAt: null, errorReason: null,
           availableQualities: channelChanged ? null : prev.availableQualities,
+          meta: channelChanged ? null : prev.meta,
           volume: channelChanged ? volume : prev.volume };
         return { slots };
       }),
     setQuality: (idx, quality) => set(s => patch(s, idx, { quality })),
     setAvailableQualities: (idx, availableQualities) => set(s => patch(s, idx, { availableQualities })),
     clearAvailableQualities: (idx) => set(s => patch(s, idx, { availableQualities: null })),
+    setMeta: (idx, meta) => set(s => patch(s, idx, { meta })),
     setStatus: (idx, status, reason) =>
       set(s => patch(s, idx, { status, errorReason: status === 'error' ? (reason ?? 'unknown') : null })),
-    setDelay: (idx, delay) => set(s => patch(s, idx, { delay })),
+    setDelay: (idx, delay) => set(s => patch(s, idx, { delay, behindLive: nextBehindLive(delay, !!s.slots[idx]?.behindLive) })),
     setRetryAt: (idx, retryAt) => set(s => patch(s, idx, { retryAt })),
     setVolume: (idx, volume) => set(s => patch(s, idx, { volume })),
     removeSlot: (idx) =>

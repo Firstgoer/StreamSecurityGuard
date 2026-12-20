@@ -1,7 +1,7 @@
 import 'electron-log/preload';
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/ipc-channels';
-import type { PlayerLoadOptions, StreamStats } from '../shared/types';
+import type { PlayerLoadOptions, Quality, StreamStats } from '../shared/types';
 
 contextBridge.exposeInMainWorld('streamAPI', {
   onLoad:   (cb: (url: string, options: PlayerLoadOptions) => void) => {
@@ -9,6 +9,9 @@ contextBridge.exposeInMainWorld('streamAPI', {
   },
   onCatchUp: (cb: (enabled: boolean) => void) => {
     ipcRenderer.on(IPC.PLAYER_CATCH_UP, (_e, enabled: boolean) => cb(enabled));
+  },
+  onSetQuality: (cb: (quality: Quality) => void) => {
+    ipcRenderer.on(IPC.PLAYER_SET_QUALITY, (_e, quality: Quality) => cb(quality));
   },
   onMute:   (cb: (muted: boolean) => void) => {
     ipcRenderer.on(IPC.PLAYER_MUTE,   (_e, muted: boolean) => cb(muted));
@@ -29,6 +32,7 @@ contextBridge.exposeInMainWorld('streamAPI', {
   reportStatus: (status: string) => ipcRenderer.send(IPC.PLAYER_STATUS_REPORT, status),
   reportStats:  (stats: StreamStats) =>
     ipcRenderer.send(IPC.PLAYER_STATS_REPORT, stats),
+  reportLevels: (names: string[]) => ipcRenderer.send(IPC.PLAYER_LEVELS_REPORT, names),
   fetchHls:     (url: string, requestId: number) => ipcRenderer.invoke(IPC.PLAYER_FETCH_HLS, url, requestId),
   abortHls:     (requestId: number) => ipcRenderer.send(IPC.PLAYER_ABORT_HLS, requestId),
 });

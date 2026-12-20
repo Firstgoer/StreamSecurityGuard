@@ -129,7 +129,7 @@ describe('TwitchClient', () => {
       .mockImplementationOnce(mockJsonGet({ data: [{ viewer_count: 7, started_at: 'x' }] })); // retry
     (https.request as jest.Mock).mockImplementationOnce(mockJsonPost({ access_token: 'new', refresh_token: 'ref2' }));
 
-    await expect(client.getStreamInfo('chan')).resolves.toEqual({ viewerCount: 7, startedAt: 'x' });
+    await expect(client.getStreamInfo('chan')).resolves.toEqual({ viewerCount: 7, startedAt: 'x', title: '', category: '' });
     const retryHeaders = (https.get as jest.Mock).mock.calls[2][1].headers;
     expect(retryHeaders.Authorization).toBe('Bearer new');
     expect(auth).toMatchObject({ twitchToken: 'new', refreshToken: 'ref2' });
@@ -181,11 +181,12 @@ describe('TwitchClient', () => {
   test('getStreamInfo returns viewerCount and startedAt when stream is live', async () => {
     mockStore.getAuth.mockReturnValue({ twitchToken: 'tok', refreshToken: 'ref', username: 'u', avatar: '' });
     (https.get as jest.Mock).mockImplementationOnce(mockJsonGet({
-      data: [{ user_login: 'ch', title: 'Playing', viewer_count: 1234, started_at: '2024-01-01T12:00:00Z' }],
+      data: [{ user_login: 'ch', title: 'Playing', viewer_count: 1234, started_at: '2024-01-01T12:00:00Z', game_name: 'Chess' }],
     }));
     const result = await client.getStreamInfo('ch');
     expect(result?.viewerCount).toBe(1234);
     expect(result?.startedAt).toBe('2024-01-01T12:00:00Z');
+    expect(result).toMatchObject({ title: 'Playing', category: 'Chess' });
   });
 
   test('validateAndRefresh keeps old refreshToken when response omits refresh_token', async () => {

@@ -21,6 +21,8 @@ export interface GetOptions {
   timeoutMs?: number;
   /** Aborting destroys the request and rejects with an AbortError. */
   signal?: AbortSignal;
+  /** Called once when the response headers arrive (time to first byte). */
+  onResponse?: () => void;
 }
 
 function abortError(): Error {
@@ -47,7 +49,7 @@ function joinExact(chunks: Buffer[]): Buffer {
 
 /** GET `url` and collect the body. Rejects on network errors, timeout, abort and HTTP >= 400. */
 export function getBuffer(url: string, opts: GetOptions = {}): Promise<Buffer> {
-  const { headers = {}, timeoutMs = DEFAULT_TIMEOUT_MS, signal } = opts;
+  const { headers = {}, timeoutMs = DEFAULT_TIMEOUT_MS, signal, onResponse } = opts;
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(abortError());
 
@@ -61,6 +63,7 @@ export function getBuffer(url: string, opts: GetOptions = {}): Promise<Buffer> {
     };
 
     const req = https.get(url, { headers, agent, timeout: timeoutMs }, (res: IncomingMessage) => {
+      onResponse?.();
       const chunks: Buffer[] = [];
       res.on('data', (c: Buffer | string) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
       res.on('end', () => {

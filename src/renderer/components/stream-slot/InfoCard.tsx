@@ -1,28 +1,48 @@
 import React from 'react';
 import { Gauge } from 'lucide-react';
-import type { StreamInfo } from '../../../shared/types';
+import type { StreamInfo, StreamMeta } from '../../../shared/types';
 import { formatDelay, formatDuration, formatViewers, T } from './format';
 import { pluralKey } from '../../../shared/i18n/plural';
+import { color } from '../ui';
+
+/**
+ * Title and category for the card: Helix's (fresher: it follows title changes; needs the login)
+ * when it has them, else what streamlink reported when the stream started.
+ */
+export function streamTitle(info: StreamInfo | null, meta: StreamMeta | null | undefined): StreamMeta {
+  return {
+    title: info?.title || meta?.title || '',
+    category: info?.category || meta?.category || '',
+  };
+}
 
 interface Props {
   /** Logged in to Twitch: viewers and uptime come from the Twitch API, which needs the login. */
   loggedIn: boolean;
   loading: boolean;
   info: StreamInfo | null;
+  /** Title and category (see streamTitle); empty strings hide them. */
+  about: StreamMeta;
   /** Seconds behind live, or null when it should not be shown (unknown or paused). */
   delay: number | null;
+  /** Far behind live: the delay is shown in amber. */
+  behind?: boolean;
   t: T;
   locale: string;
 }
 
 /**
- * Viewer count, uptime and delay, shown while the main tile is hovered. Without a Twitch login
- * only the delay is shown (nothing at all while the delay is unknown).
+ * Title, category, viewer count, uptime and delay, shown while the main tile is hovered. Viewers
+ * and uptime need a Twitch login; title and category come from streamlink without one.
  */
-export default function InfoCard({ loggedIn, loading, info, delay, t, locale }: Props) {
-  if (!loggedIn && delay === null) return null;
+export default function InfoCard({ loggedIn, loading, info, about, delay, behind = false, t, locale }: Props) {
+  const { title, category } = about;
+  if (!loggedIn && delay === null && !title && !category) return null;
   return (
     <div style={styles.infoCard}>
+      {title && <div style={styles.infoTitle} title={title}>{title}</div>}
+      {category && <div style={styles.infoCategory}>{category}</div>}
+      {(title || category) && (loggedIn || delay !== null) && <div style={styles.divider} />}
       {!loggedIn ? null : loading ? (
         <span style={styles.infoMuted}>{t('info_loading')}</span>
       ) : info ? (
@@ -34,7 +54,7 @@ export default function InfoCard({ loggedIn, loading, info, delay, t, locale }: 
         <span style={styles.infoMuted}>{t('info_unavailable')}</span>
       )}
       {delay !== null && (
-        <div style={loggedIn ? styles.infoDelay : styles.infoDelayOnly}><Gauge size={13} />{formatDelay(delay, t, locale)}</div>
+        <div data-behind={behind || undefined} style={{ ...(loggedIn ? styles.infoDelay : styles.infoDelayOnly), ...(behind ? { color: color.warningText } : {}) }}><Gauge size={13} />{formatDelay(delay, t, locale)}</div>
       )}
     </div>
   );
@@ -44,8 +64,16 @@ const styles: Record<string, React.CSSProperties> = {
   infoCard: {
     position: 'absolute', bottom: 88, right: 16,
     background: 'rgba(0,0,0,0.82)', borderRadius: 10, padding: '10px 14px',
-    minWidth: 160, pointerEvents: 'none', fontFamily: 'system-ui',
+    minWidth: 160, maxWidth: 'min(380px, calc(100% - 32px))', boxSizing: 'border-box',
+    pointerEvents: 'none', fontFamily: 'system-ui',
   },
+  // Two lines at most, then an ellipsis.
+  infoTitle: {
+    color: '#fff', fontSize: 14, fontWeight: 600, lineHeight: 1.3,
+    display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere',
+  },
+  infoCategory: { color: '#a78bfa', fontSize: 13, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  divider: { height: 1, background: 'rgba(255,255,255,0.12)', margin: '8px 0' },
   infoViewers: { color: '#fff', fontSize: 16, fontWeight: 600, marginBottom: 4 },
   infoMuted: { color: '#9ca3af', fontSize: 14 },
   infoDelay: { color: '#9ca3af', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4, marginTop: 6 },

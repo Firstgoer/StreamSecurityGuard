@@ -6,6 +6,7 @@ export const en = {
   slot_offline: 'offline',
   slot_network_error: 'network error',
   slot_retryIn: 'Retrying in {time}',
+  slot_behindLive: '{n}s behind live',
   slot_delay: '{n}s',
   slot_durationHms: '{h}h {m}m {s}s',
   slot_durationMs: '{m}m {s}s',
@@ -116,6 +117,8 @@ export const en = {
   modal_trimExtraHint: 'If there are more tiles than imported streams, remove the extra tiles',
 
   // QualityPicker
+  quality_auto: 'Auto',
+  quality_match: 'Match tile size',
   quality_best: 'Best',
   quality_worst: 'Worst',
 
@@ -157,6 +160,8 @@ export const en = {
   a11y_settings: 'Settings',
   a11y_tile: 'Stream {n}: {channel}',
   a11y_tileMain: 'Stream {n}: {channel} (main)',
+  a11y_openOnTwitch: 'Open on Twitch',
+  a11y_refreshBehind: 'Refresh stream ({n}s behind live)',
   a11y_grid: 'Back to grid (D)',
   a11y_mute: 'Mute',
   a11y_unmute: 'Unmute',
@@ -184,6 +189,7 @@ export const en = {
   settings_audioMultiHint: 'Multi: any number of streams can play sound at once.',
   settings_audioSingleHint: 'Single: one stream plays sound, the rest stay muted.',
   settings_rememberQuality: 'Remember quality per channel',
+  settings_defaultQualityHint: 'Auto follows your connection speed. Match tile size does too, but never loads more than the tile can show. Changing quality does not restart the stream.',
   settings_clearQualitiesHint: 'Applies to newly opened streams',
   settings_importList: 'Import list',
   settings_saveCurrentAs: 'Save current streams as…',

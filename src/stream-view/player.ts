@@ -5,7 +5,8 @@ import { HlsRecoveryPolicy } from './hls-recovery';
 import { computeDelay, playlistServerTimeMs, broadcasterLagMs, ClockOffset } from './delay';
 import { hlsConfig, catchUpRate, nextPlaybackRate } from './hls-config';
 import { computeFps, type FrameSample } from './fps';
-import type { PlayerLoadOptions, StreamStats } from '../shared/types';
+import { planQuality, qualityChangeAction, resizeAction, levelName, levelNames, type LevelAction, type LevelPlan, type Viewport } from './levels';
+import type { HlsFetchResult, PlayerLoadOptions, Quality, StreamStats } from '../shared/types';
 // hls.js exports `Events` and `isSupported` as ES named exports in its .mjs
 // build, but webpack here resolves the CJS `main` (./dist/hls.js) where they
 // are not reachable that way — they come through as `undefined`. Access them
@@ -23,10 +24,12 @@ interface StreamAPI {
   onVolume: (cb: (volume: number) => void) => void;
   onStatsEnabled: (cb: (enabled: boolean) => void) => void;
   onCatchUp: (cb: (enabled: boolean) => void) => void;
+  onSetQuality: (cb: (quality: Quality) => void) => void;
   reportDelay:  (delay: number) => void;
   reportStatus: (status: string) => void;
   reportStats:  (stats: StreamStats) => void;
-  fetchHls: (url: string, requestId: number) => Promise<ArrayBuffer>;
+  reportLevels: (names: string[]) => void;
+  fetchHls: (url: string, requestId: number) => Promise<HlsFetchResult>;
   abortHls: (requestId: number) => void;
 }
 
@@ -42,7 +45,9 @@ let nextRequestId = 1;
 // carry the broadcaster's own time, the streamer-to-Twitch lag: both feed the delay (delay.ts).
 const clock = new ClockOffset();
 let lastBroadcasterLagMs: number | null = null;
-let lastServerTimeMs: number | null = null;
+// Server times already sampled. Each rendition's playlist has its own, repeated on every refresh,
+// and switching back to a rendition brings its old one again: that is not a new sample.
+const seenServerTimes = new Set<number>();
 
 /** Read the timing data Twitch puts in playlists and segments as they arrive. */
 function noteTimestamps(context: LoaderContext, buffer: ArrayBuffer, startedAt: number, endedAt: number) {
@@ -54,8 +59,9 @@ function noteTimestamps(context: LoaderContext, buffer: ArrayBuffer, startedAt: 
   // The server time is the playlist session's creation time and repeats on every refresh, so
   // only the first response that carries a new one is a valid clock sample.
   const serverMs = playlistServerTimeMs(new TextDecoder().decode(buffer));
-  if (serverMs != null && serverMs !== lastServerTimeMs) {
-    lastServerTimeMs = serverMs;
+  if (serverMs != null && !seenServerTimes.has(serverMs)) {
+    if (seenServerTimes.size >= 64) seenServerTimes.clear();
+    seenServerTimes.add(serverMs);
     clock.add(serverMs, startedAt, endedAt);
   }
 }
@@ -90,12 +96,15 @@ class IpcLoader implements Loader<LoaderContext> {
     }
 
     const startedAt = Date.now();
-    window.streamAPI.fetchHls(context.url, id).then((buffer: ArrayBuffer) => {
+    window.streamAPI.fetchHls(context.url, id).then(({ data: buffer, ttfbMs }: HlsFetchResult) => {
       if (!current()) return;
       this.finish();
       noteTimestamps(context, buffer, startedAt, Date.now());
       const now = performance.now();
-      this.stats.loading.first = now;
+      // The body arrives in one piece over IPC, so the first byte's time comes from main. hls.js
+      // takes it off the download time for its bandwidth estimate: without it a small segment
+      // reads as slow (all latency) or, with first == end, as impossibly fast.
+      this.stats.loading.first = Math.min(now, this.stats.loading.start + Math.max(0, ttfbMs));
       this.stats.loading.end = now;
       this.stats.loaded = buffer.byteLength;
       this.stats.total = buffer.byteLength;
@@ -138,6 +147,83 @@ let pausedByMain = false;
 const tuning: PlayerLoadOptions = { lowLatency: false, catchUp: true };
 // The previous frame-counter reading, for fps; null right after a (re)start.
 let lastFrames: FrameSample | null = null;
+// How the current quality maps onto the levels (levels.ts); null until the manifest is parsed or
+// for a single-rendition playlist. Recomputed when the tile changes size or the quality changes.
+let plan: LevelPlan | null = null;
+// When the tile last grew and which level it should reach, to log how long the switch took.
+let growth: { at: number; level: number } | null = null;
+let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+
+function viewport(): Viewport {
+  return { width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio || 1 };
+}
+
+function describeLevel(index: number): string {
+  const level = hls && index >= 0 ? hls.levels[index] : undefined;
+  return level ? levelName(level) : String(index);
+}
+
+/** Tell hls.js what levels.ts decided (see LevelAction for what each call does). */
+function applyLevelAction(action: LevelAction) {
+  if (!hls || action.kind === 'none') return;
+  if (action.kind === 'pin') {
+    hls.nextLevel = action.level;
+    return;
+  }
+  hls.autoLevelCapping = action.cap;
+  if (action.force !== null) {
+    hls.nextAutoLevel = action.force;
+    hls.nextLevel = -1;
+  } else if (!hls.autoLevelEnabled) {
+    hls.loadLevel = -1;
+  }
+}
+
+/** The manifest is parsed: report the renditions and set the start level for the quality. */
+function onLevelsParsed() {
+  if (!hls || !tuning.master || hls.levels.length === 0) return;
+  window.streamAPI.reportLevels(levelNames(hls.levels));
+  plan = planQuality(tuning.quality ?? 'best', hls.levels, viewport());
+  if (plan.kind === 'pinned') {
+    if (plan.level >= 0) hls.loadLevel = plan.level;
+  } else {
+    // Start at the level the tile calls for, not hls.js's guess from a default 500 kbps estimate
+    // (which starts on the lowest renditions and climbs one fragment at a time).
+    hls.autoLevelCapping = plan.cap;
+    if (plan.target >= 0) hls.startLevel = plan.target;
+  }
+  console.log(`[player] ${tuning.quality ?? 'best'}: starting at ${describeLevel(plan.kind === 'pinned' ? plan.level : plan.target)}`);
+}
+
+/** The user picked another quality: switch in place (main sends PLAYER_SET_QUALITY, no reload). */
+function setQuality(quality: Quality) {
+  tuning.quality = quality;
+  if (!hls || !plan) return;
+  plan = planQuality(quality, hls.levels, viewport());
+  const action = qualityChangeAction(plan, hls.loadLevel);
+  console.log(`[player] quality ${quality}: ${action.kind === 'pin' ? `pinned to ${describeLevel(action.level)}` : action.kind === 'abr' && action.force !== null ? `auto, switching to ${describeLevel(action.force)} now` : 'auto'}`);
+  applyLevelAction(action);
+}
+
+/** The view (tile) changed size: a growing tile jumps to the level that fills it (levels.ts). */
+function onResize() {
+  if (!hls || !plan) return;
+  const next = planQuality(tuning.quality ?? 'best', hls.levels, viewport());
+  const action = resizeAction(plan, next, hls.loadLevel);
+  plan = next;
+  if (action.kind === 'abr' && action.force !== null) {
+    growth = { at: performance.now(), level: action.force };
+    const { width, height, dpr } = viewport();
+    console.log(`[player] tile grew to ${width}x${height}@${dpr}x: switching from ${describeLevel(hls.loadLevel)} to ${describeLevel(action.force)}`);
+  }
+  applyLevelAction(action);
+}
+
+window.addEventListener('resize', () => {
+  // Layout changes arrive as a burst of bounds updates: act on where the tile ends up.
+  if (resizeTimer) clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { resizeTimer = null; onResize(); }, 100);
+});
 
 /** After hls.js recovered from a fatal error, play again once media is ready (unless paused). */
 function playWhenReady() {
@@ -190,6 +276,8 @@ function stopHls() {
   if (delayInterval) { clearInterval(delayInterval); delayInterval = null; }
   if (statsInterval) { clearInterval(statsInterval); statsInterval = null; }
   if (hls) { hls.destroy(); hls = null; }
+  plan = null;
+  growth = null;
   lastFrames = null;
   lastBroadcasterLagMs = null;
   video.src = '';
@@ -203,13 +291,19 @@ function loadUrl(url: string, options?: PlayerLoadOptions) {
   console.log('[player] loading');
 
   if (isSupported()) {
-    if (options) Object.assign(tuning, options);
+    if (options) Object.assign(tuning, options, { quality: options.quality ?? 'best', master: options.master ?? false });
     hls = new Hls(hlsConfig(tuning, IpcLoader));
 
     // Register listeners BEFORE loadSource/attachMedia so we don't miss
     // events fired during the bootstrap chain.
     const recovery = new HlsRecoveryPolicy();
-    hls.on(Events.MANIFEST_PARSED, () => { video.muted = true; });
+    hls.on(Events.MANIFEST_PARSED, () => { video.muted = true; onLevelsParsed(); });
+    hls.on(Events.LEVEL_SWITCHED, (_e, data) => {
+      // The picture on screen changed rendition (logged with how long a tile's growth took).
+      const took = growth && data.level >= growth.level ? ` (${((performance.now() - growth.at) / 1000).toFixed(1)} s after the tile grew)` : '';
+      if (took) growth = null;
+      console.log(`[player] showing ${describeLevel(data.level)}${took}`);
+    });
     // Media is flowing again: an earlier recovery worked.
     hls.on(Events.FRAG_BUFFERED, () => recovery.reset());
     hls.on(Events.ERROR, (_e, data) => {
@@ -261,6 +355,7 @@ window.streamAPI.onResume(() => {
   video.style.filter = '';
   if (video.src) video.play().catch((err: unknown) => { console.error('[player] resume failed:', err); });
 });
+window.streamAPI.onSetQuality(setQuality);
 window.streamAPI.onCatchUp((enabled) => {
   tuning.catchUp = enabled;
   // Takes effect at the next delay sample (every 2 s); turning it off stops a speed-up at once.

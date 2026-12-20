@@ -247,13 +247,17 @@ export default function SettingsPanel() {
         <section style={styles.section}>
           <SectionTitle>{t('settings_quality')}</SectionTitle>
           <div style={styles.rows}>
-            <Row label={t('settings_defaultQuality')}>
-              <select style={styles.select} aria-label={t('settings_defaultQuality')} value={defaultQuality} onChange={e => handleSetDefaultQuality(e.target.value as Quality)}>
-                {QUALITIES.map(q => (
-                  <option key={q} value={q}>{displayQuality(q, t)}</option>
-                ))}
-              </select>
-            </Row>
+            <div>
+              <Row label={t('settings_defaultQuality')}>
+                <select style={styles.select} aria-label={t('settings_defaultQuality')} value={defaultQuality} onChange={e => handleSetDefaultQuality(e.target.value as Quality)}>
+                  {/* A value saved by an older version (e.g. '720p30') stays listed so the select shows it. */}
+                  {(QUALITIES.includes(defaultQuality) ? QUALITIES : [...QUALITIES, defaultQuality]).map(q => (
+                    <option key={q} value={q}>{displayQuality(q, t)}</option>
+                  ))}
+                </select>
+              </Row>
+              <Hint style={styles.hintBelow}>{t('settings_defaultQualityHint')}</Hint>
+            </div>
             <Row label={t('settings_rememberQuality')}>
               <Switch label={t('settings_rememberQuality')} checked={saveQualityState} onChange={async () => { const next = !saveQualityState; setSaveQualityState(next); await window.electronAPI.setSaveQualityState(next); }} />
             </Row>

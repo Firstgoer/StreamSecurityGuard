@@ -719,50 +719,22 @@ describe('App', () => {
     });
   });
 
-  it('onStreamStatus "playing" triggers getAvailableQualities for channel with null qualities', async () => {
-    let statusCb: ((idx: number, status: string) => void) | null = null;
-    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; return jest.fn(); });
-    mockElectronAPI.getAvailableQualities.mockResolvedValue(['1080p60', 'best']);
-
+  it('onStreamQualities fills the slot\'s renditions; an empty list changes nothing', async () => {
+    let qualitiesCb: ((idx: number, q: string[]) => void) | null = null;
+    mockElectronAPI.onStreamQualities.mockImplementation((cb) => { qualitiesCb = cb as never; return jest.fn(); });
     await act(async () => { render(<App />); });
-    act(() => {
-      streamsStore.setState({
-        slots: [
-          { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'loading', availableQualities: null },
-          emptySlot(1), emptySlot(2), emptySlot(3),
-        ],
-      });
-    });
-
-    act(() => { statusCb!(0, 'playing'); });
-
-    await waitFor(() => {
-      expect(mockElectronAPI.getAvailableQualities).toHaveBeenCalledWith('xqc');
-    });
+    act(() => { qualitiesCb!(0, []); });
+    expect(streamsStore.getState().slots[0].availableQualities).toBeNull();
+    act(() => { qualitiesCb!(0, ['1080p60', '720p60']); });
+    expect(streamsStore.getState().slots[0].availableQualities).toEqual(['1080p60', '720p60']);
   });
 
-  it('onStreamStatus "playing" with empty quality list does not set availableQualities', async () => {
-    let statusCb: ((idx: number, status: string) => void) | null = null;
-    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; return jest.fn(); });
-    mockElectronAPI.getAvailableQualities.mockResolvedValue([]);
-
+  it('onStreamMeta stores the title and category for the slot', async () => {
+    let metaCb: ((idx: number, m: { title: string; category: string }) => void) | null = null;
+    mockElectronAPI.onStreamMeta.mockImplementation((cb) => { metaCb = cb; return jest.fn(); });
     await act(async () => { render(<App />); });
-    act(() => {
-      streamsStore.setState({
-        slots: [
-          { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'loading', availableQualities: null },
-          emptySlot(1), emptySlot(2), emptySlot(3),
-        ],
-      });
-    });
-
-    act(() => { statusCb!(0, 'playing'); });
-
-    await waitFor(() => {
-      expect(mockElectronAPI.getAvailableQualities).toHaveBeenCalledWith('xqc');
-    });
-    // availableQualities stays null since quality list was empty
-    expect(streamsStore.getState().slots[0].availableQualities).toBeNull();
+    act(() => { metaCb!(1, { title: 'Hello', category: 'Chess' }); });
+    expect(streamsStore.getState().slots[1].meta).toEqual({ title: 'Hello', category: 'Chess' });
   });
 
   it('pressing "M" key in single mode on audioSlot toggles singleMuted', async () => {
@@ -898,8 +870,6 @@ describe('App', () => {
   it('onStreamStatus "playing" for out-of-bounds idx uses volume fallback and skips qualities (lines 75, 84)', async () => {
     let statusCb: ((idx: number, status: string) => void) | null = null;
     mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; return jest.fn(); });
-    mockElectronAPI.getAvailableQualities.mockResolvedValue([]);
-
     await act(async () => { render(<App />); });
     // slots has 4 elements (0-3); fire status for idx=99 (out of bounds)
     act(() => { statusCb!(99, 'playing'); });
@@ -908,8 +878,6 @@ describe('App', () => {
       // slots[99]?.volume is undefined → ?? 1 fallback used
       expect(mockElectronAPI.setVolume).toHaveBeenCalledWith(99, 1);
     });
-    // slots[99]?.channel is undefined → condition false → getAvailableQualities not called
-    expect(mockElectronAPI.getAvailableQualities).not.toHaveBeenCalled();
   });
 
   it('onPrefsInit with partial prefs (missing fields) uses ?? defaults (lines 131-137)', async () => {
@@ -1143,55 +1111,6 @@ describe('App', () => {
     await act(async () => { render(<App />); });
     await waitFor(() => expect(audioStore.getState().audioSlot).toBe(3));
     expect(audioStore.getState().mainSlot).toBe(0);
-  });
-
-  // B7
-  it('drops a quality list that arrives after the slot switched channel', async () => {
-    let statusCb: ((idx: number, status: string) => void) | null = null;
-    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; return jest.fn(); });
-    let resolveQualities: (raw: string[]) => void = () => {};
-    mockElectronAPI.getAvailableQualities.mockImplementation(
-      () => new Promise(r => { resolveQualities = r; }),
-    );
-
-    await act(async () => { render(<App />); });
-    act(() => {
-      streamsStore.setState({
-        slots: [
-          { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'loading', availableQualities: null },
-          emptySlot(1), emptySlot(2), emptySlot(3),
-        ],
-      });
-    });
-    act(() => { statusCb!(0, 'playing'); });
-    expect(mockElectronAPI.getAvailableQualities).toHaveBeenCalledWith('xqc');
-
-    act(() => { streamsStore.getState().setChannel(0, 'shroud', 'best'); });
-    await act(async () => { resolveQualities(['1080p60', '720p60']); });
-
-    expect(streamsStore.getState().slots[0].channel).toBe('shroud');
-    expect(streamsStore.getState().slots[0].availableQualities).toBeNull();
-  });
-
-  it('applies a quality list (already stripped by main) when the slot still has the same channel', async () => {
-    let statusCb: ((idx: number, status: string) => void) | null = null;
-    mockElectronAPI.onStreamStatus.mockImplementation((cb) => { statusCb = cb; return jest.fn(); });
-    mockElectronAPI.getAvailableQualities.mockResolvedValue(['720p60', 'worst']);
-
-    await act(async () => { render(<App />); });
-    act(() => {
-      streamsStore.setState({
-        slots: [
-          { channel: 'xqc', quality: 'best', volume: 1, delay: null, status: 'loading', availableQualities: null },
-          emptySlot(1), emptySlot(2), emptySlot(3),
-        ],
-      });
-    });
-    await act(async () => { statusCb!(0, 'playing'); });
-
-    await waitFor(() => {
-      expect(streamsStore.getState().slots[0].availableQualities).toEqual(['best', '720p60', 'worst']);
-    });
   });
 
   // B12
