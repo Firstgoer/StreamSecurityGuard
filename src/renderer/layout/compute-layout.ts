@@ -8,7 +8,7 @@ const GAP = 8;
 /**
  * Whether the chat panel actually takes space. The chat view only exists while a
  * main slot with a channel is selected (see ChatManager.update), so the layout
- * must not reserve CHAT_PANEL_WIDTH otherwise.
+ * must not reserve the chat column otherwise.
  */
 export function isChatShown(chatOpen: boolean, mainChannel: string | null | undefined): boolean {
   return chatOpen && !!mainChannel;
@@ -35,7 +35,7 @@ export function magnifierRect(windowWidth: number, windowHeight: number): SlotBo
 
 export function computeLayout(input: LayoutInput): LayoutOutput {
   const { slotCount, windowWidth, windowHeight, chatOpen } = input;
-  const W = windowWidth - (chatOpen ? CHAT_PANEL_WIDTH : 0);
+  const W = windowWidth - (chatOpen ? (input.chatWidth ?? CHAT_PANEL_WIDTH) : 0);
   const H = windowHeight;
 
   if (slotCount === 0) return { slots: [] };

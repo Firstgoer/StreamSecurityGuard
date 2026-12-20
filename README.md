@@ -58,8 +58,8 @@ The first time you open the app, the **Add streams** window opens on its **Paste
 
 You can open **Add streams** again at any time: click an empty tile, press `A`, or click **+** in the top bar. It has three tabs:
 
-- **Channel:** type a channel name or paste a Twitch link. If every tile is taken, the window offers to add another tile.
-- **Following live:** with Twitch connected, tick the channels you follow that are live right now. You see each one's category and viewer count, and channels already on screen are marked.
+- **Channel:** type a channel name or paste a Twitch link. Channels you added before appear under **Recent**: click one to add it again. If every tile is taken, the window offers to add another tile.
+- **Following live:** with Twitch connected, tick the channels you follow that are live right now. You see each one's category and viewer count, and channels already on screen are marked. Point at a channel to see a small preview of its stream.
 - **Paste list:** load a whole list at once, as above.
 
 <p align="center">
@@ -120,6 +120,10 @@ With **Auto** or **Match tile size**, the menu shows what is playing right now (
 ### Chat
 
 Press `C`, or click the speech bubble on the main stream, to open its Twitch chat beside the streams. The chat always follows whichever stream is the main one. To write in chat, log in to Twitch inside the chat panel.
+
+- **Width:** drag the thin line between the streams and the chat. The streams resize as you drag, and the width is remembered. Double-click the line, or click the reset button at the top of the chat, to go back to the usual width.
+- **Own window:** the pop-out button at the top of the chat opens that channel's chat in a separate window you can move and resize (the window remembers its place). It stays on that channel, and the chat panel closes so the streams get the space. Press `C` to open the panel again for the main stream; close the window when you're done.
+- **Hide:** the × at the top of the chat (same as `C`).
 
 ![The main stream with its Twitch chat open on the right (chat blurred)](docs/screenshots/chat.jpg)
 
@@ -206,7 +210,9 @@ Move the mouse to the top of the window to show the top bar. On the right:
 - **?:** open the controls help.
 - **Gear:** open Settings.
 
-On the left it shows how many streams are live or paused, plus update notices when there's something to do.
+On the left it shows how many streams are live or paused, plus update notices when there's something to do. When some streams are offline or can't play, it also shows how many ("2 offline", "1 error"): click the count to see which tiles they are.
+
+The window title (taskbar, Alt+Tab) shows the main stream and the counts, for example "shroud — 6 live · 1 offline".
 
 ---
 

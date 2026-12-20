@@ -34,4 +34,7 @@ export const styles: Record<string, React.CSSProperties> = {
   checkRow: { display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' },
   checkLabel: { color: color.textSecondary, fontSize: fontSize.md },
   checkbox: { accentColor: color.accent, cursor: 'pointer', flexShrink: 0 },
+  chips: { display: 'flex', flexWrap: 'wrap', gap: 6 },
+  chip: { border: `1px solid ${color.border}`, borderRadius: radius.pill, padding: '3px 10px', fontSize: fontSize.sm, cursor: 'pointer' },
+  preview: { position: 'fixed', width: 192, height: 108, borderRadius: radius.md, border: `1px solid ${color.border}`, background: color.bg, objectFit: 'cover', pointerEvents: 'none', zIndex: 1, boxShadow: '0 6px 20px rgba(0,0,0,0.5)' },
 };

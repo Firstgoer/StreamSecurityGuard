@@ -30,6 +30,7 @@ export const mockElectronAPI: jest.Mocked<ElectronAPI> = {
   setSavePauseState:       jest.fn(),
   setSaveQualityState:     jest.fn(),
   setChatPanelOpen:        jest.fn(),
+  setChatPanelWidth:       jest.fn(),
   setLocale:               jest.fn(),
   setHardwareAcceleration: jest.fn(),
   restartApp:              jest.fn(),
@@ -67,5 +68,8 @@ export const mockElectronAPI: jest.Mocked<ElectronAPI> = {
   copyText:                jest.fn(),
   chatUpdate:              jest.fn(),
   setModalOpen:            jest.fn(),
+  popOutChat:              jest.fn(),
+  setWindowTitle:          jest.fn(),
+  getRecentChannels:       jest.fn().mockResolvedValue([]),
   setAlwaysOnTop:          jest.fn(),
 };

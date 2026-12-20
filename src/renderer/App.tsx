@@ -4,6 +4,7 @@ import { streamsStore } from './store/streams-store';
 import { audioStore } from './store/audio-store';
 import { uiStore } from './store/ui-store';
 import { Session, StreamStatus, CHAT_PANEL_WIDTH } from '../shared/types';
+import { chatPanelRects, clampChatWidth } from './layout/chat-panel';
 import { computeLayout, isChatShown, magnifierRect, toBoundsMap } from './layout/compute-layout';
 import { statsStore } from './store/stats-store';
 import { playerMuted, toggleMute } from './actions/audio';
@@ -22,6 +23,9 @@ import SettingsPanel from './components/SettingsPanel';
 import HelpOverlay from './components/HelpOverlay';
 import InstallingUpdateCard from './components/InstallingUpdateCard';
 import AddStreamsDialog from './components/add-streams/AddStreamsDialog';
+import ChatPanelChrome from './components/ChatPanelChrome';
+import TileHighlights from './components/TileHighlights';
+import { useWindowTitle } from './hooks/useWindowTitle';
 import type {ElectronAPI} from "../preload";
 
 declare const window: Window & { electronAPI: ElectronAPI };
@@ -47,7 +51,7 @@ function currentSession(): Session {
 export default function App() {
   const { slotCount, mainSlot, windowWidth, windowHeight, setWindowSize } = layoutStore();
   const { slots } = streamsStore();
-  const { chatOpen, editMode, settingsOpen, helpOpen, statsOpen, magnifiedSlot, savePauseState, addStreams, installingUpdate } = uiStore();
+  const { chatOpen, chatWidth: savedChatWidth, chatResizing, editMode, settingsOpen, helpOpen, statsOpen, magnifiedSlot, savePauseState, addStreams, installingUpdate } = uiStore();
   const audioMode = audioStore(s => s.mode);
   const audioSlot = audioStore(s => s.audioSlot);
   const unmutedSlots = audioStore(s => s.unmutedSlots);
@@ -63,10 +67,11 @@ export default function App() {
     unmuted: Array.from(unmutedSlots).sort((a, b) => a - b),
     slots: slots.map(s => [s.channel, s.quality, s.volume, savePauseState && s.status === 'paused']),
   });
-  const layout = computeLayout({
-    slotCount, mainSlot, windowWidth, windowHeight,
-    chatOpen: isChatShown(chatOpen, mainChannel),
-  });
+  const chatShown = isChatShown(chatOpen, mainChannel);
+  const chatWidth = clampChatWidth(savedChatWidth, windowWidth);
+  const chatRects = chatPanelRects(windowWidth, windowHeight, chatWidth);
+  const layout = computeLayout({ slotCount, mainSlot, windowWidth, windowHeight, chatOpen: chatShown, chatWidth });
+  useWindowTitle();
   // Arrow-key tile navigation runs in a window listener; it needs the current tile positions.
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -198,6 +203,7 @@ export default function App() {
         if (appVersion) uiStore.getState().setAppVersion(appVersion);
         audioStore.getState().setMode(prefs.audioMode);
         uiStore.getState().setChatOpen(prefs.chatPanelOpen);
+        uiStore.getState().setChatWidth(prefs.chatPanelWidth ?? CHAT_PANEL_WIDTH);
         uiStore.getState().setLowLatency(prefs.lowLatency ?? false);
         uiStore.getState().setCatchUp(prefs.catchUp ?? true);
         uiStore.getState().setSavePauseState(prefs.savePauseState ?? true);
@@ -389,23 +395,19 @@ export default function App() {
     }
   }, [layout]);
 
+  // The chat view gets the column minus the UI-shell strips (handle, header): see chatPanelRects.
+  const { view: chatView } = chatRects;
   useEffect(() => {
-    window.electronAPI.chatUpdate({
-      open: chatOpen,
-      channel: mainChannel,
-      x: windowWidth - CHAT_PANEL_WIDTH,
-      y: 48,
-      width: CHAT_PANEL_WIDTH,
-      height: windowHeight - 48,
-    });
-  }, [chatOpen, mainChannel, windowWidth, windowHeight]);
+    window.electronAPI.chatUpdate({ open: chatOpen, channel: mainChannel, ...chatView });
+  }, [chatOpen, mainChannel, chatView.x, chatView.y, chatView.width, chatView.height]);
 
   // Keep modal z-order correct relative to the chat view.
   // chatOpen is included so that if a modal is already open when chat is toggled,
   // the correct z-order is applied immediately after the chat view is created.
   useEffect(() => {
-    window.electronAPI.setModalOpen(settingsOpen || helpOpen || editMode || addStreams !== null || installingUpdate !== null);
-  }, [settingsOpen, helpOpen, editMode, addStreams, chatOpen, installingUpdate]);
+    // Dragging the chat's edge too: the UI shell must keep the pointer when it moves over the chat.
+    window.electronAPI.setModalOpen(settingsOpen || helpOpen || editMode || addStreams !== null || installingUpdate !== null || chatResizing);
+  }, [settingsOpen, helpOpen, editMode, addStreams, chatOpen, installingUpdate, chatResizing]);
 
   // Enable stats on the current main slot; disable it on the slot that was main before.
   useEffect(() => {
@@ -427,6 +429,8 @@ export default function App() {
       {slots.map((slot, i) => (
         <StreamSlot key={i} slotIndex={i} bounds={layout.slots[i]} isMain={mainSlot === i} />
       ))}
+      <TileHighlights slots={layout.slots} />
+      {chatShown && mainChannel && <ChatPanelChrome rects={chatRects} channel={mainChannel} windowWidth={windowWidth} />}
       {magnifiedSlot !== null && (
         <>
           {slots[magnifiedSlot]?.channel && (

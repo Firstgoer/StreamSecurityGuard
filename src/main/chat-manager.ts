@@ -1,11 +1,22 @@
 import { WebContentsView, BrowserWindow, session, app } from 'electron';
 import {installChromeWebStore, installExtension} from "electron-chrome-web-store";
 import { registerExtensionShims } from './extension-shims';
-import type { ChatUpdateArgs } from '../shared/types';
+import type { ChatUpdateArgs, SlotBounds } from '../shared/types';
 import { isAllowedChatUrl, isTwitchLoginUrl, openExternalSafe } from './url-policy';
+import { isUsableOnDisplays } from './window-bounds';
 
 const CHAT_PARTITION = 'persist:chat';
 const SEVEN_TV_EXT_ID = 'lppmekppnliemjclknbagdhoocikieoi';
+/** Size of the popped-out chat window the first time (or when its saved place is off every display). */
+export const POPOUT_DEFAULT_SIZE = { width: 380, height: 720 };
+const TWITCH_LOGIN = /^[a-zA-Z0-9_]{1,25}$/;
+
+/** Where the popped-out chat window was, and the displays it may come back on. */
+export interface PopoutPlaces {
+  load(): SlotBounds | null;
+  save(bounds: SlotBounds): void;
+  workAreas(): SlotBounds[];
+}
 
 export class ChatManager {
   private readonly win: BrowserWindow;
@@ -15,10 +26,62 @@ export class ChatManager {
   // Last value from setModalOpen. Kept even while there is no chat view, so a view created
   // later (e.g. a main stream picked while edit mode is on) does not cover the open modal.
   private modalOpen = false;
+  // The popped-out chat window (one at most) and the channel it shows. It stays on that channel:
+  // the panel follows the main stream, the pop-out is the user's "keep this chat" choice.
+  private popout: BrowserWindow | null = null;
+  private popoutChannel: string | null = null;
+  private readonly places: PopoutPlaces | null;
 
-  constructor(win: BrowserWindow, uiShell: WebContentsView) {
+  constructor(win: BrowserWindow, uiShell: WebContentsView, places: PopoutPlaces | null = null) {
     this.win = win;
     this.uiShell = uiShell;
+    this.places = places;
+  }
+
+  /**
+   * Open `channel`'s chat in its own window on the chat session (login and 7TV carry over), with
+   * the panel's lockDown rules. An open pop-out is reused: switched to `channel` and focused.
+   * Only ever called from the chat header's button: it never opens on its own.
+   */
+  popOut(channel: string): void {
+    if (typeof channel !== 'string' || !TWITCH_LOGIN.test(channel)) return;
+    if (this.popout && !this.popout.isDestroyed()) {
+      if (channel !== this.popoutChannel) {
+        this.popoutChannel = channel;
+        void this.popout.webContents.loadURL(chatUrl(channel));
+      }
+      this.popout.focus();
+      return;
+    }
+    const saved = this.places?.load() ?? null;
+    const place = saved && isUsableOnDisplays(saved, this.places!.workAreas()) ? saved : POPOUT_DEFAULT_SIZE;
+    const popout = new BrowserWindow({
+      ...place,
+      minWidth: 260,
+      minHeight: 300,
+      title: channel,
+      backgroundColor: '#0d1117',
+      autoHideMenuBar: true,
+      webPreferences: { partition: CHAT_PARTITION, nodeIntegration: false, contextIsolation: true },
+    });
+    this.popout = popout;
+    this.popoutChannel = channel;
+    lockDown(popout.webContents);
+    popout.on('close', () => {
+      const b = popout.getNormalBounds();
+      this.places?.save({ x: b.x, y: b.y, width: b.width, height: b.height });
+    });
+    popout.on('closed', () => {
+      if (this.popout !== popout) return;
+      this.popout = null;
+      this.popoutChannel = null;
+    });
+    void popout.webContents.loadURL(chatUrl(channel));
+  }
+
+  /** Close the pop-out (the main window is closing: it must not keep the app running). */
+  closePopout(): void {
+    if (this.popout && !this.popout.isDestroyed()) this.popout.close();
   }
 
   async init(): Promise<void> {
@@ -69,9 +132,11 @@ export class ChatManager {
   private applyZOrder(): void {
     if (!this.view) return;
     if (this.modalOpen) {
-      // Raise uiShell above chat so modals (settings, help, etc.) are visible
-      this.win.contentView.removeChildView(this.uiShell);
-      this.win.contentView.addChildView(this.uiShell);
+      // Put chat just below uiShell so modals (settings, help, etc.) are visible. uiShell itself is
+      // never moved: it may hold a pointer capture (the chat edge being dragged) that a move would end.
+      this.win.contentView.removeChildView(this.view);
+      const shellIdx = this.win.contentView.children.indexOf(this.uiShell);
+      this.win.contentView.addChildView(this.view, Math.max(0, shellIdx));
     } else {
       // Raise chat above uiShell so it receives mouse events again
       this.win.contentView.removeChildView(this.view);

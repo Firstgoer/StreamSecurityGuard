@@ -67,6 +67,7 @@ const electronApi = {
   setSavePauseState:    (enabled: boolean) => ipcRenderer.invoke(IPC.SET_SAVE_PAUSE_STATE, enabled),
   setSaveQualityState:      (enabled: boolean) => ipcRenderer.invoke(IPC.SET_SAVE_QUALITY_STATE, enabled),
   setChatPanelOpen:         (v: boolean) => ipcRenderer.invoke(IPC.SET_CHAT_PANEL_OPEN, v),
+  setChatPanelWidth:        (width: number) => ipcRenderer.invoke(IPC.SET_CHAT_PANEL_WIDTH, width),
   setLocale:                (locale: 'en' | 'ru') => ipcRenderer.invoke(IPC.SET_LOCALE, locale),
   setHardwareAcceleration:  (enabled: boolean) => ipcRenderer.invoke(IPC.SET_HARDWARE_ACCELERATION, enabled),
   restartApp:               () => ipcRenderer.invoke(IPC.RESTART_APP),
@@ -133,6 +134,10 @@ const electronApi = {
   chatUpdate: (args: ChatUpdateArgs) =>
       ipcRenderer.invoke(IPC.CHAT_UPDATE, args),
   setModalOpen: (open: boolean) => ipcRenderer.invoke(IPC.SET_MODAL_OPEN, open),
+  /** Open `channel`'s chat in its own window (an open one is reused and switched to it). */
+  popOutChat:   (channel: string) => ipcRenderer.invoke(IPC.CHAT_POPOUT, channel),
+  setWindowTitle: (title: string) => ipcRenderer.invoke(IPC.SET_WINDOW_TITLE, title),
+  getRecentChannels: (): Promise<string[]> => ipcRenderer.invoke(IPC.RECENT_CHANNELS_GET),
   setAlwaysOnTop: (value: boolean) => ipcRenderer.invoke(IPC.SET_ALWAYS_ON_TOP, value),
 }
 

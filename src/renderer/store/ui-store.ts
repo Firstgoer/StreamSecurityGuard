@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { AvailableUpdates, DeviceCodeInfo, Preset, PublicAuth, Quality, StreamlinkStatus, UpdateCheckResult } from '../../shared/types';
+import { AvailableUpdates, CHAT_PANEL_WIDTH, DeviceCodeInfo, Preset, PublicAuth, Quality, StreamlinkStatus, UpdateCheckResult } from '../../shared/types';
 
 /** Settings > About's manual update check: running, or its last result. */
 export type ManualUpdateCheck = { status: 'checking' } | { status: 'done'; result: UpdateCheckResult };
@@ -15,6 +15,12 @@ export interface AddStreamsRequest {
 
 interface UiState {
   chatOpen:       boolean;
+  /** Chat column width in px as saved / dragged (App clamps it to the window: clampChatWidth). */
+  chatWidth:      number;
+  /** The chat's edge is being dragged: the UI shell goes over the chat view to keep the pointer. */
+  chatResizing:   boolean;
+  /** Tiles outlined for a moment (a top bar problem count was clicked). */
+  highlightSlots: number[];
   editMode:       boolean;
   settingsOpen:   boolean;
   helpOpen:       boolean;
@@ -57,6 +63,9 @@ interface UiState {
   alwaysOnTop:                 boolean;
   appliedHardwareAcceleration: boolean;
   setChatOpen:            (v: boolean) => void;
+  setChatWidth:           (px: number) => void;
+  setChatResizing:        (v: boolean) => void;
+  setHighlightSlots:      (slots: number[]) => void;
   setEditMode:            (v: boolean) => void;
   setSettingsOpen:        (v: boolean) => void;
   setHelpOpen:            (v: boolean) => void;
@@ -101,6 +110,9 @@ interface UiState {
 
 export const uiStore = create<UiState>((set, get) => ({
   chatOpen:       false,
+  chatWidth:      CHAT_PANEL_WIDTH,
+  chatResizing:   false,
+  highlightSlots: [],
   editMode:       false,
   settingsOpen:   false,
   helpOpen:       false,
@@ -134,6 +146,9 @@ export const uiStore = create<UiState>((set, get) => ({
   alwaysOnTop:                 false,
   appliedHardwareAcceleration: true,
   setChatOpen:            (chatOpen) => set({ chatOpen }),
+  setChatWidth:           (chatWidth) => set({ chatWidth }),
+  setChatResizing:        (chatResizing) => set({ chatResizing }),
+  setHighlightSlots:      (highlightSlots) => set({ highlightSlots }),
   setEditMode:            (editMode) => set({ editMode }),
   setSettingsOpen:        (settingsOpen) => set({ settingsOpen }),
   setHelpOpen:            (helpOpen) => set({ helpOpen }),

@@ -266,7 +266,7 @@ describe('TwitchClient', () => {
       { broadcaster_id: '2', broadcaster_login: 'streamer2' },
     ] };
     const live = { data: [
-      { user_login: 'streamer1', title: 'Playing', viewer_count: 100, started_at: '2024', game_name: 'Chess' },
+      { user_login: 'streamer1', title: 'Playing', viewer_count: 100, started_at: '2024', game_name: 'Chess', thumbnail_url: 'https://static-cdn.jtvnw.net/previews-ttv/live_user_streamer1-{width}x{height}.jpg' },
       { user_login: 'streamer3', title: 'Hi', viewer_count: 5, started_at: '2024' },
     ] };
 
@@ -277,9 +277,9 @@ describe('TwitchClient', () => {
 
     const result = await client.getFollowingAll();
 
-    // Viewer count and category come along; no category is ''.
+    // Viewer count, category and the preview template come along; no category is ''.
     expect(result.live).toEqual([
-      { login: 'streamer1', title: 'Playing', viewers: 100, game: 'Chess' },
+      { login: 'streamer1', title: 'Playing', viewers: 100, game: 'Chess', thumbnail: 'https://static-cdn.jtvnw.net/previews-ttv/live_user_streamer1-{width}x{height}.jpg' },
       { login: 'streamer3', title: 'Hi', viewers: 5, game: '' },
     ]);
     expect(result.offline).toContain('streamer2');

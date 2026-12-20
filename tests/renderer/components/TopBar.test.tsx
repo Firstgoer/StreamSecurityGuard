@@ -439,3 +439,48 @@ describe('TopBar', () => {
     });
   });
 });
+
+describe('TopBar — problem counts', () => {
+  function setStatuses(statuses: string[]) {
+    streamsStore.setState({ slots: statuses.map((status, i) => ({ ...emptySlot(i), channel: status === 'empty' ? null : `c${i}`, status: status as never })) });
+    document.querySelectorAll('[data-slot-index]').forEach(e => e.remove());
+    statuses.forEach((_, i) => {
+      const el = document.createElement('div');
+      el.tabIndex = 0;
+      el.dataset.slotIndex = String(i);
+      document.body.appendChild(el);
+    });
+  }
+
+  it('shows offline and error counts only when there are any', () => {
+    setStatuses(['playing', 'playing']);
+    const { rerender } = render(<TopBar />);
+    expect(screen.queryByTitle('Show offline streams')).toBeNull();
+    expect(screen.queryByTitle('Show streams that cannot play')).toBeNull();
+    act(() => setStatuses(['playing', 'offline', 'error', 'network_error']));
+    rerender(<TopBar />);
+    expect(screen.getByTitle('Show offline streams')).toHaveTextContent('1 offline');
+    expect(screen.getByTitle('Show streams that cannot play')).toHaveTextContent('2 errors');
+  });
+
+  it('only problems (nothing live) still shows the counts; Russian plurals', () => {
+    uiStore.setState({ locale: 'ru' });
+    setStatuses(['error', 'empty']);
+    render(<TopBar />);
+    expect(screen.getByTitle('Показать стримы, которые не играют')).toHaveTextContent('1 ошибка');
+  });
+
+  it('a click focuses the first matching tile and outlines all matching tiles', () => {
+    jest.useFakeTimers();
+    setStatuses(['playing', 'offline', 'error', 'offline']);
+    render(<TopBar />);
+    fireEvent.click(screen.getByTitle('Show offline streams'));
+    expect(document.activeElement).toBe(document.querySelector('[data-slot-index="1"]'));
+    expect(uiStore.getState().highlightSlots).toEqual([1, 3]);
+    fireEvent.click(screen.getByTitle('Show streams that cannot play'));
+    expect(uiStore.getState().highlightSlots).toEqual([2]);
+    act(() => { jest.runOnlyPendingTimers(); });
+    expect(uiStore.getState().highlightSlots).toEqual([]);
+    jest.useRealTimers();
+  });
+});

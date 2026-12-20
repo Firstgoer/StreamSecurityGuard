@@ -4,6 +4,9 @@ import { uiStore } from '../store/ui-store';
 import { streamsStore } from '../store/streams-store';
 import { refreshTile } from '../actions/tiles';
 import { installUpdate } from '../actions/updates';
+import { highlightTiles } from '../actions/highlight';
+import { ERROR_STATUSES, OFFLINE_STATUSES, countStreams } from '../stream-counts';
+import { pluralKey } from '../../shared/i18n/plural';
 import { SlotBounds } from '../../shared/types';
 import { useTranslation } from '../hooks/useTranslation';
 import { IconButton, color, zIndex } from './ui';
@@ -36,7 +39,7 @@ function joinWithSeparators(items: React.ReactNode[]): React.ReactNode[] {
 
 export default function TopBar({ mainBounds }: Props) {
   const t = useTranslation();
-  const { setSettingsOpen, setHelpOpen, streamlinkStatus, updateInfo, updateReady, updateProgress, updateFailed, dismissedUpdates, dismissUpdate, alwaysOnTop, setAlwaysOnTop, updatedTo } = uiStore();
+  const { locale, setSettingsOpen, setHelpOpen, streamlinkStatus, updateInfo, updateReady, updateProgress, updateFailed, dismissedUpdates, dismissUpdate, alwaysOnTop, setAlwaysOnTop, updatedTo } = uiStore();
   const slots = streamsStore(s => s.slots);
   const [visible, setVisible] = useState(true);
   // Tabbing into the auto-hidden bar (over a main stream) slides it in.
@@ -65,8 +68,7 @@ export default function TopBar({ mainBounds }: Props) {
     return () => clearTimeout(timer);
   }, [streamlinkStatus]);
 
-  const live = slots.filter(s => s.status === 'playing').length;
-  const paused = slots.filter(s => s.status === 'paused').length;
+  const { live, paused, offline, errors } = countStreams(slots);
   const hasStreams = live + paused > 0;
 
   const mbX = mainBounds?.x;
@@ -127,6 +129,25 @@ export default function TopBar({ mainBounds }: Props) {
                 {live > 0 && <span style={{ color: '#22c55e' }}>{t('topbar_live').replace('{n}', String(live))}</span>}
                 {live > 0 && paused > 0 && <span style={styles.separator}> · </span>}
                 {paused > 0 && <span style={{ color: '#6b7280' }}>{t('topbar_paused').replace('{n}', String(paused))}</span>}
+              </span>
+            ),
+            // Problems, only when there are any: a click shows where those tiles are.
+            (offline > 0 || errors > 0) && (
+              <span key="problems" style={styles.versionGroup}>
+                {offline > 0 && (
+                  <button
+                    style={{ ...styles.problemChip, color: color.textTertiary }}
+                    title={t('topbar_showOffline')}
+                    onClick={() => highlightTiles(OFFLINE_STATUSES)}
+                  >{t('topbar_offline').replace('{n}', String(offline))}</button>
+                )}
+                {errors > 0 && (
+                  <button
+                    style={{ ...styles.problemChip, color: color.dangerText, borderColor: 'rgba(248,113,113,0.4)' }}
+                    title={t('topbar_showErrors')}
+                    onClick={() => highlightTiles(ERROR_STATUSES)}
+                  >{t(pluralKey('topbar_errors', errors, locale)).replace('{n}', String(errors))}</button>
+                )}
               </span>
             ),
             showAppUpdate && (
@@ -249,6 +270,10 @@ const styles: Record<string, React.CSSProperties> = {
   left: { display: 'flex', alignItems: 'center', gap: 8 },
   right: { display: 'flex', alignItems: 'center', gap: 2 },
   versionGroup: { display: 'flex', alignItems: 'center', gap: 3 },
+  problemChip: {
+    background: 'rgba(255,255,255,0.04)', border: `1px solid ${color.border}`, borderRadius: 999,
+    cursor: 'pointer', padding: '1px 8px', fontSize: 13, fontFamily: 'system-ui', marginLeft: 3,
+  },
   versionText: { color: '#4b5563', fontSize: 15, fontFamily: 'system-ui' },
   slNote: { color: '#60a5fa', fontSize: 13, fontFamily: 'system-ui', marginLeft: 4 },
   separator: { color: '#374151', fontSize: 15 },

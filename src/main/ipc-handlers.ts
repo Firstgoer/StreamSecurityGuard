@@ -227,8 +227,12 @@ export function registerIpcHandlers(
     }
   }
 
-  ipcMain.handle(IPC.ADD_STREAM, (_e, slotIndex: number, channel: string, quality: Quality) =>
-    userStart(slotIndex, channel, quality));
+  ipcMain.handle(IPC.ADD_STREAM, (_e, slotIndex: number, channel: string, quality: Quality) => {
+    // Add streams > Channel offers the channels added last as quick picks.
+    store.addRecentChannel(channel);
+    return userStart(slotIndex, channel, quality);
+  });
+  ipcMain.handle(IPC.RECENT_CHANNELS_GET, () => store.getRecentChannels());
 
   ipcMain.handle(IPC.REMOVE_STREAM, (_e, slotIndex: number) => {
     streamGeneration.set(slotIndex, (streamGeneration.get(slotIndex) ?? 0) + 1);
@@ -355,6 +359,7 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.SET_SAVE_PAUSE_STATE, (_e, enabled: boolean) => store.setSavePauseState(enabled));
   ipcMain.handle(IPC.SET_SAVE_QUALITY_STATE, (_e, enabled: boolean) => store.setSaveQualityState(enabled));
   ipcMain.handle(IPC.SET_CHAT_PANEL_OPEN, (_e, v: boolean) => store.setChatPanelOpen(v));
+  ipcMain.handle(IPC.SET_CHAT_PANEL_WIDTH, (_e, width: number) => store.setChatPanelWidth(width));
   ipcMain.handle(IPC.SET_LOCALE, (_e, locale: 'en' | 'ru') => store.setLocale(locale));
   ipcMain.handle(IPC.GET_STREAM_INFO, (_e, channel: string) => twitch.getStreamInfo(channel));
 
@@ -460,6 +465,12 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.CLIPBOARD_WRITE, (_e, text: string) => clipboard.writeText(text));
   ipcMain.handle(IPC.CHAT_UPDATE, (_e, args: ChatUpdateArgs) => chat.update(args));
   ipcMain.handle(IPC.SET_MODAL_OPEN, (_e, open: boolean) => chat.setModalOpen(open));
+  ipcMain.handle(IPC.CHAT_POPOUT, (_e, channel: string) => chat.popOut(channel));
+  // What is on, for the taskbar / Alt+Tab (the UI shell's document.title is not the window's).
+  ipcMain.handle(IPC.SET_WINDOW_TITLE, (_e, title: string) => {
+    if (typeof title !== 'string') return;
+    BrowserWindow.fromWebContents(ui)?.setTitle(title.slice(0, 200) || 'StreamSecurityGuard');
+  });
 
   ipcMain.handle(IPC.SET_ALWAYS_ON_TOP, (_e, value: boolean) => {
     store.setAlwaysOnTop(value);

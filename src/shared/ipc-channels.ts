@@ -34,6 +34,7 @@ export const IPC = {
   SET_SAVE_PAUSE_STATE:   'prefs:set-save-pause-state',
   SET_SAVE_QUALITY_STATE:     'prefs:set-save-quality-state',
   SET_CHAT_PANEL_OPEN:        'prefs:set-chat-panel-open',
+  SET_CHAT_PANEL_WIDTH:       'prefs:set-chat-panel-width', // (px): persisted, clamped by main
   GET_STREAM_INFO:            'stream:get-info',
   SET_LOCALE:                 'prefs:set-locale',
   SET_HARDWARE_ACCELERATION:  'prefs:set-hardware-acceleration',
@@ -42,6 +43,9 @@ export const IPC = {
   CLIPBOARD_WRITE:            'clipboard:write-text',
   CHAT_UPDATE:                'chat:update',
   SET_MODAL_OPEN:             'chat:set-modal-open',
+  CHAT_POPOUT:                'chat:popout',        // (channel): open (or reuse) the chat window for it
+  SET_WINDOW_TITLE:           'win:set-title',      // (title): the main window's title (taskbar, Alt+Tab)
+  RECENT_CHANNELS_GET:        'channels:recent-get', // string[]: channels last added to a tile, newest first
   SET_ALWAYS_ON_TOP:          'win:always-on-top', // applies and persists (Preferences.alwaysOnTop)
 
   // Stats

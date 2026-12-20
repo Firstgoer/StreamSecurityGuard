@@ -101,7 +101,11 @@ function createWindow() {
 
   const wcm = new WebContentsManager(win, uiShell);
   const resolver = new StreamlinkResolver(app.getPath('userData'), uiShell.webContents);
-  const chat = new ChatManager(win, uiShell);
+  const chat = new ChatManager(win, uiShell, {
+    load: () => store.getChatPopoutBounds(),
+    save: (b) => store.saveChatPopoutBounds(b),
+    workAreas: () => screen.getAllDisplays().map(d => d.workArea),
+  });
 
   win.on('resize', () => {
     if (!win) return;
@@ -183,6 +187,8 @@ function createWindow() {
 
   win.on('close', () => {
     if (!win) return;
+    // The popped-out chat goes with the main window (else it would keep the app running).
+    chat.closePopout();
     // Normal bounds, so un-maximizing after a restart returns to the user's own size. Fullscreen
     // (macOS green button) is not restored: the window reopens at its normal or maximized size.
     const b = win.getNormalBounds();

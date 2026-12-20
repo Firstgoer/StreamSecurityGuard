@@ -31,9 +31,10 @@ describe('Content-Security-Policy', () => {
     }
   });
 
-  test('the stream view can play MSE (blob:) video; the UI can show Twitch avatars', () => {
+  test('the stream view can play MSE (blob:) video; the UI can show Twitch avatars and live previews', () => {
     expect(CSP_POLICIES.stream).toContain("media-src 'self' blob: data:");
-    expect(CSP_POLICIES.ui).toContain('https://static-cdn.jtvnw.net');
+    // Avatars and Helix thumbnail_url previews both come from static-cdn.jtvnw.net.
+    expect(CSP_POLICIES.ui.split('; ').find(d => d.startsWith('img-src'))).toBe("img-src 'self' data: https://static-cdn.jtvnw.net");
   });
 
   test.each([['src/index.html', 'ui'], ['src/stream-view/index.html', 'stream']])('%s carries the %s marker', (file, name) => {

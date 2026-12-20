@@ -13,7 +13,8 @@ import HtmlWebpackPlugin from 'html-webpack-plugin';
  *   <track> elements a `data:,WEBVTT` placeholder source (hence data: in media-src). It runs with
  *   `enableWorker: false`, but a blob: worker is allowed in case that changes. Playlists and
  *   segments come over IPC (PLAYER_FETCH_HLS), so no network origin is needed there.
- * - The UI shows bundled images and Twitch profile images (static-cdn.jtvnw.net).
+ * - The UI shows bundled images, Twitch profile images and live previews (Add streams > Following
+ *   live: Helix `thumbnail_url`), all from static-cdn.jtvnw.net.
  */
 const COMMON = [
   "default-src 'self'",

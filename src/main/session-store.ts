@@ -4,7 +4,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as crypto from 'crypto';
 import { isNewerVersion } from './version';
-import { StoredData, Session, Preset, Preferences, Quality, AudioMode, WindowBounds } from '../shared/types';
+import { StoredData, Session, Preset, Preferences, Quality, AudioMode, WindowBounds, SlotBounds, CHAT_WIDTH_MIN, CHAT_WIDTH_MAX, RECENT_CHANNELS_MAX } from '../shared/types';
 
 const DEFAULTS: StoredData = {
   auth: null,
@@ -15,6 +15,8 @@ const DEFAULTS: StoredData = {
   channelVolumes: {},
   windowBounds: null,
   lastRunVersion: null,
+  chatPopoutBounds: null,
+  recentChannels: [],
 };
 
 type ElectronStoreFix = {
@@ -136,6 +138,33 @@ export class SessionStore {
 
   setAlwaysOnTop(enabled: boolean): void {
     this.store.set('preferences', { ...this.getPreferences(), alwaysOnTop: enabled });
+  }
+
+  /** Chat panel width, rounded and clamped to CHAT_WIDTH_MIN–CHAT_WIDTH_MAX; a non-number is ignored. */
+  setChatPanelWidth(width: number): void {
+    if (typeof width !== 'number' || !Number.isFinite(width)) return;
+    const w = Math.round(Math.min(CHAT_WIDTH_MAX, Math.max(CHAT_WIDTH_MIN, width)));
+    this.store.set('preferences', { ...this.getPreferences(), chatPanelWidth: w });
+  }
+
+  getChatPopoutBounds(): SlotBounds | null {
+    return (this.store.get('chatPopoutBounds') as SlotBounds | null) ?? null;
+  }
+  saveChatPopoutBounds(bounds: SlotBounds): void {
+    this.store.set('chatPopoutBounds', bounds);
+  }
+
+  getRecentChannels(): string[] {
+    const list = this.store.get('recentChannels') as string[] | undefined;
+    return Array.isArray(list) ? list : [];
+  }
+  /** Put `channel` (lowercased) first in the recent list, dropping an older entry and the oldest beyond RECENT_CHANNELS_MAX. */
+  addRecentChannel(channel: string): void {
+    if (typeof channel !== 'string' || !channel) return;
+    const name = channel.toLowerCase();
+    const list = this.getRecentChannels();
+    if (list[0] === name) return;
+    this.store.set('recentChannels', [name, ...list.filter(c => c !== name)].slice(0, RECENT_CHANNELS_MAX));
   }
 
   getStreamQualities(): Record<string, Quality> {
