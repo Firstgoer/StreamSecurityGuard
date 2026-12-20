@@ -521,6 +521,17 @@ describe('StreamSlot', () => {
     });
   });
 
+  it('the reload arrow spins while the stream is (re)starting, and stops when it plays', () => {
+    streamsStore.setState({ slots: [{ ...playingSlot(0), status: 'loading' }, emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+    fireEvent.mouseEnter(container.firstChild as HTMLElement);
+    const refresh = screen.getByRole('button', { name: 'Refresh stream' });
+    expect(refresh.querySelector('svg')?.getAttribute('class')).toContain('ssg-reloading');
+
+    act(() => { streamsStore.getState().setStatus(0, 'playing'); });
+    expect(screen.getByRole('button', { name: 'Refresh stream' }).querySelector('svg')?.getAttribute('class') ?? '').not.toContain('ssg-reloading');
+  });
+
   // ---- Middle-click secondary ----
 
   it('middle-click on secondary slot triggers mute toggle', async () => {
