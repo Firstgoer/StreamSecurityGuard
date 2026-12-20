@@ -430,7 +430,7 @@ export default function App() {
         <StreamSlot key={i} slotIndex={i} bounds={layout.slots[i]} isMain={mainSlot === i} />
       ))}
       <TileHighlights slots={layout.slots} />
-      {chatShown && mainChannel && <ChatPanelChrome rects={chatRects} channel={mainChannel} windowWidth={windowWidth} />}
+      {chatShown && mainChannel && <ChatPanelChrome rects={chatRects} channel={mainChannel} label={mainSlot !== null ? displayName(mainChannel, slots[mainSlot]?.meta) : undefined} windowWidth={windowWidth} />}
       {magnifiedSlot !== null && (
         <>
           {slots[magnifiedSlot]?.channel && (

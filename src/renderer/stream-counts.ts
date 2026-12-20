@@ -41,8 +41,9 @@ export function countLabels(c: StreamCounts, t: T, locale: string): string[] {
  * The window title (taskbar, Alt+Tab): "shroud — 6 live · 1 offline". The main stream's channel
  * leads when there is one; with nothing at all it is just the app's name.
  */
-export function windowTitle(slots: readonly Pick<StreamSlotState, 'status' | 'channel'>[], mainSlot: number | null, t: T, locale: string): string {
-  const main = mainSlot !== null ? slots[mainSlot]?.channel ?? null : null;
+export function windowTitle(slots: readonly Pick<StreamSlotState, 'status' | 'channel' | 'meta'>[], mainSlot: number | null, t: T, locale: string): string {
+  const mainState = mainSlot !== null ? slots[mainSlot] : undefined;
+  const main = mainState?.channel ? displayName(mainState.channel, mainState.meta) : null;
   const counts = countLabels(countStreams(slots), t, locale).join(' · ');
   const parts = [main, counts].filter(Boolean);
   return parts.length > 0 ? parts.join(' — ') : 'StreamSecurityGuard';

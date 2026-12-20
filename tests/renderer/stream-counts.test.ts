@@ -34,3 +34,13 @@ describe('stream counts', () => {
     expect(windowTitle([slot('playing', 'a')], 0, tRu, 'ru')).toBe('a — 1 в эфире');
   });
 });
+
+describe('windowTitle display name', () => {
+  const tEn = (k: string) => (en as Record<string, string>)[k];
+  it("uses the main channel's Twitch capitalisation when known, else the login", () => {
+    const withMeta = [{ status: 'playing' as const, channel: 'pgl', meta: { title: '', category: '', author: 'PGL' } }];
+    expect(windowTitle(withMeta, 0, tEn, 'en')).toBe('PGL — 1 live');
+    const other = [{ status: 'playing' as const, channel: 'pgl', meta: { title: '', category: '', author: 'Совсем другое' } }];
+    expect(windowTitle(other, 0, tEn, 'en')).toBe('pgl — 1 live');
+  });
+});

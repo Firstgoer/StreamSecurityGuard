@@ -15,6 +15,8 @@ export const RESIZE_THROTTLE_MS = 32;
 interface Props {
   rects: ChatPanelRects;
   channel: string;
+  /** How to show the channel (its display name); `channel` (the login) stays for opening the chat. */
+  label?: string;
   windowWidth: number;
 }
 
@@ -29,7 +31,7 @@ function commitWidth(width: number): void {
  * native chat view. Both sit in strips the layout reserves for them (chatPanelRects), never over
  * the chat view (they would be hidden under it) nor over the streams.
  */
-export default function ChatPanelChrome({ rects, channel, windowWidth }: Props) {
+export default function ChatPanelChrome({ rects, channel, label, windowWidth }: Props) {
   const t = useTranslation();
   const width = rects.column.width;
   const drag = useRef<{ startX: number; startWidth: number; pending: number | null; timer: ReturnType<typeof setTimeout> | null; last: number } | null>(null);
@@ -121,7 +123,7 @@ export default function ChatPanelChrome({ rects, channel, windowWidth }: Props) 
         }}
       >
         <span style={{ flex: 1, minWidth: 0, color: color.textTertiary, fontSize: fontSize.md, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {channel}
+          {label ?? channel}
         </span>
         <IconButton
           label={t('chat_resetWidth')}
