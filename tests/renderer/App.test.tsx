@@ -97,6 +97,9 @@ beforeEach(() => {
   // Reset stores
   uiStore.setState({
     chatOpen: false,
+    chatWidth: CHAT_PANEL_WIDTH,
+    chatResizing: false,
+    highlightSlots: [],
     editMode: false,
     settingsOpen: false,
     helpOpen: false,
@@ -696,7 +699,17 @@ describe('App', () => {
       expect(uiStore.getState().locale).toBe('ru');
       expect(uiStore.getState().alwaysOnTop).toBe(true);
       expect(uiStore.getState().channelVolumes).toEqual({ xqc: 0.4 });
+      // No saved chat width: the default.
+      expect(uiStore.getState().chatWidth).toBe(CHAT_PANEL_WIDTH);
     });
+  });
+
+  it('onPrefsInit restores the saved chat width', async () => {
+    let prefsCb: ((...args: any[]) => void) | null = null;
+    mockElectronAPI.onPrefsInit.mockImplementation((cb) => { prefsCb = cb; return jest.fn(); });
+    await act(async () => { render(<App />); });
+    act(() => { prefsCb!({ audioMode: 'multi', chatPanelOpen: false, chatPanelWidth: 444 }, [], {}, '1', true, {}); });
+    expect(uiStore.getState().chatWidth).toBe(444);
   });
 
   it('onStreamStatus "playing" with slot in pausedOnRestore list sets status to paused', async () => {
@@ -1484,5 +1497,70 @@ describe('App keyboard tile selection', () => {
     expect(streamsStore.getState().slots[1].errorReason).toBe('unknown');
     act(() => { onStatus(1, 'offline'); });
     expect(streamsStore.getState().slots[1].errorReason).toBeNull();
+  });
+});
+
+describe('App — chat panel, window title, highlights', () => {
+  const lastChat = () => mockElectronAPI.chatUpdate.mock.calls.at(-1)![0];
+
+  it('the chat view sits under the header strip and right of the handle; streams end where the column starts', async () => {
+    await act(async () => { render(<App />); });
+    act(() => {
+      uiStore.setState({ chatOpen: true, chatWidth: 400 });
+      layoutStore.setState({ mainSlot: 0 });
+      streamsStore.getState().setChannel(0, 'xqc', 'best');
+    });
+    expect(lastChat()).toMatchObject({ open: true, channel: 'xqc', x: 1280 - 400 + 6, y: 48, width: 394, height: 720 - 48 });
+    const map = mockElectronAPI.updateBounds.mock.calls.at(-1)![0] as Record<number, { x: number; width: number }>;
+    expect(Math.max(...Object.values(map).map(b => b.x + b.width))).toBeLessThanOrEqual(1280 - 400);
+    expect(screen.getByTestId('chat-header')).toHaveTextContent('xqc');
+    expect(screen.getByTestId('chat-resize-handle')).toBeInTheDocument();
+  });
+
+  it('the saved width is clamped to the window: the streams keep their minimum', async () => {
+    await act(async () => { render(<App />); });
+    act(() => {
+      uiStore.setState({ chatOpen: true, chatWidth: 600 });
+      layoutStore.setState({ mainSlot: 0, windowWidth: 900 });
+      streamsStore.getState().setChannel(0, 'xqc', 'best');
+    });
+    expect(lastChat()).toMatchObject({ x: 480 + 6, width: 420 - 6 });
+  });
+
+  it('no chrome without a shown chat', async () => {
+    uiStore.setState({ chatOpen: true });
+    await act(async () => { render(<App />); });
+    expect(screen.queryByTestId('chat-header')).toBeNull();
+  });
+
+  it('dragging the chat edge lifts the UI shell over the chat (as for a modal)', async () => {
+    await act(async () => { render(<App />); });
+    expect(mockElectronAPI.setModalOpen).toHaveBeenLastCalledWith(false);
+    act(() => { uiStore.setState({ chatResizing: true }); });
+    expect(mockElectronAPI.setModalOpen).toHaveBeenLastCalledWith(true);
+    act(() => { uiStore.setState({ chatResizing: false }); });
+    expect(mockElectronAPI.setModalOpen).toHaveBeenLastCalledWith(false);
+  });
+
+  it('the window title follows what is on, sent only when it changes', async () => {
+    await act(async () => { render(<App />); });
+    act(() => { layoutStore.setState({ mainSlot: 0 }); });
+    expect(mockElectronAPI.setWindowTitle).toHaveBeenLastCalledWith('__test__');
+    act(() => {
+      streamsStore.getState().setStatus(0, 'playing');
+      streamsStore.getState().setChannel(1, 'b', 'best');
+      streamsStore.getState().setStatus(1, 'offline');
+    });
+    expect(mockElectronAPI.setWindowTitle).toHaveBeenLastCalledWith('__test__ — 1 live · 1 offline');
+    expect(document.title).toBe('__test__ — 1 live · 1 offline');
+    const sent = mockElectronAPI.setWindowTitle.mock.calls.length;
+    act(() => { streamsStore.getState().setDelay(0, 3); });
+    expect(mockElectronAPI.setWindowTitle).toHaveBeenCalledTimes(sent);
+  });
+
+  it('highlighted tiles get an outline at their bounds', async () => {
+    await act(async () => { render(<App />); });
+    act(() => { uiStore.setState({ highlightSlots: [2] }); });
+    expect(screen.getByTestId('tile-highlight-2')).toBeInTheDocument();
   });
 });

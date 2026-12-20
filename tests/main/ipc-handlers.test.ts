@@ -60,6 +60,9 @@ const mockStore = {
   setLocale: jest.fn(),
   setHardwareAcceleration: jest.fn(),
   setAlwaysOnTop: jest.fn(),
+  setChatPanelWidth: jest.fn(),
+  addRecentChannel: jest.fn(),
+  getRecentChannels: jest.fn().mockReturnValue(['shroud']),
 };
 const mockTwitch = {
   validateAndRefresh: jest.fn(),
@@ -70,7 +73,7 @@ const mockTwitch = {
   stopTokenCheck:     jest.fn(),
   logout:             jest.fn(),
 };
-const mockChat = { update: jest.fn(), setModalOpen: jest.fn() };
+const mockChat = { update: jest.fn(), setModalOpen: jest.fn(), popOut: jest.fn() };
 
 describe('registerIpcHandlers', () => {
   const handlers: Record<string, AnyFn> = {};
@@ -1132,6 +1135,35 @@ describe('registerIpcHandlers', () => {
       await flush();
       expect(mockSlm.resolve).toHaveBeenCalledTimes(1);
     });
+  });
+
+  test('ADD_STREAM remembers the channel as recently added; RECENT_CHANNELS_GET returns the list', async () => {
+    await handlers[IPC.ADD_STREAM](ev, 0, 'xqc', 'best');
+    expect(mockStore.addRecentChannel).toHaveBeenCalledWith('xqc');
+    expect(await handlers[IPC.RECENT_CHANNELS_GET](ev)).toEqual(['shroud']);
+  });
+
+  test('SET_CHAT_PANEL_WIDTH saves the width; CHAT_POPOUT opens the pop-out', async () => {
+    await handlers[IPC.SET_CHAT_PANEL_WIDTH](ev, 420);
+    expect(mockStore.setChatPanelWidth).toHaveBeenCalledWith(420);
+    await handlers[IPC.CHAT_POPOUT](ev, 'xqc');
+    expect(mockChat.popOut).toHaveBeenCalledWith('xqc');
+  });
+
+  test('SET_WINDOW_TITLE sets the window title (capped; empty falls back to the app name; non-strings ignored)', async () => {
+    const mockWin = { setTitle: jest.fn() };
+    (BrowserWindow.fromWebContents as jest.Mock).mockReturnValue(mockWin);
+    await handlers[IPC.SET_WINDOW_TITLE](ev, 'shroud — 6 live');
+    expect(mockWin.setTitle).toHaveBeenLastCalledWith('shroud — 6 live');
+    await handlers[IPC.SET_WINDOW_TITLE](ev, 'x'.repeat(300));
+    expect(mockWin.setTitle.mock.calls.at(-1)![0]).toHaveLength(200);
+    await handlers[IPC.SET_WINDOW_TITLE](ev, '');
+    expect(mockWin.setTitle).toHaveBeenLastCalledWith('StreamSecurityGuard');
+    mockWin.setTitle.mockClear();
+    await handlers[IPC.SET_WINDOW_TITLE](ev, 42);
+    expect(mockWin.setTitle).not.toHaveBeenCalled();
+    (BrowserWindow.fromWebContents as jest.Mock).mockReturnValue(null);
+    expect(() => handlers[IPC.SET_WINDOW_TITLE](ev, 'a')).not.toThrow();
   });
 
   test('SET_ALWAYS_ON_TOP does not throw when BrowserWindow.fromWebContents returns null', () => {

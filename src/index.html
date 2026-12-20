@@ -35,6 +35,17 @@
     @keyframes ssg-spin-ccw { to { transform: rotate(-360deg); } }
     .ssg-reloading { animation: ssg-spin-ccw 0.9s linear infinite; transform-origin: 50% 50%; }
     @media (prefers-reduced-motion: reduce) { .ssg-reloading { animation-duration: 2.4s; } }
+    /* Quick-pick chips (Add streams > Channel > Recent). */
+    .ssg-chip { color: #d1d5db; background: #1f2937; }
+    .ssg-chip:hover, .ssg-chip:focus-visible { color: #fff; background: #374151; }
+    /* Chat panel's left edge: a thin strip between the streams and the chat, indigo when grabbed. */
+    .ssg-chat-handle { background: #0a0a12; cursor: col-resize; touch-action: none; }
+    .ssg-chat-handle::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px; background: #1f2937; transition: background 0.12s; }
+    .ssg-chat-handle:hover::after, .ssg-chat-handle:active::after, .ssg-chat-handle:focus-visible::after { background: #818cf8; }
+    .ssg-chat-handle:focus-visible { outline: none; }
+    /* Tiles a top bar count points at: an outline that fades out (actions/highlight.ts). */
+    @keyframes ssg-highlight { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+    .ssg-tile-highlight { outline: 3px solid #fbbf24; outline-offset: -3px; border-radius: 2px; animation: ssg-highlight 2s ease-out forwards; }
   </style>
 </head>
 <body>

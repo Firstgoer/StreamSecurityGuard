@@ -8,7 +8,7 @@ import { getJson, HttpError } from './http';
 
 interface HelixResponse<T> { data: T[]; pagination?: { cursor?: string } }
 interface HelixFollowEntry { broadcaster_id: string; broadcaster_login: string }
-interface HelixStreamEntry { user_login: string; title: string; viewer_count: number; started_at: string; game_name?: string }
+interface HelixStreamEntry { user_login: string; title: string; viewer_count: number; started_at: string; game_name?: string; thumbnail_url?: string }
 interface HelixUserEntry { id: string; login: string; profile_image_url: string }
 interface TokenResponse { access_token?: string; refresh_token?: string; message?: string }
 interface DeviceCodeResponse {
@@ -275,7 +275,10 @@ export class TwitchClient {
 
   private async fetchLiveFollowed(userId: string): Promise<FollowedLive[]> {
     const streams = await this.helixPaged<HelixStreamEntry>(`/helix/streams/followed?user_id=${userId}&first=100`);
-    return streams.map((s) => ({ login: s.user_login, title: s.title, viewers: s.viewer_count, game: s.game_name ?? '' }));
+    return streams.map((s) => ({
+      login: s.user_login, title: s.title, viewers: s.viewer_count, game: s.game_name ?? '',
+      ...(s.thumbnail_url ? { thumbnail: s.thumbnail_url } : {}),
+    }));
   }
 
   /** Follows Helix cursor pagination (`pagination.cursor` -> `after=`), up to MAX_PAGES pages. */

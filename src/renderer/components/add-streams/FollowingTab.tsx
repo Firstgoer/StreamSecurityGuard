@@ -13,6 +13,23 @@ import { Button, Hint } from '../ui';
 import type { ElectronAPI } from '../../../preload';
 declare const window: Window & { electronAPI: ElectronAPI };
 
+/** Twitch's preview host: the only one the UI page's CSP lets images come from (webpack.csp.ts). */
+const PREVIEW_HOST = 'https://static-cdn.jtvnw.net/';
+const PREVIEW = { width: 320, height: 180 };
+
+/** A Helix `thumbnail_url` template as a 320x180 image URL; null when absent or not Twitch's CDN. */
+export function previewUrl(template: string | undefined): string | null {
+  if (!template || !template.startsWith(PREVIEW_HOST)) return null;
+  return template.replace('{width}', String(PREVIEW.width)).replace('{height}', String(PREVIEW.height));
+}
+
+/** Where the preview goes for a row: above it at its right end, or below when there is no room above. */
+export function previewPosition(row: { top: number; bottom: number; right: number }): { left: number; top: number } {
+  const w = 192, h = 108, gap = 6;
+  const top = row.top - h - gap >= 8 ? row.top - h - gap : row.bottom + gap;
+  return { left: Math.max(8, row.right - w - 8), top };
+}
+
 interface Props {
   /** The tile the panel was opened for (filled first); null: the first free ones. */
   slot: number | null;
@@ -32,6 +49,8 @@ export default function FollowingTab({ slot, onDone }: Props) {
   const slots = streamsStore(s => s.slots);
   const [live, setLive] = useState<FollowedLive[] | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+  // The row being pointed at (or keyboard-focused): its preview is loaded only then.
+  const [preview, setPreview] = useState<{ login: string; src: string; left: number; top: number } | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -64,13 +83,28 @@ export default function FollowingTab({ slot, onDone }: Props) {
   return (
     <>
       {/* Only the list scrolls: the grow notice and Add button stay in view however long it is. */}
-      <div style={{ ...styles.panelBody, ...styles.list }}>
+      <div style={{ ...styles.panelBody, ...styles.list }} onScroll={() => setPreview(null)}>
         {live.map(ch => {
           const already = onScreen.has(ch.login);
           const viewers = t(pluralKey('info_viewers', Math.min(ch.viewers, 1000), locale))
             .replace('{count}', formatViewers(ch.viewers, t, locale));
+          const src = previewUrl(ch.thumbnail);
+          const showPreview = (e: React.SyntheticEvent<HTMLElement>) => {
+            if (!src) return;
+            const row = (e.currentTarget.closest('label') ?? e.currentTarget).getBoundingClientRect();
+            setPreview({ login: ch.login, src, ...previewPosition(row) });
+          };
+          const hidePreview = () => setPreview(p => (p?.login === ch.login ? null : p));
           return (
-            <label key={ch.login} title={ch.title} style={{ ...styles.item, ...(already ? styles.itemDisabled : {}) }}>
+            <label
+              key={ch.login}
+              title={ch.title}
+              style={{ ...styles.item, ...(already ? styles.itemDisabled : {}) }}
+              onMouseEnter={showPreview}
+              onMouseLeave={hidePreview}
+              onFocus={showPreview}
+              onBlur={hidePreview}
+            >
               <input
                 type="checkbox"
                 style={styles.checkbox}
@@ -87,6 +121,16 @@ export default function FollowingTab({ slot, onDone }: Props) {
           );
         })}
       </div>
+      {preview && (
+        <img
+          key={preview.src}
+          src={preview.src}
+          alt={t('addStreams_preview').replace('{channel}', preview.login)}
+          data-testid="following-preview"
+          style={{ ...styles.preview, left: preview.left, top: preview.top }}
+          onError={() => setPreview(null)}
+        />
+      )}
       <div style={styles.panelFooter} data-testid="add-streams-footer">
         <GrowTilesNotice wanted={picked.length} free={free} onGrown={() => addRef.current?.focus()} />
         <div style={styles.actions}>

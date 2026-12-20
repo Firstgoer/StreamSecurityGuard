@@ -274,6 +274,19 @@ export const en = {
   topbar_checkAgain: 'Check again',
   topbar_brewHint: 'or run',
   topbar_copyCommand: 'Copy command',
+  chat_resizeHandle: 'Chat width: drag, or use the arrow keys (double-click resets)',
+  chat_resetWidth: 'Reset chat width',
+  chat_popOut: 'Open chat in its own window',
+  chat_hide: 'Hide chat (C)',
+  topbar_offline: '{n} offline',
+  topbar_errors_one: '{n} error',
+  topbar_errors_other: '{n} errors',
+  topbar_showOffline: 'Show offline streams',
+  topbar_showErrors: 'Show streams that cannot play',
+  title_backLive: '● {channel} is live',
+  addStreams_recent: 'Recent',
+  addStreams_recentAdd: 'Add {channel}',
+  addStreams_preview: 'Preview of {channel}',
 } as const;
 
 type EnKey = keyof typeof en;

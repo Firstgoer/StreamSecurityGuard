@@ -88,6 +88,8 @@ export interface Preferences {
   hardwareAcceleration: boolean;
   /** Window stays above other windows (top bar pin). Optional: older saved data has no flag. */
   alwaysOnTop?: boolean;
+  /** Chat panel width in px, dragged at its left edge (CHAT_WIDTH_MIN–CHAT_WIDTH_MAX). Absent: CHAT_PANEL_WIDTH. */
+  chatPanelWidth?: number;
 }
 
 /** Normal (non-maximized, non-fullscreen) bounds, from `BrowserWindow.getNormalBounds()`. */
@@ -150,6 +152,8 @@ export interface FollowedLive {
   title: string;
   viewers: number;
   game: string;
+  /** Helix `thumbnail_url`: a template with `{width}` / `{height}` (see previewUrl). Absent: none. */
+  thumbnail?: string;
 }
 
 /** The user's followed channels: live ones (most watched first, as Helix sends them) and offline logins. */
@@ -248,6 +252,10 @@ export interface StoredData {
   windowBounds: WindowBounds | null;
   /** The app version of the last launch; a different one at start means the app was updated. */
   lastRunVersion: string | null;
+  /** Where the popped-out chat window was last (normal bounds); null: never opened. */
+  chatPopoutBounds: SlotBounds | null;
+  /** Channels last added to a tile, newest first, lowercased (Add streams > Channel quick picks). */
+  recentChannels: string[];
 }
 
 /** Quality modes that are not a rendition name, listed first in pickers. */
@@ -263,5 +271,10 @@ export function qualityChoices(named: readonly Quality[] | null): Quality[] {
   return [...QUALITY_MODES, 'best', ...renditions, 'worst'];
 }
 export const DEFAULT_SLOT_COUNT = 4;
+/** Default chat panel width (the panel's whole column: drag handle + chat). */
 export const CHAT_PANEL_WIDTH = 320;
+export const CHAT_WIDTH_MIN = 260;
+export const CHAT_WIDTH_MAX = 600;
+/** How many recently added channels main keeps (the Channel tab shows up to 10 of them). */
+export const RECENT_CHANNELS_MAX = 20;
 export const MAX_SLOTS = 20;

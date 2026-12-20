@@ -85,6 +85,53 @@ describe('SessionStore', () => {
     expect(store.getPreferences().alwaysOnTop).toBe(true);
   });
 
+  it('setChatPanelWidth saves a rounded width within 260–600; non-numbers are ignored', () => {
+    const store = setupStore();
+    expect(store.getPreferences().chatPanelWidth).toBeUndefined();
+    store.setChatPanelWidth(421.6);
+    expect(store.getPreferences().chatPanelWidth).toBe(422);
+    store.setChatPanelWidth(10);
+    expect(store.getPreferences().chatPanelWidth).toBe(260);
+    store.setChatPanelWidth(9999);
+    expect(store.getPreferences().chatPanelWidth).toBe(600);
+    store.setChatPanelWidth(NaN);
+    store.setChatPanelWidth('400' as unknown as number);
+    expect(store.getPreferences().chatPanelWidth).toBe(600);
+  });
+
+  it('chat pop-out bounds: null until saved', () => {
+    const store = setupStore();
+    expect(store.getChatPopoutBounds()).toBeNull();
+    store.saveChatPopoutBounds({ x: 1, y: 2, width: 380, height: 700 });
+    expect(store.getChatPopoutBounds()).toEqual({ x: 1, y: 2, width: 380, height: 700 });
+  });
+
+  it('recent channels: newest first, lowercased, no repeats, at most 20', () => {
+    const store = setupStore();
+    expect(store.getRecentChannels()).toEqual([]);
+    store.addRecentChannel('Shroud');
+    store.addRecentChannel('xqc');
+    store.addRecentChannel('shroud');
+    store.addRecentChannel('shroud');
+    store.addRecentChannel('');
+    store.addRecentChannel(42 as unknown as string);
+    expect(store.getRecentChannels()).toEqual(['shroud', 'xqc']);
+    for (let i = 0; i < 25; i++) store.addRecentChannel(`c${i}`);
+    expect(store.getRecentChannels()).toHaveLength(20);
+    expect(store.getRecentChannels()[0]).toBe('c24');
+  });
+
+  it('recent channels: a broken stored value reads as empty', () => {
+    const stored: Record<string, unknown> = { recentChannels: 'oops' };
+    MockStore.mockImplementation((() => ({
+      get: (key: string) => stored[key],
+      set: (key: string, val: unknown) => { stored[key] = val; },
+    })) as unknown as (...args: ConstructorParameters<typeof ElectronStore>) => InstanceType<typeof ElectronStore>);
+    const store = new SessionStore();
+    expect(store.getRecentChannels()).toEqual([]);
+    expect(store.getChatPopoutBounds()).toBeNull();
+  });
+
   it('setDefaultQuality persists to preferences', () => {
     const store = setupStore();
     store.setDefaultQuality('720p60');

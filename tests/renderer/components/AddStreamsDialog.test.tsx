@@ -426,3 +426,83 @@ describe('AddStreamsDialog — Paste list tab', () => {
     expect(screen.getByRole('button', { name: 'Сохранить и загрузить' })).toBeInTheDocument();
   });
 });
+
+describe('AddStreamsDialog — recent channels (Channel tab)', () => {
+  test('offers up to 10 recent channels not on screen; a click adds it like typing', async () => {
+    const recent = ['xqc', 'shroud', 'bad name!', ...Array.from({ length: 12 }, (_, i) => `ch${i}`)];
+    mockElectronAPI.getRecentChannels.mockResolvedValue(recent);
+    open(1);
+    const group = await screen.findByRole('group', { name: 'Recent' });
+    const chips = Array.from(group.querySelectorAll('button')).map(b => b.textContent);
+    expect(chips).toHaveLength(10);
+    expect(chips[0]).toBe('shroud');
+    expect(chips).not.toContain('xqc');
+    expect(chips).not.toContain('bad name!');
+    fireEvent.click(screen.getByTitle('Add shroud'));
+    expect(mockElectronAPI.addStream).toHaveBeenCalledWith(1, 'shroud', 'best');
+    expect(uiStore.getState().addStreams).toBeNull();
+  });
+
+  test('no recent list (or a failed read) shows no quick picks', async () => {
+    mockElectronAPI.getRecentChannels.mockRejectedValueOnce(new Error('x'));
+    const { unmount } = open();
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByRole('group', { name: 'Recent' })).toBeNull();
+    unmount();
+    mockElectronAPI.getRecentChannels.mockResolvedValueOnce(undefined as never);
+    open();
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByRole('group', { name: 'Recent' })).toBeNull();
+  });
+
+  test('a reply after the panel closed is dropped', async () => {
+    let resolve!: (v: string[]) => void;
+    mockElectronAPI.getRecentChannels.mockReturnValueOnce(new Promise(r => { resolve = r; }));
+    const { unmount } = open();
+    unmount();
+    await act(async () => { resolve(['shroud']); await Promise.resolve(); });
+    expect(screen.queryByRole('group', { name: 'Recent' })).toBeNull();
+  });
+});
+
+describe('AddStreamsDialog — live previews (Following live tab)', () => {
+  const THUMB = 'https://static-cdn.jtvnw.net/previews-ttv/live_user_alpha-{width}x{height}.jpg';
+  beforeEach(() => {
+    uiStore.setState({ auth: { username: 'me', avatar: '' } });
+    mockElectronAPI.getFollowing.mockResolvedValue({ live: [{ ...LIVE[0], thumbnail: THUMB }, LIVE[1], { ...LIVE[2], thumbnail: 'https://evil.example/{width}x{height}.jpg' }], offline: [] });
+  });
+
+  test('hovering a row shows its 320x180 preview; leaving hides it', async () => {
+    open(null, 'following');
+    const row = (await screen.findByText('alpha')).closest('label')!;
+    expect(screen.queryByTestId('following-preview')).toBeNull();
+    fireEvent.mouseEnter(row);
+    const img = screen.getByTestId('following-preview') as HTMLImageElement;
+    expect(img.src).toBe('https://static-cdn.jtvnw.net/previews-ttv/live_user_alpha-320x180.jpg');
+    expect(img.alt).toBe('Preview of alpha');
+    fireEvent.mouseLeave(row);
+    expect(screen.queryByTestId('following-preview')).toBeNull();
+  });
+
+  test('keyboard focus shows it too; scrolling or a broken image hides it', async () => {
+    open(null, 'following');
+    const row = (await screen.findByText('alpha')).closest('label')!;
+    fireEvent.focus(row.querySelector('input')!);
+    expect(screen.getByTestId('following-preview')).toBeInTheDocument();
+    fireEvent.scroll(scroller(row)!);
+    expect(screen.queryByTestId('following-preview')).toBeNull();
+    fireEvent.focus(row.querySelector('input')!);
+    fireEvent.error(screen.getByTestId('following-preview'));
+    expect(screen.queryByTestId('following-preview')).toBeNull();
+  });
+
+  test('rows without a Twitch CDN thumbnail show none; leaving another row keeps the current preview', async () => {
+    open(null, 'following');
+    fireEvent.mouseEnter((await screen.findByText('beta')).closest('label')!);
+    fireEvent.mouseEnter(screen.getByText('gamma').closest('label')!);
+    expect(screen.queryByTestId('following-preview')).toBeNull();
+    fireEvent.mouseEnter(screen.getByText('alpha').closest('label')!);
+    fireEvent.mouseLeave(screen.getByText('beta').closest('label')!);
+    expect(screen.getByTestId('following-preview')).toBeInTheDocument();
+  });
+});

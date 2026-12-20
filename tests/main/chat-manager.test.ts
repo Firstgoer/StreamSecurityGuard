@@ -1,4 +1,4 @@
-import { ChatManager, lockDown } from '../../src/main/chat-manager';
+import { ChatManager, lockDown, POPOUT_DEFAULT_SIZE } from '../../src/main/chat-manager';
 
 jest.mock('../../src/main/extension-shims', () => ({ registerExtensionShims: jest.fn() }));
 jest.mock('electron-chrome-web-store', () => ({
@@ -35,6 +35,7 @@ describe('ChatManager', () => {
     mockContentView = {
       addChildView: jest.fn(),
       removeChildView: jest.fn(),
+      children: [] as unknown[],
     };
 
     mockShell = { webContents: {} };
@@ -150,15 +151,25 @@ describe('ChatManager', () => {
     expect(mockContentView.addChildView).not.toHaveBeenCalled();
   });
 
-  test('setModalOpen(true) raises uiShell above chat (removes + re-adds uiShell)', () => {
+  test('setModalOpen(true) puts chat just below uiShell, never moving uiShell', () => {
     manager.update({ open: true, channel: 'xqc', x: 0, y: 0, width: 400, height: 600 });
+    const view = (WebContentsView as unknown as jest.Mock).mock.results[0].value;
+    mockContentView.children = ['stream0', mockShell];
     mockContentView.removeChildView.mockClear();
     mockContentView.addChildView.mockClear();
 
     manager.setModalOpen(true);
 
-    expect(mockContentView.removeChildView).toHaveBeenCalledWith(mockShell);
-    expect(mockContentView.addChildView).toHaveBeenCalledWith(mockShell);
+    expect(mockContentView.removeChildView).toHaveBeenCalledWith(view);
+    expect(mockContentView.addChildView).toHaveBeenCalledWith(view, 1);
+    expect(mockContentView.removeChildView).not.toHaveBeenCalledWith(mockShell);
+  });
+
+  test('setModalOpen(true) with uiShell not among the children inserts chat at the bottom', () => {
+    manager.update({ open: true, channel: 'xqc', x: 0, y: 0, width: 400, height: 600 });
+    const view = (WebContentsView as unknown as jest.Mock).mock.results[0].value;
+    manager.setModalOpen(true);
+    expect(mockContentView.addChildView).toHaveBeenLastCalledWith(view, 0);
   });
 
   test('setModalOpen(false) raises chat above uiShell (removes + re-adds chat view)', () => {
@@ -180,8 +191,9 @@ describe('ChatManager', () => {
     const view = (WebContentsView as unknown as jest.Mock).mock.results[0].value;
 
     const adds = mockContentView.addChildView.mock.calls.map((c: unknown[]) => c[0]);
-    expect(adds).toEqual([view, mockShell]);
-    expect(mockContentView.removeChildView).toHaveBeenCalledWith(mockShell);
+    expect(adds).toEqual([view, view]);
+    expect(mockContentView.addChildView).toHaveBeenLastCalledWith(view, 0);
+    expect(mockContentView.removeChildView).not.toHaveBeenCalledWith(mockShell);
   });
 
   test('a chat view created after the modal closed stays on top', () => {
@@ -203,7 +215,8 @@ describe('ChatManager', () => {
     manager.update({ open: true, channel: 'pokimane', x: 0, y: 0, width: 400, height: 600 });
     const second = (WebContentsView as unknown as jest.Mock).mock.results[1].value;
 
-    expect(mockContentView.addChildView.mock.calls.map((c: unknown[]) => c[0])).toEqual([second, mockShell]);
+    expect(mockContentView.addChildView.mock.calls.map((c: unknown[]) => c[0])).toEqual([second, second]);
+    expect(mockContentView.addChildView).toHaveBeenLastCalledWith(second, 0);
   });
 
   // ─── init / ensure7TV ─────────────────────────────────────────────────────
@@ -300,5 +313,108 @@ describe('chat view lockdown', () => {
     const http = { preventDefault: jest.fn() };
     events['will-navigate'](http, 'http://www.twitch.tv/');
     expect(http.preventDefault).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('chat pop-out window', () => {
+  function makeWindow() {
+    const events: Record<string, () => void> = {};
+    return {
+      events,
+      on: jest.fn((name: string, fn: () => void) => { events[name] = fn; }),
+      focus: jest.fn(),
+      close: jest.fn(),
+      isDestroyed: jest.fn(() => false),
+      getNormalBounds: jest.fn(() => ({ x: 5, y: 6, width: 400, height: 800 })),
+      webContents: { loadURL: jest.fn(), setWindowOpenHandler: jest.fn(), on: jest.fn() },
+    };
+  }
+  let windows: ReturnType<typeof makeWindow>[];
+  const places = { load: jest.fn(), save: jest.fn(), workAreas: jest.fn(() => [{ x: 0, y: 0, width: 1920, height: 1080 }]) };
+  const main = { contentView: { addChildView: jest.fn() }, isDestroyed: () => false };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    windows = [];
+    (electronMock.BrowserWindow as jest.Mock).mockImplementation(() => { const w = makeWindow(); windows.push(w); return w; });
+    places.load.mockReturnValue(null);
+  });
+
+  test('opens the channel\'s chat on the chat session, locked down, at the default size the first time', () => {
+    const m = new ChatManager(main as any, { webContents: {} } as any, places);
+    m.popOut('xqc');
+    expect(electronMock.BrowserWindow).toHaveBeenCalledWith(expect.objectContaining({
+      ...POPOUT_DEFAULT_SIZE,
+      webPreferences: expect.objectContaining({ partition: 'persist:chat', nodeIntegration: false, contextIsolation: true }),
+    }));
+    expect(windows[0].webContents.loadURL).toHaveBeenCalledWith('https://www.twitch.tv/popout/xqc/chat?popout=');
+    expect(windows[0].webContents.setWindowOpenHandler).toHaveBeenCalledTimes(1);
+    expect(windows[0].webContents.on).toHaveBeenCalledWith('will-navigate', expect.any(Function));
+  });
+
+  test('comes back where it was when that place is still on a display; else at the default size', () => {
+    places.load.mockReturnValue({ x: 100, y: 100, width: 420, height: 760 });
+    const m = new ChatManager(main as any, { webContents: {} } as any, places);
+    m.popOut('xqc');
+    expect(electronMock.BrowserWindow).toHaveBeenLastCalledWith(expect.objectContaining({ x: 100, y: 100, width: 420, height: 760 }));
+    windows[0].events.closed();
+
+    places.load.mockReturnValue({ x: 5000, y: 5000, width: 420, height: 760 });
+    m.popOut('xqc');
+    expect(electronMock.BrowserWindow).toHaveBeenLastCalledWith(expect.objectContaining(POPOUT_DEFAULT_SIZE));
+    expect((electronMock.BrowserWindow as jest.Mock).mock.calls.at(-1)[0].x).toBeUndefined();
+  });
+
+  test('saves its normal bounds when closed; then a new pop-out opens a new window', () => {
+    const m = new ChatManager(main as any, { webContents: {} } as any, places);
+    m.popOut('xqc');
+    windows[0].events.close();
+    expect(places.save).toHaveBeenCalledWith({ x: 5, y: 6, width: 400, height: 800 });
+    windows[0].events.closed();
+    m.popOut('xqc');
+    expect(windows).toHaveLength(2);
+  });
+
+  test('an open pop-out is reused: switched to the new channel (same channel: no reload) and focused', () => {
+    const m = new ChatManager(main as any, { webContents: {} } as any, places);
+    m.popOut('xqc');
+    m.popOut('xqc');
+    expect(windows[0].webContents.loadURL).toHaveBeenCalledTimes(1);
+    m.popOut('shroud');
+    expect(windows).toHaveLength(1);
+    expect(windows[0].webContents.loadURL).toHaveBeenLastCalledWith('https://www.twitch.tv/popout/shroud/chat?popout=');
+    expect(windows[0].focus).toHaveBeenCalledTimes(2);
+  });
+
+  test('a late "closed" from an older window does not drop the current one', () => {
+    const m = new ChatManager(main as any, { webContents: {} } as any, places);
+    m.popOut('xqc');
+    windows[0].isDestroyed.mockReturnValue(true);
+    m.popOut('shroud');
+    windows[0].events.closed();
+    m.popOut('pokimane');
+    expect(windows).toHaveLength(2);
+    expect(windows[1].focus).toHaveBeenCalled();
+  });
+
+  test('ignores names Twitch cannot have; works without saved places', () => {
+    const m = new ChatManager(main as any, { webContents: {} } as any);
+    m.popOut('../evil');
+    m.popOut(42 as unknown as string);
+    expect(electronMock.BrowserWindow).not.toHaveBeenCalled();
+    m.popOut('xqc');
+    windows[0].events.close();
+    expect(electronMock.BrowserWindow).toHaveBeenCalledWith(expect.objectContaining(POPOUT_DEFAULT_SIZE));
+  });
+
+  test('closePopout closes an open pop-out and does nothing otherwise', () => {
+    const m = new ChatManager(main as any, { webContents: {} } as any, places);
+    m.closePopout();
+    m.popOut('xqc');
+    m.closePopout();
+    expect(windows[0].close).toHaveBeenCalledTimes(1);
+    windows[0].isDestroyed.mockReturnValue(true);
+    m.closePopout();
+    expect(windows[0].close).toHaveBeenCalledTimes(1);
   });
 });

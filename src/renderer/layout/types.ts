@@ -14,6 +14,8 @@ export interface LayoutInput {
   windowWidth: number;
   windowHeight: number;
   chatOpen: boolean; // panel actually shown: pass isChatShown(...), not the raw toggle
+  /** The chat column's width when shown (clampChatWidth); absent: CHAT_PANEL_WIDTH. */
+  chatWidth?: number;
 }
 
 export interface LayoutOutput {
