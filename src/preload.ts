@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IPC } from './shared/ipc-channels';
 import type {
   SlotBounds, Quality, AudioMode, Session, Preset, Preferences, DeviceCodeInfo, PublicAuth,
-  StreamlinkStatus, AppInfo, FollowingResult, AvailableUpdates, UpdateCheckResult, StreamStats, StreamInfo, ChatUpdateArgs, StreamErrorReason,
+  StreamlinkStatus, AppInfo, FollowingResult, AvailableUpdates, UpdateCheckResult, StreamStats, StreamInfo, ChatUpdateArgs, StreamErrorReason, StreamMeta,
 } from './shared/types';
 
 /** Unsubscribes a push-event listener added by one of the `on*` functions below. */
@@ -69,7 +69,6 @@ const electronApi = {
   setLocale:                (locale: 'en' | 'ru') => ipcRenderer.invoke(IPC.SET_LOCALE, locale),
   setHardwareAcceleration:  (enabled: boolean) => ipcRenderer.invoke(IPC.SET_HARDWARE_ACCELERATION, enabled),
   restartApp:               () => ipcRenderer.invoke(IPC.RESTART_APP),
-  getAvailableQualities:    (channel: string) => ipcRenderer.invoke(IPC.GET_AVAILABLE_QUALITIES, channel),
   getStreamInfo:            (channel: string): Promise<StreamInfo | null> => ipcRenderer.invoke(IPC.GET_STREAM_INFO, channel),
 
   // Session + presets
@@ -96,6 +95,10 @@ const electronApi = {
       subscribe(IPC.STREAM_STATS, (idx: number, stats: StreamStats) => cb(idx, stats)),
   onStreamRetry:      (cb: (slotIndex: number, at: number | null) => void) =>
       subscribe(IPC.STREAM_RETRY, (idx: number, at: number | null) => cb(idx, at)),
+  onStreamQualities:  (cb: (slotIndex: number, qualities: Quality[]) => void) =>
+      subscribe(IPC.STREAM_QUALITIES, (idx: number, qualities: Quality[]) => cb(idx, qualities)),
+  onStreamMeta:       (cb: (slotIndex: number, meta: StreamMeta) => void) =>
+      subscribe(IPC.STREAM_META, (idx: number, meta: StreamMeta) => cb(idx, meta)),
   onAuthChanged:      (cb: (auth: PublicAuth | null) => void) =>
       subscribe(IPC.AUTH_CHANGED, (auth: PublicAuth | null) => cb(auth)),
   onLoginFailed:      (cb: () => void) =>

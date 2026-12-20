@@ -299,7 +299,7 @@ export class TwitchClient {
       const res = await this.helix<HelixStreamEntry>(`/helix/streams?user_login=${encodeURIComponent(channel.toLowerCase())}`);
       const stream = res.data?.[0];
       if (!stream) return null;
-      return { viewerCount: stream.viewer_count, startedAt: stream.started_at };
+      return { viewerCount: stream.viewer_count, startedAt: stream.started_at, title: stream.title ?? '', category: stream.game_name ?? '' };
     } catch {
       return null;
     }

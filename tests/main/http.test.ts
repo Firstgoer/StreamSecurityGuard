@@ -45,6 +45,16 @@ describe('getBuffer', () => {
     expect(opts.agent).toBeDefined();
   });
 
+  test('onResponse is called once the headers arrive, before the body', async () => {
+    const { res } = mockGet();
+    const onResponse = jest.fn();
+    const p = getBuffer('https://example.com/a', { onResponse });
+    expect(onResponse).toHaveBeenCalledTimes(1);
+    end(res, Buffer.from('ok'));
+    await p;
+    expect(onResponse).toHaveBeenCalledTimes(1);
+  });
+
   test('joins chunks into one Buffer that owns its whole ArrayBuffer', async () => {
     const { res } = mockGet();
     const p = getBuffer('https://example.com/seg.ts');

@@ -1,5 +1,5 @@
 import React from 'react';
-import { QUALITIES, Quality, SlotBounds } from '../../shared/types';
+import { Quality, SlotBounds, qualityChoices } from '../../shared/types';
 import { uiStore } from '../store/ui-store';
 import { streamsStore } from '../store/streams-store';
 import { useTranslation } from '../hooks/useTranslation';
@@ -18,13 +18,15 @@ interface Props {
   onClose: () => void;
 }
 
-const PICKER_HEIGHT = QUALITIES.length * 30 + 8;
+const ITEM_HEIGHT = 30;
 
 export default function QualityPicker({ slotIndex, currentQuality, channel, isMain, slotBounds, onClose }: Props) {
   const t = useTranslation();
   const availableQualities = streamsStore(s => s.slots[slotIndex]?.availableQualities);
-  const qualities = availableQualities ?? QUALITIES;
+  // Auto, Match tile size, Best, the channel's renditions (the usual ones until known), Worst.
+  const qualities = qualityChoices(availableQualities ?? null);
   const loading = availableQualities === null;
+  const pickerHeight = qualities.length * ITEM_HEIGHT + 8;
 
   function pick(q: Quality) {
     window.electronAPI.setQuality(slotIndex, channel, q);
@@ -39,7 +41,7 @@ export default function QualityPicker({ slotIndex, currentQuality, channel, isMa
   const buttonBarHeight = isMain ? 70 : 48;
   const rightOffset = isMain ? 16 : 8;
   // Open upward if there's enough room above the button bar in window coords.
-  const pickerTopIfUpward = slotBounds.y + slotBounds.height - buttonBarHeight - PICKER_HEIGHT;
+  const pickerTopIfUpward = slotBounds.y + slotBounds.height - buttonBarHeight - pickerHeight;
   const openUpward = pickerTopIfUpward >= 40;
   const popoverStyle: React.CSSProperties = {
     position: 'absolute',

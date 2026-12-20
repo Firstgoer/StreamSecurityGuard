@@ -111,13 +111,13 @@ describe('QualityPicker', () => {
   it('uses availableQualities from store when provided', () => {
     streamsStore.setState({
       slots: [
-        makeSlot(0, { availableQualities: ['best', '720p60', 'worst'] }),
+        makeSlot(0, { availableQualities: ['720p60'] }),
         ...Array.from({ length: 3 }, (_, i) => emptySlot(i + 1)),
       ],
     });
     render(<QualityPicker {...defaultProps} />);
-    // Only 3 buttons should be rendered
-    expect(screen.getAllByRole('button').length).toBe(3);
+    // Auto, Match tile size, Best, the channel's one rendition, Worst
+    expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['Auto', 'Match tile size', 'Best', '720p60', 'Worst']);
     expect(screen.getByRole('button', { name: 'Best' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '720p60' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Worst' })).toBeInTheDocument();

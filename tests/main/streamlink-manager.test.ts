@@ -1,9 +1,30 @@
-import { StreamlinkManager } from '../../src/main/streamlink-manager';
+import { StreamlinkManager, parseStreamlinkJson, playbackUrl, type ResolvedStream } from '../../src/main/streamlink-manager';
 import { ChildProcess, execFile } from 'child_process';
 
 jest.mock('child_process');
 
 const mockExecFile = execFile as jest.MockedFunction<typeof execFile>;
+
+const MASTER = 'https://usher.ttvnw.net/api/v2/channel/hls/ch.m3u8?sig=x';
+/** What `streamlink --json twitch.tv/<channel>` prints for a live channel (trimmed). */
+function liveJson(opts: { master?: boolean; url?: string } = {}): string {
+  const { master = true, url = 'https://euc11.playlist.ttvnw.net/v1/playlist/best.m3u8' } = opts;
+  const stream = (u: string) => ({ type: 'hls', url: u, headers: {}, ...(master ? { master: MASTER } : {}) });
+  return JSON.stringify({
+    plugin: 'twitch',
+    metadata: { id: '1', author: 'Ch', category: 'Just Chatting', title: '  Hello world  ' },
+    streams: {
+      audio_only: stream('https://x.ttvnw.net/audio.m3u8'),
+      '160p': stream('https://x.ttvnw.net/160p.m3u8'),
+      '480p': stream('https://x.ttvnw.net/480p.m3u8'),
+      '720p60': stream('https://x.ttvnw.net/720p60.m3u8'),
+      '1080p60 (source)': stream(url),
+      worst: stream('https://x.ttvnw.net/160p.m3u8'),
+      best: stream(url),
+    },
+  });
+}
+const OK = liveJson();
 
 // Helper: create a mock execFile that calls the callback synchronously
 function mockExec(err: Error | null, stdout: string, stderr: string | undefined) {
@@ -30,176 +51,87 @@ describe('StreamlinkManager — non-Windows', () => {
     await manager.killAll();
   });
 
-  // ---- getHlsUrl ----
+  // ---- resolve ----
 
-  it('getHlsUrl resolves with trimmed stdout URL', async () => {
-    mockExecFile.mockImplementation(mockExec(null, 'https://video-edge.example.com/stream.m3u8\n', ''));
-    const url = await manager.getHlsUrl('twitchuser', 'best');
-    expect(url).toBe('https://video-edge.example.com/stream.m3u8');
+  it('resolve returns the multivariant playlist, every rendition and the metadata from one --json run', async () => {
+    mockExecFile.mockImplementation(mockExec(null, OK, ''));
+    const r = await manager.resolve('twitchuser');
+    expect(mockExecFile).toHaveBeenCalledTimes(1);
+    expect(r.master).toBe(MASTER);
+    expect(r.streams['1080p60']).toBe('https://euc11.playlist.ttvnw.net/v1/playlist/best.m3u8');
+    expect(r.qualities).toEqual(['1080p60', '720p60', '480p', '160p']);
+    expect(r.meta).toEqual({ title: 'Hello world', category: 'Just Chatting' });
   });
 
-  it('getHlsUrl calls execFile with correct args (no lowLatency)', async () => {
+  it('resolve runs streamlink --json for the channel (no low latency)', async () => {
     let capturedArgs: string[] = [];
-    mockExecFile.mockImplementation(((_cmd: unknown, args: unknown, _opts: unknown, cb: unknown) => {
+    let capturedOpts: { maxBuffer?: number } = {};
+    mockExecFile.mockImplementation(((_cmd: unknown, args: unknown, opts: unknown, cb: unknown) => {
       capturedArgs = args as string[];
-      if (typeof cb === 'function') (cb as (e: null, o: string, s: string) => void)(null, 'https://example.com/stream.m3u8\n', '');
+      capturedOpts = opts as { maxBuffer?: number };
+      if (typeof cb === 'function') (cb as (e: null, o: string, s: string) => void)(null, OK, '');
       return {} as ChildProcess;
     }) as unknown as typeof execFile);
 
-    await manager.getHlsUrl('mychannel', 'best');
-
-    expect(capturedArgs).toContain('--stream-url');
-    expect(capturedArgs).toContain('twitch.tv/mychannel');
-    expect(capturedArgs).toContain('best');
-    expect(capturedArgs).not.toContain('--twitch-low-latency');
+    await manager.resolve('mychannel');
+    expect(capturedArgs).toEqual(['--json', 'twitch.tv/mychannel']);
+    expect(capturedOpts.maxBuffer).toBeGreaterThan(1024 * 1024);
   });
 
-  it('getHlsUrl with lowLatency=true passes --twitch-low-latency arg', async () => {
+  it('resolve with lowLatency=true passes --twitch-low-latency', async () => {
     let capturedArgs: string[] = [];
     mockExecFile.mockImplementation(((_cmd: unknown, args: unknown, _opts: unknown, cb: unknown) => {
       capturedArgs = args as string[];
-      if (typeof cb === 'function') (cb as (e: null, o: string, s: string) => void)(null, 'https://example.com/stream.m3u8\n', '');
+      if (typeof cb === 'function') (cb as (e: null, o: string, s: string) => void)(null, OK, '');
       return {} as ChildProcess;
     }) as unknown as typeof execFile);
 
-    await manager.getHlsUrl('channel', 'best', true);
+    await manager.resolve('channel', true);
     expect(capturedArgs).toContain('--twitch-low-latency');
   });
 
-  it('getHlsUrl quality other than best/worst gets ,best appended', async () => {
-    let capturedArgs: string[] = [];
-    mockExecFile.mockImplementation(((_cmd: unknown, args: unknown, _opts: unknown, cb: unknown) => {
-      capturedArgs = args as string[];
-      if (typeof cb === 'function') (cb as (e: null, o: string, s: string) => void)(null, 'https://example.com/stream.m3u8\n', '');
-      return {} as ChildProcess;
-    }) as unknown as typeof execFile);
+  // ---- error paths (exit code 1: the message is on stdout as JSON, or on stderr) ----
 
-    await manager.getHlsUrl('channel', '720p60');
-    expect(capturedArgs).toContain('720p60,best');
-    expect(capturedArgs).not.toContain('720p60');
+  const exit1 = () => Object.assign(new Error('exited'), { code: 1 });
+  const jsonErr = (msg: string) => JSON.stringify({ error: msg });
+
+  it('code 1 with "unauthorized" rejects UNAUTHORIZED (stderr or the JSON error)', async () => {
+    mockExecFile.mockImplementation(mockExec(exit1(), '', 'error: Unauthorized: The "Authorization" token is invalid'));
+    await expect(manager.resolve('channel')).rejects.toThrow('UNAUTHORIZED');
+    mockExecFile.mockImplementation(mockExec(exit1(), jsonErr('Unauthorized: The "Authorization" token is invalid'), ''));
+    await expect(manager.resolve('channel')).rejects.toThrow('UNAUTHORIZED');
   });
 
-  it('getHlsUrl quality "worst" is passed unchanged (no ,best append)', async () => {
-    let capturedArgs: string[] = [];
-    mockExecFile.mockImplementation(((_cmd: unknown, args: unknown, _opts: unknown, cb: unknown) => {
-      capturedArgs = args as string[];
-      if (typeof cb === 'function') (cb as (e: null, o: string, s: string) => void)(null, 'https://example.com/stream.m3u8\n', '');
-      return {} as ChildProcess;
-    }) as unknown as typeof execFile);
-
-    await manager.getHlsUrl('channel', 'worst');
-    expect(capturedArgs).toContain('worst');
-    expect(capturedArgs).not.toContain('worst,best');
+  it('code 1 with a network failure rejects NETWORK_ERROR', async () => {
+    mockExecFile.mockImplementation(mockExec(exit1(), jsonErr('Unable to open URL: https://gql.twitch.tv (NameResolutionError)'), ''));
+    await expect(manager.resolve('channel')).rejects.toThrow('NETWORK_ERROR');
   });
 
-  // ---- runStreamlink error paths ----
-
-  it('runStreamlink with code=1 and "unauthorized" in stderr rejects UNAUTHORIZED', async () => {
-    const err = Object.assign(new Error('exited'), { code: 1 });
-    mockExecFile.mockImplementation(mockExec(err, '', 'error: Unauthorized: The "Authorization" token is invalid'));
-    await expect(manager.getHlsUrl('channel', 'best')).rejects.toThrow('UNAUTHORIZED');
+  it('code 1 with "No plugin can handle URL" rejects NOT_FOUND', async () => {
+    mockExecFile.mockImplementation(mockExec(exit1(), jsonErr('No plugin can handle URL: twitch.tv/a b'), ''));
+    await expect(manager.resolve('a b')).rejects.toThrow('NOT_FOUND');
   });
 
-  it('runStreamlink with code=1 and network-related stderr rejects NETWORK_ERROR', async () => {
-    const err = Object.assign(new Error('exited'), { code: 1 });
-    mockExecFile.mockImplementation(mockExec(err, '', 'error: NameResolutionError: Failed to resolve twitch.tv'));
-    await expect(manager.getHlsUrl('channel', 'best')).rejects.toThrow('NETWORK_ERROR');
+  it('code 1 otherwise rejects STREAM_OFFLINE (also with no output at all)', async () => {
+    mockExecFile.mockImplementation(mockExec(exit1(), jsonErr('No playable streams found on this URL: twitch.tv/channel'), ''));
+    await expect(manager.resolve('channel')).rejects.toThrow('STREAM_OFFLINE');
+    mockExecFile.mockImplementation(mockExec(exit1(), undefined as unknown as string, undefined));
+    await expect(manager.resolve('channel')).rejects.toThrow('STREAM_OFFLINE');
+    mockExecFile.mockImplementation(mockExec(exit1(), JSON.stringify({ error: 42 }), ''));
+    await expect(manager.resolve('channel')).rejects.toThrow('STREAM_OFFLINE');
   });
 
-  it('runStreamlink with code=1 and "No plugin can handle URL" rejects NOT_FOUND', async () => {
-    const err = Object.assign(new Error('exited'), { code: 1 });
-    mockExecFile.mockImplementation(mockExec(err, '', 'error: No plugin can handle URL: twitch.tv/a b'));
-    await expect(manager.getHlsUrl('a b', 'best')).rejects.toThrow('NOT_FOUND');
-  });
-
-  it('runStreamlink with code=1 and no special stderr rejects STREAM_OFFLINE', async () => {
-    const err = Object.assign(new Error('exited'), { code: 1 });
-    mockExecFile.mockImplementation(mockExec(err, '', 'No playable streams found on this URL: twitch.tv/channel'));
-    await expect(manager.getHlsUrl('channel', 'best')).rejects.toThrow('STREAM_OFFLINE');
-  });
-
-  it('runStreamlink with code=1 and undefined stderr rejects STREAM_OFFLINE', async () => {
-    const err = Object.assign(new Error('exited'), { code: 1 });
-    // undefined stderr exercises the optional-chaining branch on line 82
-    mockExecFile.mockImplementation(mockExec(err, '', undefined));
-    await expect(manager.getHlsUrl('channel', 'best')).rejects.toThrow('STREAM_OFFLINE');
-  });
-
-  it('runStreamlink success path resolves with trimmed url', async () => {
-    mockExecFile.mockImplementation(mockExec(null, 'https://cdn.example.com/hls.m3u8\n', ''));
-    const url = await manager.getHlsUrl('channel', 'best');
-    expect(url).toBe('https://cdn.example.com/hls.m3u8');
-  });
-
-  it('runStreamlink rejects when stdout does not start with http (bad output)', async () => {
+  it('output that is not a stream list rejects with Bad output', async () => {
     mockExecFile.mockImplementation(mockExec(null, 'error: something unexpected\n', ''));
-    await expect(manager.getHlsUrl('channel', 'best')).rejects.toThrow(/Bad output/);
+    await expect(manager.resolve('channel')).rejects.toThrow(/Bad output/);
+    mockExecFile.mockImplementation(mockExec(null, JSON.stringify({ streams: {} }), 'warn'));
+    await expect(manager.resolve('channel')).rejects.toThrow(/Bad output/);
   });
 
-  it('runStreamlink rejects with Bad output using stderr when stdout is empty', async () => {
-    // Empty stdout → url || stderr branch uses stderr value
-    mockExecFile.mockImplementation(mockExec(null, '', 'some stderr message'));
-    await expect(manager.getHlsUrl('channel', 'best')).rejects.toThrow(/Bad output/);
-  });
-
-  it('runStreamlink with error code != 1 rejects with the original error', async () => {
+  it('a non-1 exit code rejects with the original error', async () => {
     const err = Object.assign(new Error('killed'), { code: 2 });
     mockExecFile.mockImplementation(mockExec(err, '', ''));
-    await expect(manager.getHlsUrl('channel', 'best')).rejects.toThrow('killed');
-  });
-
-  // ---- listQualities ----
-
-  it('listQualities parses JSON response and strips parenthetical suffixes', async () => {
-    const data = {
-      streams: {
-        'best': {},
-        '1080p60 (source)': {},
-        '720p60': {},
-        '480p (some tag)': {},
-        'worst': {},
-      },
-    };
-    mockExecFile.mockImplementation(mockExec(null, JSON.stringify(data), ''));
-
-    const qualities = await manager.listQualities('channel');
-    expect(qualities).toContain('best');
-    expect(qualities).toContain('1080p60');
-    expect(qualities).toContain('720p60');
-    expect(qualities).toContain('480p');
-    expect(qualities).toContain('worst');
-    expect(qualities).not.toContain('1080p60 (source)');
-    expect(qualities).not.toContain('480p (some tag)');
-  });
-
-  it('listQualities deduplicates after stripping parenthetical suffixes', async () => {
-    const data = {
-      streams: { '720p60': {}, '720p60 (source)': {} },
-    };
-    mockExecFile.mockImplementation(mockExec(null, JSON.stringify(data), ''));
-
-    const qualities = await manager.listQualities('channel');
-    expect(qualities).toEqual(['720p60']);
-  });
-
-  it('listQualities returns [] on execFile error', async () => {
-    const err = new Error('streamlink error');
-    mockExecFile.mockImplementation(mockExec(err, '', 'some error'));
-
-    const qualities = await manager.listQualities('channel');
-    expect(qualities).toEqual([]);
-  });
-
-  it('listQualities returns [] on JSON parse error', async () => {
-    mockExecFile.mockImplementation(mockExec(null, 'not-valid-json', ''));
-    const qualities = await manager.listQualities('channel');
-    expect(qualities).toEqual([]);
-  });
-
-  it('listQualities returns [] when streams key is missing', async () => {
-    mockExecFile.mockImplementation(mockExec(null, JSON.stringify({}), ''));
-    const qualities = await manager.listQualities('channel');
-    expect(qualities).toEqual([]);
+    await expect(manager.resolve('channel')).rejects.toThrow('killed');
   });
 
   // ---- killSlot / killAll ----
@@ -251,25 +183,25 @@ describe('StreamlinkManager — non-Windows', () => {
 
   it('getHlsUrl with a slot tracks its process, so killSlot kills it and its late result is dropped', async () => {
     const runs = deferredExec();
-    const p = manager.getHlsUrl('ch', 'best', false, 2);
+    const p = manager.resolve('ch', false, 2);
     await flush();
     expect(runs).toHaveLength(1);
     manager.killSlot(2);
     expect(runs[0].proc.kill).toHaveBeenCalledTimes(1);
-    runs[0].finish(null, 'https://late.example/stream.m3u8\n');
+    runs[0].finish(null, OK);
     await expect(p).rejects.toThrow('CANCELLED');
   });
 
   it('a new start on the same slot kills the previous run; only the new result counts', async () => {
     const runs = deferredExec();
-    const first = manager.getHlsUrl('a', 'best', false, 0);
+    const first = manager.resolve('a', false, 0);
     await flush();
-    const second = manager.getHlsUrl('b', 'best', false, 0);
+    const second = manager.resolve('b', false, 0);
     await flush();
     expect(runs[0].proc.kill).toHaveBeenCalledTimes(1);
-    runs[1].finish(null, 'https://b.example/stream.m3u8\n');
-    runs[0].finish(null, 'https://a.example/stream.m3u8\n');
-    await expect(second).resolves.toBe('https://b.example/stream.m3u8');
+    runs[1].finish(null, liveJson({ url: 'https://b.ttvnw.net/best.m3u8' }));
+    runs[0].finish(null, OK);
+    await expect(second).resolves.toMatchObject({ streams: { best: 'https://b.ttvnw.net/best.m3u8' } });
     await expect(first).rejects.toThrow('CANCELLED');
     // Finished runs are forgotten: killing the slot now has nothing to kill.
     manager.killSlot(0);
@@ -278,19 +210,19 @@ describe('StreamlinkManager — non-Windows', () => {
 
   it('other slots are not touched by a slot restart or kill', async () => {
     const runs = deferredExec();
-    const p1 = manager.getHlsUrl('a', 'best', false, 1);
+    const p1 = manager.resolve('a', false, 1);
     await flush();
-    manager.getHlsUrl('b', 'best', false, 3).catch(() => undefined);
+    manager.resolve('b', false, 3).catch(() => undefined);
     await flush();
     manager.killSlot(3);
     expect(runs[0].proc.kill).not.toHaveBeenCalled();
-    runs[0].finish(null, 'https://a.example/stream.m3u8\n');
-    await expect(p1).resolves.toBe('https://a.example/stream.m3u8');
+    runs[0].finish(null, OK);
+    await expect(p1).resolves.toMatchObject({ master: MASTER });
   });
 
   it('a failed run on a slot still reports its error and is forgotten', async () => {
     const runs = deferredExec();
-    const p = manager.getHlsUrl('ch', 'best', false, 0);
+    const p = manager.resolve('ch', false, 0);
     await flush();
     runs[0].finish(Object.assign(new Error('exit 1'), { code: 1 }), '', 'error: No playable streams found');
     await expect(p).rejects.toThrow('STREAM_OFFLINE');
@@ -300,20 +232,20 @@ describe('StreamlinkManager — non-Windows', () => {
 
   it('killAll kills the running process of every slot', async () => {
     const runs = deferredExec();
-    const ps = [manager.getHlsUrl('a', 'best', false, 0), manager.getHlsUrl('b', 'best', false, 1)];
+    const ps = [manager.resolve('a', false, 0), manager.resolve('b', false, 1)];
     await flush();
     await manager.killAll();
     expect(runs.map(r => r.proc.kill.mock.calls.length)).toEqual([1, 1]);
-    runs.forEach(r => r.finish(null, 'https://x.example/s.m3u8\n'));
+    runs.forEach(r => r.finish(null, OK));
     for (const p of ps) await expect(p).rejects.toThrow('CANCELLED');
   });
 
   it('streamlink never gets a Twitch token argument', async () => {
     const runs = deferredExec();
-    const p = manager.getHlsUrl('ch', 'best', true, 0);
+    const p = manager.resolve('ch', true, 0);
     await flush();
     expect(runs[0].args.join(' ')).not.toMatch(/api-header|oauth|authorization/i);
-    runs[0].finish(null, 'https://x.example/s.m3u8\n');
+    runs[0].finish(null, OK);
     await p;
   });
 
@@ -329,11 +261,11 @@ describe('StreamlinkManager — non-Windows', () => {
     let capturedEnv: NodeJS.ProcessEnv | undefined;
     mockExecFile.mockImplementation(((_cmd: unknown, _args: unknown, opts: unknown, cb: unknown) => {
       capturedEnv = (opts as { env?: NodeJS.ProcessEnv }).env;
-      if (typeof cb === 'function') (cb as (e: null, o: string, s: string) => void)(null, 'https://example.com/stream.m3u8\n', '');
+      if (typeof cb === 'function') (cb as (e: null, o: string, s: string) => void)(null, OK, '');
       return {} as ChildProcess;
     }) as unknown as typeof execFile);
 
-    await manager.getHlsUrl('channel', 'best');
+    await manager.resolve('channel');
     expect(capturedEnv?.PATH).toContain('/opt/homebrew/bin');
     expect(capturedEnv?.PATH).toContain('/usr/local/bin');
   });
@@ -365,13 +297,13 @@ describe('StreamlinkManager — Windows platform', () => {
     let resolved = false;
 
     mockExecFile.mockImplementation(((_cmd: unknown, _args: unknown, _opts: unknown, cb: unknown) => {
-      if (typeof cb === 'function') (cb as (e: null, o: string, s: string) => void)(null, 'https://example.com/stream.m3u8\n', '');
+      if (typeof cb === 'function') (cb as (e: null, o: string, s: string) => void)(null, OK, '');
       return {} as ChildProcess;
     }) as unknown as typeof execFile);
 
-    const promise = manager.getHlsUrl('channel', 'best').then(url => {
+    const promise = manager.resolve('channel').then(r => {
       resolved = true;
-      return url;
+      return r;
     });
 
     await new Promise(r => setTimeout(r, 10));
@@ -379,16 +311,16 @@ describe('StreamlinkManager — Windows platform', () => {
 
     manager.setBinaryPath('C:\\path\\to\\streamlink.exe');
 
-    const url = await promise;
+    const r = await promise;
     expect(resolved).toBe(true);
-    expect(url).toBe('https://example.com/stream.m3u8');
+    expect(r.master).toBe(MASTER);
 
     await manager.killAll();
   });
 
   it('a slot killed while waiting for the binary never spawns streamlink', async () => {
     const manager = new StreamlinkManager();
-    const p = manager.getHlsUrl('channel', 'best', false, 0);
+    const p = manager.resolve('channel', false, 0);
     manager.killSlot(0);
     manager.setBinaryPath('C:\\path\\to\\streamlink.exe');
     await expect(p).rejects.toThrow('CANCELLED');
@@ -401,12 +333,12 @@ describe('StreamlinkManager — Windows platform', () => {
 
     mockExecFile.mockImplementation(((cmd: unknown, _args: unknown, _opts: unknown, cb: unknown) => {
       capturedCmd = cmd as string;
-      if (typeof cb === 'function') (cb as (e: null, o: string, s: string) => void)(null, 'https://example.com/stream.m3u8\n', '');
+      if (typeof cb === 'function') (cb as (e: null, o: string, s: string) => void)(null, OK, '');
       return {} as ChildProcess;
     }) as unknown as typeof execFile);
 
     manager.setBinaryPath('C:\\path\\to\\streamlink.exe');
-    await manager.getHlsUrl('channel', 'best');
+    await manager.resolve('channel');
 
     expect(capturedCmd).toBe('C:\\path\\to\\streamlink.exe');
 
@@ -419,12 +351,12 @@ describe('StreamlinkManager — Windows platform', () => {
 
     mockExecFile.mockImplementation(((_cmd: unknown, _args: unknown, opts: unknown, cb: unknown) => {
       capturedEnv = (opts as { env?: NodeJS.ProcessEnv }).env;
-      if (typeof cb === 'function') (cb as (e: null, o: string, s: string) => void)(null, 'https://example.com/stream.m3u8\n', '');
+      if (typeof cb === 'function') (cb as (e: null, o: string, s: string) => void)(null, OK, '');
       return {} as ChildProcess;
     }) as unknown as typeof execFile);
 
     manager.setBinaryPath('streamlink');
-    await manager.getHlsUrl('channel', 'best');
+    await manager.resolve('channel');
 
     expect(capturedEnv?.PATH).toContain('Python313\\Scripts');
     expect(capturedEnv?.PATH).toContain('Python312\\Scripts');
@@ -435,5 +367,37 @@ describe('StreamlinkManager — Windows platform', () => {
     expect(capturedEnv?.PATH).toContain(';');
 
     await manager.killAll();
+  });
+});
+
+describe('parseStreamlinkJson / playbackUrl', () => {
+  const resolvedWithout = (): ResolvedStream => parseStreamlinkJson(liveJson({ master: false }));
+
+  it('without a master playlist keeps every rendition URL and empty metadata stays empty', () => {
+    const r = parseStreamlinkJson(JSON.stringify({ streams: { best: { url: 'https://a.ttvnw.net/b.m3u8' }, bad: { url: 'ftp://x' }, n: null } }));
+    expect(r).toEqual({ master: null, streams: { best: 'https://a.ttvnw.net/b.m3u8' }, qualities: [], meta: { title: '', category: '' } });
+  });
+
+  it('a master playlist is played whatever the quality', () => {
+    const r = parseStreamlinkJson(OK);
+    for (const q of ['auto', 'match', 'best', 'worst', '480p'] as const) {
+      expect(playbackUrl(r, q)).toEqual({ url: MASTER, master: true });
+    }
+  });
+
+  it('without one: the rendition itself, else the nearest lower, else best', () => {
+    const r = resolvedWithout();
+    expect(playbackUrl(r, '720p60')).toEqual({ url: 'https://x.ttvnw.net/720p60.m3u8', master: false });
+    expect(playbackUrl(r, 'worst').url).toBe('https://x.ttvnw.net/160p.m3u8');
+    expect(playbackUrl(r, '720p').url).toBe('https://x.ttvnw.net/480p.m3u8');
+    expect(playbackUrl(r, '720p30').url).toBe('https://x.ttvnw.net/480p.m3u8');
+    expect(playbackUrl(r, '144p').url).toBe(r.streams.best);
+    expect(playbackUrl(r, 'auto').url).toBe(r.streams.best);
+    expect(playbackUrl(r, 'match').url).toBe(r.streams.best);
+  });
+
+  it('with no best stream falls back to any rendition', () => {
+    const r = parseStreamlinkJson(JSON.stringify({ streams: { '480p': { url: 'https://a.ttvnw.net/480.m3u8' } } }));
+    expect(playbackUrl(r, 'auto').url).toBe('https://a.ttvnw.net/480.m3u8');
   });
 });

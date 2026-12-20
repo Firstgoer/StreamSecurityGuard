@@ -1,4 +1,13 @@
-export type Quality = 'best' | '1080p60' | '720p60'  | '720p30' | '720p' | '480p30' | '480p' | '360p30' | '360p'  | '160p30' | 'worst';
+/** A Twitch rendition name such as '1080p60', '720p' or (older Twitch naming) '480p30'. */
+export type NamedQuality = `${number}p` | `${number}p${number}`;
+/**
+ * How a stream picks its rendition (see stream-view/levels.ts):
+ * - 'auto': hls.js picks by bandwidth (ABR), uncapped.
+ * - 'match': ABR, but never above what the tile can show (its size × devicePixelRatio).
+ * - 'best' / 'worst': the highest / lowest rendition, pinned.
+ * - a NamedQuality: that rendition pinned; a channel without it plays the nearest lower one.
+ */
+export type Quality = 'auto' | 'match' | 'best' | 'worst' | NamedQuality;
 export type AudioMode = 'multi' | 'single';
 export type StreamStatus = 'empty' | 'loading' | 'playing' | 'offline' | 'paused' | 'error' | 'network_error';
 /**
@@ -20,7 +29,12 @@ export interface StreamSlotState {
   volume: number;
   delay: number | null;
   status: StreamStatus;
+  /** The channel's renditions, highest first (from the player's levels); null until known. */
   availableQualities: Quality[] | null;
+  /** Title and category streamlink reported when the stream started; null/absent when unknown. */
+  meta?: StreamMeta | null;
+  /** Far behind live (over 30 s, until back under 25 s: renderer/behind-live.ts); absent: no. */
+  behindLive?: boolean;
   /** When main's next background retry of this dead tile is due (epoch ms); absent/null: none. */
   retryAt?: number | null;
   /** Why the slot can't play while its status is `error`; null/absent otherwise. */
@@ -94,6 +108,26 @@ export interface PlayerLoadOptions {
   lowLatency: boolean;
   /** Catch up to live by playing slightly faster (Settings > Catch up to live); PLAYER_CATCH_UP changes it later. */
   catchUp: boolean;
+  /** The rendition to play; PLAYER_SET_QUALITY changes it later without a reload. Absent: 'best'. */
+  quality?: Quality;
+  /**
+   * The URL is Twitch's multivariant playlist (every rendition): the player picks the rendition
+   * itself and reports the names it found. False: a single rendition's playlist (fallback).
+   */
+  master?: boolean;
+}
+
+/** What streamlink says about a live stream (`--json` metadata). Empty strings when it says nothing. */
+export interface StreamMeta {
+  title: string;
+  category: string;
+}
+
+/** PLAYER_FETCH_HLS result: the body and how long main waited for the response headers. */
+export interface HlsFetchResult {
+  data: ArrayBuffer;
+  /** ms from sending the request to the response headers (time to first byte). */
+  ttfbMs: number;
 }
 
 /** A live channel the user follows (Helix /streams/followed). `game` is '' when Twitch has no category. */
@@ -110,10 +144,14 @@ export interface FollowingResult {
   offline: string[];
 }
 
-/** Viewer count and start time of a live stream (Helix). */
+/** Viewer count, start time, title and category of a live stream (Helix). */
 export interface StreamInfo {
   viewerCount: number;
   startedAt: string;
+  /** Optional: absent when Helix sent none. */
+  title?: string;
+  /** Category (Helix `game_name`); '' or absent when there is none. */
+  category?: string;
 }
 
 /** Where the chat panel goes, and for which channel. */
@@ -198,7 +236,18 @@ export interface StoredData {
   lastRunVersion: string | null;
 }
 
-export const QUALITIES: Quality[] = ['best', '1080p60', '720p60', '720p30', '720p', '480p30', '480p', '360p30', '360p', '160p30', 'worst'];
+/** Quality modes that are not a rendition name, listed first in pickers. */
+export const QUALITY_MODES: Quality[] = ['auto', 'match'];
+/** The usual Twitch renditions, highest first: shown until a stream reports its own. */
+export const NAMED_QUALITIES: NamedQuality[] = ['1080p60', '720p60', '720p', '480p', '360p', '160p'];
+/** Every choice a picker offers before the channel's renditions are known. */
+export const QUALITIES: Quality[] = [...QUALITY_MODES, 'best', ...NAMED_QUALITIES, 'worst'];
+/** The picker's choices for a channel whose renditions are `named` (highest first). */
+export function qualityChoices(named: readonly Quality[] | null): Quality[] {
+  if (!named) return QUALITIES;
+  const renditions = named.filter(q => q !== 'best' && q !== 'worst' && !QUALITY_MODES.includes(q));
+  return [...QUALITY_MODES, 'best', ...renditions, 'worst'];
+}
 export const DEFAULT_SLOT_COUNT = 4;
 export const CHAT_PANEL_WIDTH = 320;
 export const MAX_SLOTS = 20;

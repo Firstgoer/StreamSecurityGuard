@@ -34,7 +34,6 @@ export const IPC = {
   SET_SAVE_PAUSE_STATE:   'prefs:set-save-pause-state',
   SET_SAVE_QUALITY_STATE:     'prefs:set-save-quality-state',
   SET_CHAT_PANEL_OPEN:        'prefs:set-chat-panel-open',
-  GET_AVAILABLE_QUALITIES:    'stream:get-available-qualities',
   GET_STREAM_INFO:            'stream:get-info',
   SET_LOCALE:                 'prefs:set-locale',
   SET_HARDWARE_ACCELERATION:  'prefs:set-hardware-acceleration',
@@ -64,6 +63,8 @@ export const IPC = {
   STREAM_DELAY:        'stream:delay',
   STREAM_STATS:        'stream:stats',
   STREAM_RETRY:        'stream:retry',   // (slotIndex, nextRetryAt epoch ms | null)
+  STREAM_QUALITIES:    'stream:qualities', // (slotIndex, rendition names highest first): the channel's renditions
+  STREAM_META:         'stream:meta',    // (slotIndex, StreamMeta): title and category from streamlink, on every start
   AUTH_CHANGED:        'auth:changed',
   AUTH_LOGIN_FAILED:   'auth:login-failed',
   PREFS_INIT:          'prefs:init',        // (prefs, presets, streamQualities, appVersion, appliedHardwareAcceleration, channelVolumes)
@@ -76,6 +77,7 @@ export const IPC = {
   PLAYER_RESUME:       'player:resume',
   PLAYER_STATS_TOGGLE: 'player:stats-toggle',
   PLAYER_CATCH_UP:     'player:catch-up',
+  PLAYER_SET_QUALITY:  'player:set-quality', // (Quality): switch rendition in place, no reload
 
   // Stream view → Main
   PLAYER_DELAY_REPORT:  'player:delay-report',
@@ -83,4 +85,5 @@ export const IPC = {
   PLAYER_FETCH_HLS:     'player:fetch-hls',
   PLAYER_ABORT_HLS:     'player:abort-hls',
   PLAYER_STATS_REPORT:  'player:stats-report',
+  PLAYER_LEVELS_REPORT: 'player:levels-report', // (rendition names): the multivariant playlist's renditions
 } as const;

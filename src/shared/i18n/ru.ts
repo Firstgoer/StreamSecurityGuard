@@ -8,7 +8,8 @@ export const ru: LocaleTranslations = {
   slot_offline: 'не в сети',
   slot_network_error: 'ошибка сети',
   slot_retryIn: 'Повтор через {time}',
-  slot_delay: '{n} с',
+  slot_behindLive: 'Отставание {n}с от эфира',
+  slot_delay: '{n}с',
   slot_durationHms: '{h} ч {m} мин {s} с',
   slot_durationMs: '{m} мин {s} с',
   slot_viewersThousands: '{n} тыс.',
@@ -125,6 +126,8 @@ export const ru: LocaleTranslations = {
   modal_trimExtraHint: 'Если мест больше, чем импортированных стримов, лишние места будут убраны',
 
   // QualityPicker
+  quality_auto: 'Авто',
+  quality_match: 'По размеру окна',
   quality_best: 'Лучшее',
   quality_worst: 'Худшее',
 
@@ -140,7 +143,7 @@ export const ru: LocaleTranslations = {
   // Playback stats overlay
   stats_title: 'Статистика воспроизведения',
   stats_fps: 'Кадров/с: {n}',
-  stats_buffer: 'Буфер: {n} с',
+  stats_buffer: 'Буфер: {n}с',
   stats_bandwidth: 'Скорость: {n} кбит/с',
 
   // TopBar notifications
@@ -168,6 +171,8 @@ export const ru: LocaleTranslations = {
   a11y_settings: 'Настройки',
   a11y_tile: 'Стрим {n}: {channel}',
   a11y_tileMain: 'Стрим {n}: {channel} (главный)',
+  a11y_openOnTwitch: 'Открыть на Twitch',
+  a11y_refreshBehind: 'Перезагрузить стрим (отставание {n}с)',
   a11y_grid: 'Вернуться к сетке (D)',
   a11y_mute: 'Выключить звук',
   a11y_unmute: 'Включить звук',
@@ -195,6 +200,7 @@ export const ru: LocaleTranslations = {
   settings_audioMultiHint: 'Мульти: звук может идти с любого числа стримов сразу.',
   settings_audioSingleHint: 'Соло: звук идёт с одного стрима, остальные без звука.',
   settings_rememberQuality: 'Запоминать качество для каждого канала',
+  settings_defaultQualityHint: '«Авто» подстраивается под скорость соединения. «По размеру окна» тоже, но не загружает больше, чем помещается в окне. Смена качества не перезапускает стрим.',
   settings_clearQualitiesHint: 'Применится к заново открытым стримам',
   settings_importList: 'Вставить список',
   settings_saveCurrentAs: 'Сохранить текущие стримы как…',

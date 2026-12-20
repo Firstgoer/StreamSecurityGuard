@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Gauge, LayoutGrid, MessageSquare, Pause, Play, Plus, RotateCcw, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
+import { Clock, ExternalLink, Gauge, LayoutGrid, MessageSquare, Pause, Play, Plus, RotateCcw, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
 import { SlotBounds } from '../../shared/types';
+import { color } from './ui';
 import { layoutStore } from '../store/layout-store';
 import { streamsStore } from '../store/streams-store';
 import { audioStore } from '../store/audio-store';
@@ -12,11 +13,14 @@ import QualityPicker from './QualityPicker';
 import { useTranslation } from '../hooks/useTranslation';
 import { formatDelay } from './stream-slot/format';
 import { useStreamInfo } from './stream-slot/useStreamInfo';
-import InfoCard from './stream-slot/InfoCard';
+import InfoCard, { streamTitle } from './stream-slot/InfoCard';
 import StatsCard from './stream-slot/StatsCard';
 import VolumeControl from './stream-slot/VolumeControl';
 import OfflineCard, { DeadKind } from './stream-slot/OfflineCard';
 import Spinner from './stream-slot/Spinner';
+
+import type { ElectronAPI } from '../../preload';
+declare const window: Window & { electronAPI: ElectronAPI };
 
 
 interface Props {
@@ -83,6 +87,12 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
   const isPaused = slot.status === 'paused';
   // The delay keeps growing while paused, so it means nothing then.
   const showDelay = slot.delay !== null && !isPaused;
+  // Far behind live (30 s, with hysteresis: behind-live.ts): an amber icon on every tile and a
+  // highlighted reload button. Never reloads by itself.
+  const behindLive = !!slot.behindLive && slot.status === 'playing' && slot.delay !== null;
+  const behindSecs = behindLive ? String(Math.round(slot.delay!)) : '';
+  const behindText = t('slot_behindLive').replace('{n}', behindSecs);
+  const refreshBehindText = t('a11y_refreshBehind').replace('{n}', behindSecs);
   const canPause = !!slot.channel && (slot.status === 'playing' || slot.status === 'paused');
   const isInactive = deadKind !== null;
   const isUnmutedSecondary = !isMain && mode === 'multi' && !isSlotMuted(slotIndex);
@@ -166,9 +176,12 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
     : t(isMain ? 'a11y_tileMain' : 'a11y_tile').replace('{n}', String(slotIndex + 1)).replace('{channel}', slot.channel!);
   // Native tooltip (shows only after the pointer rests): the empty tile's action, or a
   // secondary's mouse gestures, which are otherwise hidden.
+  // Secondary tiles add the stream's title and category there too (nothing more over the video).
   const tileTitle = !hasChannel
     ? tileLabel
-    : !isMain ? t(mode === 'multi' ? 'tile_hintMulti' : 'tile_hintSingle') : undefined;
+    : !isMain
+      ? [t(mode === 'multi' ? 'tile_hintMulti' : 'tile_hintSingle'), slot.meta?.title, slot.meta?.category].filter(Boolean).join('\n')
+      : undefined;
   const muted = isSlotMuted(slotIndex);
   const label = (key: Parameters<typeof t>[0]) => ({ 'aria-label': t(key), title: t(key) });
 
@@ -205,6 +218,23 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
         <div style={nameSt}>
           {isMain && <TwitchIcon size={20} />}
           <span style={styles.nameText}>{slot.channel}</span>
+          {behindLive && (
+            <span role="img" data-behind-live style={styles.behindIcon} aria-label={behindText} title={behindText}>
+              <Clock size={isMain ? 20 : 12} color={color.warning} />
+            </span>
+          )}
+          {isMain && hovered && (
+            <button
+              style={styles.openLink}
+              className="ssg-open-link"
+              {...label('a11y_openOnTwitch')}
+              // A click here must not reach the tile (main / grid / mute gestures).
+              onClick={e => { e.stopPropagation(); void window.electronAPI.openExternal(`https://www.twitch.tv/${encodeURIComponent(slot.channel!)}`); }}
+              onDoubleClick={e => e.stopPropagation()}
+              onMouseDown={e => e.stopPropagation()}
+              onContextMenu={e => e.stopPropagation()}
+            ><ExternalLink size={18} /></button>
+          )}
           {isLoading && <Spinner size={isMain ? 18 : 10} />}
           {!isMain && hovered && showDelay && (
             <span style={styles.delay}><Gauge size={delayIconSize} /> {formatDelay(slot.delay!, t, locale)}</span>
@@ -245,13 +275,20 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
           {canPause && (
             <button style={btnSt} {...label(isPaused ? 'a11y_resume' : 'a11y_pause')} onClick={e => { e.stopPropagation(); togglePause(slotIndex); }}>{isPaused ? <Play size={S} /> : <Pause size={S} />}</button>
           )}
-          <button style={btnSt} {...label('a11y_refresh')} onClick={e => { e.stopPropagation(); refreshTile(slotIndex); }}><RotateCcw size={S} /></button>
+          {/* Far behind live: the reload button (which restarts at live) is highlighted and says why. */}
+          <button
+            style={behindLive ? { ...btnSt, boxShadow: `inset 0 0 0 ${isMain ? 2 : 1}px ${color.warning}` } : btnSt}
+            data-behind-live={behindLive || undefined}
+            aria-label={behindLive ? refreshBehindText : t('a11y_refresh')}
+            title={behindLive ? refreshBehindText : t('a11y_refresh')}
+            onClick={e => { e.stopPropagation(); refreshTile(slotIndex); }}
+          ><RotateCcw size={S} color={behindLive ? color.warning : undefined} /></button>
           <button style={btnSt} {...label('a11y_quality')} aria-haspopup="true" aria-expanded={qualityOpen} onClick={e => { e.stopPropagation(); setQualityOpen(v => !v); }}><SlidersHorizontal size={S} /></button>
         </div>
       )}
 
       {hovered && isMain && hasChannel && (
-        <InfoCard loggedIn={loggedIn} loading={infoLoading} info={streamInfo} delay={showDelay ? slot.delay! : null} t={t} locale={locale} />
+        <InfoCard loggedIn={loggedIn} loading={infoLoading} info={streamInfo} about={streamTitle(loggedIn ? streamInfo : null, slot.meta)} behind={behindLive} delay={showDelay ? slot.delay! : null} t={t} locale={locale} />
       )}
 
       {statsOpen && streamStats && isMain && <StatsCard stats={streamStats} t={t} />}
@@ -298,6 +335,15 @@ const styles: Record<string, React.CSSProperties> = {
     textShadow: TEXT_SHADOW, pointerEvents: 'none',
   },
   nameText: { ...ELLIPSIS, minWidth: 0 },
+  // The pill ignores the pointer; the icon takes it so its tooltip shows.
+  behindIcon: { pointerEvents: 'auto', display: 'inline-flex', alignItems: 'center', marginLeft: 6, flexShrink: 0, cursor: 'help' },
+  // The name pill ignores the pointer; only this button inside it takes clicks.
+  openLink: {
+    // Colours come from .ssg-open-link (src/index.html) so :hover can change them.
+    pointerEvents: 'auto', border: 'none', cursor: 'pointer',
+    padding: 2, marginLeft: -2, borderRadius: 4, display: 'flex', alignItems: 'center', flexShrink: 0,
+    filter: ICON_SHADOW,
+  },
   delay: { color: '#d1d5db', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 3, marginLeft: 6, flexShrink: 0 },
   statusIcon: {
     position: 'absolute', bottom: 8, right: 8,

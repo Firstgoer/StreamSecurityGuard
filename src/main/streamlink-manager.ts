@@ -1,5 +1,71 @@
 import { execFile, ChildProcess } from 'child_process';
-import { Quality } from '../shared/types';
+import type { Quality, StreamMeta } from '../shared/types';
+import { cleanQualityName, namedQualities, parseQualityName } from '../shared/quality';
+
+/** What one `streamlink --json` run says about a live stream. */
+export interface ResolvedStream {
+  /** Twitch's multivariant playlist (every rendition), or null when streamlink gave none. */
+  master: string | null;
+  /** Each rendition's own playlist by clean name ('1080p60', 'best', 'worst'; ' (source)' stripped). */
+  streams: Record<string, string>;
+  /** Rendition names (no best/worst/audio_only), highest first. */
+  qualities: Quality[];
+  meta: StreamMeta;
+}
+
+/** The `error` streamlink --json printed on stdout, or '' when there is none. */
+function jsonError(stdout: string | undefined): string {
+  try {
+    const data = JSON.parse(stdout ?? '');
+    return typeof data?.error === 'string' ? data.error : '';
+  } catch { return ''; }
+}
+
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+/** Read streamlink's --json output; throws on output that is not a stream list. */
+export function parseStreamlinkJson(stdout: string): ResolvedStream {
+  let data: { streams?: Record<string, { url?: unknown; master?: unknown }>; metadata?: Record<string, unknown> };
+  try { data = JSON.parse(stdout); } catch { throw new Error(`Bad output: ${stdout.slice(0, 100)}`); }
+  const streams: Record<string, string> = {};
+  let master: string | null = null;
+  for (const [key, s] of Object.entries(data?.streams ?? {})) {
+    const url = str(s?.url);
+    if (!url.startsWith('http')) continue;
+    const name = cleanQualityName(key);
+    if (!(name in streams)) streams[name] = url;
+    const m = str(s?.master);
+    if (!master && m.startsWith('http')) master = m;
+  }
+  if (Object.keys(streams).length === 0) throw new Error(`Bad output: ${stdout.slice(0, 100)}`);
+  const meta = data.metadata ?? {};
+  return {
+    master,
+    streams,
+    qualities: namedQualities(Object.keys(streams)),
+    meta: { title: str(meta.title).trim(), category: str(meta.category).trim() },
+  };
+}
+
+/**
+ * The URL to play `quality` from: the multivariant playlist when there is one (the player then
+ * picks the rendition itself), else that rendition's own playlist. Without one, the nearest lower
+ * rendition, else 'best'.
+ */
+export function playbackUrl(resolved: ResolvedStream, quality: Quality): { url: string; master: boolean } {
+  if (resolved.master) return { url: resolved.master, master: true };
+  const { streams } = resolved;
+  if (streams[quality]) return { url: streams[quality], master: false };
+  const wanted = parseQualityName(quality);
+  if (wanted) {
+    const lower = resolved.qualities.find(q => {
+      const s = parseQualityName(q)!;
+      return s.height < wanted.height || (s.height === wanted.height && s.fps <= wanted.fps);
+    });
+    if (lower) return { url: streams[lower], master: false };
+  }
+  return { url: streams.best ?? Object.values(streams)[0], master: false };
+}
 
 export class StreamlinkManager {
   // The streamlink process resolving each slot's URL. A new start, killSlot or killAll ends it;
@@ -48,39 +114,25 @@ export class StreamlinkManager {
   }
 
   /**
-   * Resolve the HLS URL for `channel`. With a `slotIndex`, the slot's previous streamlink run is
-   * killed first and this run can be ended with killSlot; a superseded run rejects with CANCELLED.
-   * Streamlink never gets our Twitch token (it only works for Helix, see AGENTS.md).
+   * Ask streamlink about `channel` (one `streamlink --json` run): the multivariant playlist with
+   * every rendition, each rendition's own playlist, and the stream's title and category. With a
+   * `slotIndex`, the slot's previous streamlink run is killed first and this run can be ended with
+   * killSlot; a superseded run rejects with CANCELLED. Streamlink never gets our Twitch token (it
+   * only works for Helix, see AGENTS.md).
+   * Rejects with STREAM_OFFLINE, UNAUTHORIZED, NETWORK_ERROR or NOT_FOUND (streamlink exit code 1,
+   * told apart by its message), or execFile's own error (ENOENT: streamlink missing).
    */
-  async getHlsUrl(channel: string, quality: Quality, lowLatency = false, slotIndex?: number): Promise<string> {
+  async resolve(channel: string, lowLatency = false, slotIndex?: number): Promise<ResolvedStream> {
     const gen = slotIndex === undefined ? 0 : this.bumpSlot(slotIndex);
     await this.binaryReady;
     if (slotIndex !== undefined && this.slotGeneration.get(slotIndex) !== gen) throw cancelled();
     const args: string[] = [];
-    // Only affects streamlink's own HLS client, which --stream-url does not use: the player's
+    // Only affects streamlink's own HLS client, which --json does not use: the player's
     // hls.js config does the real work (stream-view/hls-config.ts). Kept as it costs nothing.
     if (lowLatency) args.push('--twitch-low-latency');
-    // Append ',best' so if the exact quality isn't found streamlink falls back gracefully
-    const qualityArg = (quality === 'best' || quality === 'worst') ? quality : `${quality},best`;
-    args.push('--stream-url', `twitch.tv/${channel}`, qualityArg);
-    return this.runStreamlink(args, slotIndex);
-  }
-
-  async listQualities(channel: string): Promise<string[]> {
-    await this.binaryReady;
-    const args = ['--json', `twitch.tv/${channel}`];
-    return new Promise((resolve) => {
-      execFile(this.binary, args, { timeout: 12000, env: this.env }, (err, stdout) => {
-        if (err) { resolve([]); return; }
-        try {
-          const data = JSON.parse(stdout);
-          const keys: string[] = Object.keys(data.streams ?? {})
-            .map((k: string) => k.replace(/\s*\([^)]*\)/g, '').trim())
-            .filter((k: string, i: number, arr: string[]) => arr.indexOf(k) === i);
-          resolve(keys);
-        } catch { resolve([]); }
-      });
-    });
+    args.push('--json', `twitch.tv/${channel}`);
+    const stdout = await this.runStreamlink(args, slotIndex);
+    return parseStreamlinkJson(stdout);
   }
 
   /** Kill the slot's running process (if any) and start a new generation. */
@@ -92,7 +144,7 @@ export class StreamlinkManager {
   private runStreamlink(args: string[], slotIndex?: number): Promise<string> {
     return new Promise((resolve, reject) => {
       console.log('[streamlink]', args.join(' '));
-      const child: ChildProcess = execFile(this.binary, args, { timeout: 15000, env: this.env }, (err, stdout, stderr) => {
+      const child: ChildProcess = execFile(this.binary, args, { timeout: 15000, env: this.env, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
         if (slotIndex !== undefined) {
           // Killed or replaced by a newer start: drop the result.
           if (this.processes.get(slotIndex) !== child) return reject(cancelled());
@@ -101,27 +153,22 @@ export class StreamlinkManager {
         if (stderr) console.warn('[streamlink] stderr:', stderr.trim());
         if (err) {
           if ((err as { code?: unknown }).code === 1) {
+            // With --json streamlink prints its error as {"error": "..."} on stdout.
+            const message = `${jsonError(stdout)}\n${stderr ?? ''}`;
             // Twitch refused the request. Our own token is never passed to streamlink, so there
             // is nothing to refresh: it is a plain error for this slot.
-            if (stderr?.toLowerCase().includes('unauthorized')) {
-              return reject(new Error('UNAUTHORIZED'));
-            }
-            if (stderr && /nameresolutionerror|failed to resolve|getaddrinfo|max retries exceeded|unable to open url|nodename nor servname/i.test(stderr)) {
+            if (/unauthorized/i.test(message)) return reject(new Error('UNAUTHORIZED'));
+            if (/nameresolutionerror|failed to resolve|getaddrinfo|max retries exceeded|unable to open url|nodename nor servname/i.test(message)) {
               return reject(new Error('NETWORK_ERROR'));
             }
             // Not a Twitch channel URL streamlink understands (a name with characters Twitch never uses).
-            if (stderr && /no plugin can handle url/i.test(stderr)) {
-              return reject(new Error('NOT_FOUND'));
-            }
+            if (/no plugin can handle url/i.test(message)) return reject(new Error('NOT_FOUND'));
             return reject(new Error('STREAM_OFFLINE'));
           }
           console.error('[streamlink] failed:', err.message);
           return reject(err);
         }
-        const url = stdout.trim();
-        if (!url.startsWith('http')) return reject(new Error(`Bad output: ${url || stderr}`));
-        console.log('[streamlink] ok:', url.slice(0, 60) + '…');
-        resolve(url);
+        resolve(stdout);
       });
       if (slotIndex !== undefined) this.processes.set(slotIndex, child);
     });

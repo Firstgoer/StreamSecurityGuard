@@ -3,11 +3,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { IPC } from '../shared/ipc-channels';
 import { WebContentsManager } from './webcontents-manager';
-import { StreamlinkManager } from './streamlink-manager';
+import { StreamlinkManager, playbackUrl } from './streamlink-manager';
+import { namedQualities } from '../shared/quality';
 import { SessionStore } from './session-store';
 import { TwitchClient } from './twitch-client';
 import { ChatManager } from './chat-manager';
-import { SlotBounds, Quality, Session, Preset, StreamStats, ChatUpdateArgs, StreamErrorReason, AppInfo, StreamlinkStatus } from '../shared/types';
+import { SlotBounds, Quality, Session, Preset, StreamStats, ChatUpdateArgs, StreamErrorReason, AppInfo, StreamlinkStatus, HlsFetchResult } from '../shared/types';
 
 import { getBuffer } from './http';
 import { StreamRecovery } from './stream-recovery';
@@ -72,6 +73,10 @@ export function registerIpcHandlers(
   // Slots whose start has not yet sent PLAYER_LOAD (URL still resolving, or the player page still
   // loading). A swap cannot carry such a start along, so it restarts these (see SWAP_STREAMS).
   const starting = new Set<number>();
+  // Slots whose player plays Twitch's multivariant playlist: a quality change there is sent to the
+  // player (PLAYER_SET_QUALITY) instead of restarting the stream. Dropped by a new start, a removal
+  // and any dead status (the player has stopped).
+  const masterSlots = new Set<number>();
   const recovery = new StreamRecovery({
     retry: (slotIndex) => {
       const stream = slotStreams.get(slotIndex);
@@ -90,7 +95,7 @@ export function registerIpcHandlers(
       if (!stream) return null;
       // A result after the slot was resumed, restarted or removed is dropped by StreamRecovery.
       try {
-        await slm.getHlsUrl(stream.channel, stream.quality, store.getPreferences().lowLatency);
+        await slm.resolve(stream.channel, store.getPreferences().lowLatency);
         return true;
       } catch (err) {
         return (err as Error).message === 'STREAM_OFFLINE' ? false : null;
@@ -111,6 +116,7 @@ export function registerIpcHandlers(
   function sendStatus(slotIndex: number, status: string, reason?: StreamErrorReason) {
     if (reason) ui.send(IPC.STREAM_STATUS, slotIndex, status, reason);
     else ui.send(IPC.STREAM_STATUS, slotIndex, status);
+    if (status === 'offline' || status === 'network_error' || status === 'error') masterSlots.delete(slotIndex);
     recovery.onStatus(slotIndex, status);
   }
 
@@ -122,6 +128,7 @@ export function registerIpcHandlers(
 
   function forgetSlot(slotIndex: number) {
     starting.delete(slotIndex);
+    masterSlots.delete(slotIndex);
     recovery.stopPausedCheck(slotIndex);
     userPaused.delete(slotIndex);
     lastDelay.delete(slotIndex);
@@ -172,14 +179,20 @@ export function registerIpcHandlers(
     if (!quietStart.delete(slotIndex)) ui.send(IPC.STREAM_STATUS, slotIndex, 'loading');
     try {
       const { lowLatency, catchUp = true } = store.getPreferences();
-      const url = await slm.getHlsUrl(channel, quality, lowLatency, slotIndex);
+      const resolved = await slm.resolve(channel, lowLatency, slotIndex);
       if (streamGeneration.get(slotIndex) !== gen) return;
+      const { url, master } = playbackUrl(resolved, quality);
+      ui.send(IPC.STREAM_META, slotIndex, resolved.meta);
+      // With the multivariant playlist the player reports the renditions it found (PLAYER_LEVELS_REPORT).
+      if (!master) ui.send(IPC.STREAM_QUALITIES, slotIndex, resolved.qualities);
       const send = () => {
         // A swap, removal or newer start since: this view is no longer the slot's.
         if (streamGeneration.get(slotIndex) !== gen) return;
         starting.delete(slotIndex);
-        // The player turns these into its hls.js config (stream-view/hls-config.ts).
-        wcm.sendToView(slotIndex, IPC.PLAYER_LOAD, url, { lowLatency, catchUp });
+        if (master) masterSlots.add(slotIndex);
+        // The player turns these into its hls.js config (stream-view/hls-config.ts) and picks the
+        // rendition (stream-view/levels.ts).
+        wcm.sendToView(slotIndex, IPC.PLAYER_LOAD, url, { lowLatency, catchUp, quality, master });
       };
       if (view.webContents.isLoading()) {
         view.webContents.once('did-finish-load', send);
@@ -230,8 +243,16 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.REFRESH_STREAM, (_e, slotIndex: number, channel: string, quality: Quality) =>
     userStart(slotIndex, channel, quality));
 
-  ipcMain.handle(IPC.SET_QUALITY, (_e, slotIndex: number, channel: string, quality: Quality) =>
-    userStart(slotIndex, channel, quality));
+  // A player on the multivariant playlist switches rendition in place (no restart, no black
+  // frame); anything else (single-rendition fallback, dead or still starting tile) restarts.
+  ipcMain.handle(IPC.SET_QUALITY, (_e, slotIndex: number, channel: string, quality: Quality) => {
+    if (masterSlots.has(slotIndex) && slotStreams.get(slotIndex)?.channel === channel) {
+      slotStreams.set(slotIndex, { channel, quality });
+      wcm.sendToView(slotIndex, IPC.PLAYER_SET_QUALITY, quality);
+      return;
+    }
+    return userStart(slotIndex, channel, quality);
+  });
 
   ipcMain.handle(IPC.SET_MUTE, (_e, slotIndex: number, muted: boolean) => {
     wcm.sendToView(slotIndex, IPC.PLAYER_MUTE, muted);
@@ -295,6 +316,7 @@ export function registerIpcHandlers(
     swapEntries(pausedAt, a, b);
     swapMembers(userPaused, a, b);
     swapMembers(quietStart, a, b);
+    swapMembers(masterSlots, a, b);
     recovery.swap(a, b);
     wcm.swapViews(a, b);
     for (const idx of restart) {
@@ -332,7 +354,6 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.SET_SAVE_QUALITY_STATE, (_e, enabled: boolean) => store.setSaveQualityState(enabled));
   ipcMain.handle(IPC.SET_CHAT_PANEL_OPEN, (_e, v: boolean) => store.setChatPanelOpen(v));
   ipcMain.handle(IPC.SET_LOCALE, (_e, locale: 'en' | 'ru') => store.setLocale(locale));
-  ipcMain.handle(IPC.GET_AVAILABLE_QUALITIES, (_e, channel: string) => slm.listQualities(channel));
   ipcMain.handle(IPC.GET_STREAM_INFO, (_e, channel: string) => twitch.getStreamInfo(channel));
 
   ipcMain.handle(IPC.SAVE_SESSION, (_e, session: Session) => store.saveLastSession(session));
@@ -354,6 +375,14 @@ export function registerIpcHandlers(
   ipcMain.on(IPC.PLAYER_STATS_REPORT, (event, stats: StreamStats) => {
     const slotIndex = wcm.getSlotByWebContentsId(event.sender.id);
     if (slotIndex !== null) ui.send(IPC.STREAM_STATS, slotIndex, stats);
+  });
+
+  // The renditions in the multivariant playlist, as the player's hls.js found them.
+  ipcMain.on(IPC.PLAYER_LEVELS_REPORT, (event, names: unknown) => {
+    const slotIndex = wcm.getSlotByWebContentsId(event.sender.id);
+    if (slotIndex === null || !Array.isArray(names)) return;
+    const qualities = namedQualities(names.filter((n): n is string => typeof n === 'string'));
+    if (qualities.length > 0) ui.send(IPC.STREAM_QUALITIES, slotIndex, qualities);
   });
 
   ipcMain.on(IPC.PLAYER_STATUS_REPORT, (event, status: string) => {
@@ -390,10 +419,18 @@ export function registerIpcHandlers(
     const ctrl = new AbortController();
     if (requestId !== undefined) hlsRequests.set(key, ctrl);
     try {
-      const buf = await getBuffer(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: ctrl.signal });
+      const sentAt = Date.now();
+      let ttfbMs = 0;
+      const buf = await getBuffer(url, {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+        signal: ctrl.signal,
+        onResponse: () => { ttfbMs = Date.now() - sentAt; },
+      });
       // getBuffer's Buffer owns its whole ArrayBuffer: send that, so the player hands it to
-      // hls.js as is (a Buffer arrives as a Uint8Array, which hls.js copies again).
-      return buf.buffer;
+      // hls.js as is (a Buffer arrives as a Uint8Array, which hls.js copies again). The time to
+      // first byte goes with it: hls.js's bandwidth estimate needs it (see the player's IpcLoader).
+      const result: HlsFetchResult = { data: buf.buffer as ArrayBuffer, ttfbMs };
+      return result;
     } finally {
       if (hlsRequests.get(key) === ctrl) hlsRequests.delete(key);
     }
