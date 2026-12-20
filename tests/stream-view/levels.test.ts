@@ -1,6 +1,6 @@
 import {
   levelName, levelNames, videoOrder, namedLevel, fitLevel, planQuality, qualityChangeAction, resizeAction,
-  FIT_TOLERANCE, type LevelLike,
+  FIT_TOLERANCE, portraitLevelsToDrop, type LevelLike,
 } from '../../src/stream-view/levels';
 
 // Twitch's renditions as hls.js lists them (sorted by height, then frame rate), audio_only dropped.
@@ -150,5 +150,26 @@ describe('resizeAction (a tile becoming main, quick look, shrinking back)', () =
     expect(resizeAction(small, planQuality('match', TWITCH, vp(500, 280)), 1)).toEqual({ kind: 'none' });
     expect(resizeAction({ kind: 'pinned', level: 0 }, main, 0)).toEqual({ kind: 'none' });
     expect(resizeAction(small, { kind: 'pinned', level: 0 }, 0)).toEqual({ kind: 'none' });
+  });
+});
+
+describe('portraitLevelsToDrop', () => {
+  // Twitch's vertical (phone-format) copy next to the normal renditions: taller than wide.
+  const withVertical: LevelLike[] = [...TWITCH, lvl(1920, 1080, 60, '1080p60'), lvl(1280, 720, 30, '720p')];
+
+  it('drops vertical renditions when the stream also has landscape ones, highest index first', () => {
+    const n = TWITCH.length;
+    expect(portraitLevelsToDrop(withVertical)).toEqual([n + 1, n]);
+  });
+
+  it('so "best" is the landscape 1080p60 once they are gone', () => {
+    const kept = withVertical.filter((_, i) => !portraitLevelsToDrop(withVertical).includes(i));
+    const plan = planQuality('best', kept, { width: 1500, height: 840, dpr: 1 });
+    expect(plan.kind === 'pinned' && kept[plan.level].width).toBe(1920);
+  });
+
+  it('keeps everything for a landscape-only or vertical-only stream', () => {
+    expect(portraitLevelsToDrop(TWITCH)).toEqual([]);
+    expect(portraitLevelsToDrop([lvl(1920, 1080, 30, '1080p'), lvl(1280, 720, 30, '720p')])).toEqual([]);
   });
 });

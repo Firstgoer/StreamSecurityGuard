@@ -57,6 +57,20 @@ function fpsOf(level: LevelLike): number {
   return level.frameRate && level.frameRate > 0 ? level.frameRate : 30;
 }
 
+/**
+ * Indices of vertical (portrait, taller than wide) renditions to drop: Twitch can publish a
+ * phone-format copy of a stream next to the normal one, and being taller it would rank as "best"
+ * (and could be picked by Auto / Match tile size), showing a narrow picture in a wide tile. Only
+ * when the stream also has landscape renditions; a vertical-only stream keeps them. Highest index
+ * first, ready for hls.removeLevel.
+ */
+export function portraitLevelsToDrop(levels: readonly LevelLike[]): number[] {
+  const portrait = (l: LevelLike) => l.width > 0 && l.height > l.width;
+  const video = levels.map((level, i) => ({ level, i })).filter(({ level }) => isVideo(level));
+  if (!video.some(({ level }) => !portrait(level))) return [];
+  return video.filter(({ level }) => portrait(level)).map(({ i }) => i).sort((a, b) => b - a);
+}
+
 /** Indices of the video levels, lowest first (height, then frame rate, then bitrate). */
 export function videoOrder(levels: readonly LevelLike[]): number[] {
   return levels
