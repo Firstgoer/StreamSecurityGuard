@@ -300,6 +300,7 @@ export const ru: LocaleTranslations = {
   topbar_errors_other: '{n} ошибки',
   topbar_showOffline: 'Показать стримы не в сети',
   topbar_showErrors: 'Показать стримы, которые не играют',
+  title_backLive: '● {channel} в эфире',
   addStreams_recent: 'Недавние',
   addStreams_recentAdd: 'Добавить {channel}',
   addStreams_preview: 'Превью {channel}',

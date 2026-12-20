@@ -212,7 +212,7 @@ Move the mouse to the top of the window to show the top bar. On the right:
 
 On the left it shows how many streams are live or paused, plus update notices when there's something to do. When some streams are offline or can't play, it also shows how many ("2 offline", "1 error"): click the count to see which tiles they are.
 
-The window title (taskbar, Alt+Tab) shows the main stream and the counts, for example "shroud — 6 live · 1 offline".
+The window title (taskbar, Alt+Tab) shows the main stream and the counts, for example "shroud — 6 live · 1 offline". When a stream comes back live while the app is in the background, the title says "● shroud is live" for a few seconds.
 
 ---
 

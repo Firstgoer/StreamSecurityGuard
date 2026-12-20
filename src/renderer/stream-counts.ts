@@ -1,6 +1,7 @@
 import type { StreamSlotState, StreamStatus } from '../shared/types';
 import type { Translations } from '../shared/i18n';
 import { pluralKey } from '../shared/i18n/plural';
+import { displayName } from './display-name';
 
 /** Statuses the top bar's "N errors" count covers: can't play, and lost connection (retrying). */
 export const ERROR_STATUSES: readonly StreamStatus[] = ['error', 'network_error'];
@@ -45,4 +46,15 @@ export function windowTitle(slots: readonly Pick<StreamSlotState, 'status' | 'ch
   const counts = countLabels(countStreams(slots), t, locale).join(' · ');
   const parts = [main, counts].filter(Boolean);
   return parts.length > 0 ? parts.join(' — ') : 'StreamSecurityGuard';
+}
+
+/** The tile that came back live most recently (newest `backLiveAt`), with its channel's display name; null: none. */
+export function latestBackLive(slots: readonly Pick<StreamSlotState, 'channel' | 'meta' | 'backLiveAt'>[]): { at: number; name: string } | null {
+  let best: { at: number; name: string } | null = null;
+  for (const s of slots) {
+    if (s.channel && typeof s.backLiveAt === 'number' && (!best || s.backLiveAt > best.at)) {
+      best = { at: s.backLiveAt, name: displayName(s.channel, s.meta) };
+    }
+  }
+  return best;
 }

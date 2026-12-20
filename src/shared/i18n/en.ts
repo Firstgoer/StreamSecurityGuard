@@ -283,6 +283,7 @@ export const en = {
   topbar_errors_other: '{n} errors',
   topbar_showOffline: 'Show offline streams',
   topbar_showErrors: 'Show streams that cannot play',
+  title_backLive: '● {channel} is live',
   addStreams_recent: 'Recent',
   addStreams_recentAdd: 'Add {channel}',
   addStreams_preview: 'Preview of {channel}',
