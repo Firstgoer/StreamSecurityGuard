@@ -244,9 +244,9 @@ CI (`.github/workflows/ci.yml`) runs on every PR and push to `main`:
 ## Releasing
 
 `main` only accepts changes through pull requests with passing CI, so:
-1. On a branch: `npm version X.Y.Z --no-git-tag-version`, commit, open a PR, merge once CI is green.
-2. Tag the merged commit: `git switch main && git pull && git tag vX.Y.Z && git push origin vX.Y.Z`.
-3. `.github/workflows/release.yml` checks the tag equals the `package.json` version and is on `main`, runs `npm ci`, lint, types and tests, packages, runs the smoke test, then uploads the installer to a **draft** release.
+1. Merge what should ship into `main` (through PRs with green CI, as always). There is **no version-bump PR**: `package.json`'s version in the repo is not the release version, and nothing needs to change it.
+2. Tag the commit on `main`: `git switch main && git pull && git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. `.github/workflows/release.yml` checks the tag is on `main`, then waits for that commit's CI on `main` ("Lint, type-check, test" and "Package and launch (Windows)") to have passed instead of testing the same sources again (a tag pushed right after a merge just waits). It then runs `npm ci`, stamps the version from the tag into `package.json` (`npm version X.Y.Z --no-git-tag-version`, workspace only, not committed), packages, runs the smoke test on that build, and uploads the installer to a **draft** release. One Windows build per release.
 4. Install the draft's installer and check it. Then click **Publish release** on GitHub: only then does the auto-updater offer it to users (it ignores drafts).
 
 Tests live in `tests/` and use `ts-jest` with `isolatedModules: true` set in `tsconfig.json` (no type-checking during test runs — use `npm run ts-lint` for that). `tests/__mocks__/` provides manual mocks for `electron` and `electron-store`. Tests cover layout algorithms (`tests/layout/`), the main-process modules (`tests/main/`), the renderer stores, actions, `App` and components (`tests/renderer/`), the preload's subscribe/unsubscribe (`tests/preload.test.ts`) and stream-view recovery (`tests/stream-view/`). `tests/__mocks__/window-electron-api.ts` makes every `on*` mock return an unsubscribe `jest.fn()`; a test that overrides one with `mockImplementation` must return one too.
