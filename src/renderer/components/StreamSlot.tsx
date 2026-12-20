@@ -275,14 +275,16 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
           {canPause && (
             <button style={btnSt} {...label(isPaused ? 'a11y_resume' : 'a11y_pause')} onClick={e => { e.stopPropagation(); togglePause(slotIndex); }}>{isPaused ? <Play size={S} /> : <Pause size={S} />}</button>
           )}
-          {/* Far behind live: the reload button (which restarts at live) is highlighted and says why. */}
+          {/* Far behind live: the reload button (which restarts at live) is highlighted and says why.
+              While the stream is (re)starting its arrow spins (quiet background retries send no
+              `loading`, so they don't spin it). */}
           <button
             style={behindLive ? { ...btnSt, boxShadow: `inset 0 0 0 ${isMain ? 2 : 1}px ${color.warning}` } : btnSt}
             data-behind-live={behindLive || undefined}
             aria-label={behindLive ? refreshBehindText : t('a11y_refresh')}
             title={behindLive ? refreshBehindText : t('a11y_refresh')}
             onClick={e => { e.stopPropagation(); refreshTile(slotIndex); }}
-          ><RotateCcw size={S} color={behindLive ? color.warning : undefined} /></button>
+          ><RotateCcw size={S} color={behindLive ? color.warning : undefined} className={isLoading ? 'ssg-reloading' : undefined} data-reloading={isLoading || undefined} /></button>
           <button style={btnSt} {...label('a11y_quality')} aria-haspopup="true" aria-expanded={qualityOpen} onClick={e => { e.stopPropagation(); setQualityOpen(v => !v); }}><SlidersHorizontal size={S} /></button>
         </div>
       )}

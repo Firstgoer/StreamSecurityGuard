@@ -31,6 +31,10 @@
     .ssg-solid-btn { color: #f9fafb; background: #1f2937; }
     .ssg-solid-btn:hover:not(:disabled), .ssg-solid-btn:focus-visible { background: #374151; }
     .ssg-solid-btn:disabled { color: #4b5563; cursor: default !important; }
+    /* Reload button while its stream is (re)starting: the arrow turns the way it points. */
+    @keyframes ssg-spin-ccw { to { transform: rotate(-360deg); } }
+    .ssg-reloading { animation: ssg-spin-ccw 0.9s linear infinite; transform-origin: 50% 50%; }
+    @media (prefers-reduced-motion: reduce) { .ssg-reloading { animation-duration: 2.4s; } }
   </style>
 </head>
 <body>
