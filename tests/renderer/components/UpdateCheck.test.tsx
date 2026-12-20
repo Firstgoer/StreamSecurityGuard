@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { updateStatus, coversAppUpdate } from '../../../src/renderer/components/UpdateCheck';
+import UpdateCheck, { updateStatus, coversAppUpdate } from '../../../src/renderer/components/UpdateCheck';
 import InstallingUpdateCard from '../../../src/renderer/components/InstallingUpdateCard';
 import { uiStore } from '../../../src/renderer/store/ui-store';
 import type { UpdateCheckResult } from '../../../src/shared/types';
@@ -74,5 +74,36 @@ describe('InstallingUpdateCard', () => {
     render(<InstallingUpdateCard version="1.3.0" />);
     expect(screen.getByText('Установка обновления v1.3.0…')).toBeInTheDocument();
     expect(screen.getByText('StreamSecurityGuard закроется и сразу откроется снова.')).toBeInTheDocument();
+  });
+});
+
+describe('UpdateCheck layout', () => {
+  beforeEach(() => uiStore.setState({ locale: 'en' }));
+
+  it('puts the result above the button, so "Check for updates" is the last thing in Settings', () => {
+    render(<UpdateCheck status={{ kind: 'upToDate' }} />);
+    const status = screen.getByRole('status');
+    const button = screen.getByRole('button', { name: 'Check for updates' });
+    expect(status.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(status.textContent).toBe("You're up to date");
+  });
+
+  it('scrolls the result into view whenever it changes, not before the first one', () => {
+    const scroll = jest.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scroll;
+    try {
+      const { rerender } = render(<UpdateCheck status={null} />);
+      expect(scroll).not.toHaveBeenCalled();
+      rerender(<UpdateCheck status={{ kind: 'checking' }} />);
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
+      rerender(<UpdateCheck status={{ kind: 'downloading', version: '1.2.5', percent: 10 }} />);
+      rerender(<UpdateCheck status={{ kind: 'downloading', version: '1.2.5', percent: 40 }} />);
+      // Progress ticks within the same state don't scroll again.
+      expect(scroll).toHaveBeenCalledTimes(2);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
   });
 });
