@@ -534,6 +534,17 @@ describe('StreamSlot', () => {
     expect(screen.getByRole('button', { name: 'Refresh stream' }).querySelector('svg')?.getAttribute('class') ?? '').not.toContain('ssg-reloading');
   });
 
+  it('an empty tile never shows the speaker (or pause) badge, even if its index counts as unmuted', () => {
+    audioStore.setState({ mode: 'multi', mainSlot: 0, audioSlot: 0, unmutedSlots: new Set([0, 1, 2, 3]), singleMuted: false });
+    streamsStore.setState({ slots: [playingSlot(0), emptySlot(1), emptySlot(2), emptySlot(3)] });
+    const { container } = render(<StreamSlot slotIndex={2} bounds={defaultBounds} isMain={false} />);
+    expect(container.querySelector('.lucide-volume-2')).toBeNull();
+    expect(container.querySelector('.lucide-pause')).toBeNull();
+    // A tile with a stream and sound still shows it.
+    const { container: playing } = render(<StreamSlot slotIndex={0} bounds={defaultBounds} isMain={false} />);
+    expect(playing.querySelector('.lucide-volume-2')).not.toBeNull();
+  });
+
   // ---- Middle-click secondary ----
 
   it('middle-click on secondary slot triggers mute toggle', async () => {

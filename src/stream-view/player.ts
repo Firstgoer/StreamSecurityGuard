@@ -7,7 +7,7 @@ import { hlsConfig, catchUpRate, nextPlaybackRate } from './hls-config';
 import { computeFps, type FrameSample } from './fps';
 import { AudioFader } from './audio-fade';
 import { FrozenDetector } from './frozen';
-import { planQuality, qualityChangeAction, resizeAction, levelName, levelNames, type LevelAction, type LevelPlan, type Viewport } from './levels';
+import { planQuality, qualityChangeAction, resizeAction, levelName, levelNames, portraitLevelsToDrop, type LevelAction, type LevelPlan, type Viewport } from './levels';
 import type { HlsFetchResult, PlayerLoadOptions, Quality, StreamStats } from '../shared/types';
 // hls.js exports `Events` and `isSupported` as ES named exports in its .mjs
 // build, but webpack here resolves the CJS `main` (./dist/hls.js) where they
@@ -192,6 +192,12 @@ function applyLevelAction(action: LevelAction) {
 /** The manifest is parsed: report the renditions and set the start level for the quality. */
 function onLevelsParsed() {
   if (!hls || !tuning.master || hls.levels.length === 0) return;
+  // A vertical (phone-format) copy next to the normal stream must never be picked: drop it.
+  const portrait = portraitLevelsToDrop(hls.levels);
+  if (portrait.length > 0) {
+    for (const i of portrait) hls.removeLevel(i);
+    console.log(`[player] dropped ${portrait.length} vertical rendition(s)`);
+  }
   window.streamAPI.reportLevels(levelNames(hls.levels));
   plan = planQuality(tuning.quality ?? 'best', hls.levels, viewport());
   if (plan.kind === 'pinned') {

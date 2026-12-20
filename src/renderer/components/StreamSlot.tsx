@@ -287,13 +287,15 @@ export default function StreamSlot({ slotIndex, bounds, isMain }: Props) {
         </div>
       )}
 
-      {!hovered && !isInactive && isPaused && (
+      {/* Status badges belong to tiles with a stream: an empty tile is never "muted", so it
+          would otherwise count as audible. */}
+      {!hovered && hasChannel && !isInactive && isPaused && (
         <div style={icnSt}><Pause size={Ss} /></div>
       )}
-      {!hovered && !isInactive && !isPaused && (isUnmutedSecondary || isAudioSource) && (
+      {!hovered && hasChannel && !isInactive && !isPaused && (isUnmutedSecondary || isAudioSource) && (
         <div style={icnSt}><Volume2 size={Ss} /></div>
       )}
-      {!hovered && !isInactive && !isPaused && isMainMuted && (
+      {!hovered && hasChannel && !isInactive && !isPaused && isMainMuted && (
         <div style={icnSt}><VolumeX size={Ss} /></div>
       )}
 
