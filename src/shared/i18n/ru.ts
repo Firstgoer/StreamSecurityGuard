@@ -5,7 +5,7 @@ export const ru: LocaleTranslations = {
   addStream_button: 'Добавить',
 
   // StreamSlot
-  slot_offline: 'офлайн',
+  slot_offline: 'не в сети',
   slot_network_error: 'ошибка сети',
   slot_retryIn: 'Повтор через {time}',
   slot_delay: '{n} с',
